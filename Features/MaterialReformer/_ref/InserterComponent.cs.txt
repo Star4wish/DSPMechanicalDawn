@@ -1,0 +1,1104 @@
+using System.IO;
+using System.Runtime.CompilerServices;
+
+public struct InserterComponent
+{
+	public int id;
+
+	public int entityId;
+
+	public int pcId;
+
+	public EInserterStage stage;
+
+	public bool careNeeds;
+
+	public byte grade;
+
+	public bool bidirectional;
+
+	public const int speed = 10000;
+
+	public int stt;
+
+	public int delay;
+
+	private int idleTick;
+
+	public int time;
+
+	public int pickTarget;
+
+	public int insertTarget;
+
+	public uint pickTargetTypedId;
+
+	public uint insertTargetTypedId;
+
+	public int filter;
+
+	public int itemId;
+
+	public int stackCount;
+
+	public short itemCount;
+
+	public short itemInc;
+
+	public short pickOffset;
+
+	public short insertOffset;
+
+	public bool canStack;
+
+	public byte stackInput;
+
+	public byte stackOutput;
+
+	public long requireEnergy;
+
+	public void Export(BinaryWriter w)
+	{
+		w.Write(4);
+		w.Write(id);
+		w.Write(entityId);
+		w.Write(pcId);
+		w.Write((byte)stage);
+		w.Write(time);
+		w.Write(stt);
+		w.Write(delay);
+		w.Write(pickTarget);
+		w.Write(insertTarget);
+		w.Write(careNeeds);
+		w.Write(canStack);
+		w.Write(grade);
+		w.Write(stackInput);
+		w.Write(stackOutput);
+		w.Write(bidirectional);
+		w.Write(pickOffset);
+		w.Write(insertOffset);
+		w.Write((short)filter);
+		w.Write((short)itemId);
+		w.Write((byte)stackCount);
+		w.Write(itemCount);
+		w.Write(itemInc);
+	}
+
+	public void Import(BinaryReader r, ref InserterPose pose, EntityData[] entityPool)
+	{
+		int num = r.ReadInt32();
+		bool flag = num >= 1;
+		id = r.ReadInt32();
+		entityId = r.ReadInt32();
+		pcId = r.ReadInt32();
+		if (flag)
+		{
+			stage = (EInserterStage)r.ReadByte();
+			if (num < 4)
+			{
+				r.ReadByte();
+			}
+		}
+		else
+		{
+			stage = (EInserterStage)r.ReadInt32();
+			r.ReadInt32();
+		}
+		time = r.ReadInt32();
+		stt = r.ReadInt32();
+		delay = r.ReadInt32();
+		pickTarget = r.ReadInt32();
+		insertTarget = r.ReadInt32();
+		SetPickTarget(pickTarget, entityPool);
+		SetInsertTarget(insertTarget, entityPool);
+		careNeeds = r.ReadBoolean();
+		canStack = r.ReadBoolean();
+		if (num >= 3)
+		{
+			grade = r.ReadByte();
+			stackInput = r.ReadByte();
+			stackOutput = r.ReadByte();
+			bidirectional = r.ReadBoolean();
+		}
+		else
+		{
+			grade = 0;
+			int modelIndex = entityPool[entityId].modelIndex;
+			PrefabDesc[] prefabDescByModelIndex = PlanetFactory.PrefabDescByModelIndex;
+			if (modelIndex > 0 && modelIndex < prefabDescByModelIndex.Length)
+			{
+				PrefabDesc prefabDesc = prefabDescByModelIndex[modelIndex];
+				if (prefabDesc != null)
+				{
+					grade = (byte)prefabDesc.inserterGrade;
+				}
+			}
+			stackInput = 1;
+			stackOutput = 1;
+			bidirectional = false;
+		}
+		pickOffset = r.ReadInt16();
+		insertOffset = r.ReadInt16();
+		if (flag)
+		{
+			filter = r.ReadInt16();
+			itemId = r.ReadInt16();
+			stackCount = r.ReadByte();
+			if (num < 3)
+			{
+				stackInput = r.ReadByte();
+			}
+		}
+		else
+		{
+			filter = r.ReadInt32();
+			itemId = r.ReadInt32();
+			stackCount = r.ReadInt32();
+			stackInput = (byte)r.ReadInt32();
+		}
+		if (num < 4)
+		{
+			pose.pos2.x = r.ReadSingle();
+			pose.pos2.y = r.ReadSingle();
+			pose.pos2.z = r.ReadSingle();
+			pose.rot2.x = r.ReadSingle();
+			pose.rot2.y = r.ReadSingle();
+			pose.rot2.z = r.ReadSingle();
+			pose.rot2.w = r.ReadSingle();
+			if (flag)
+			{
+				pose.t1 = r.ReadByte();
+				pose.t2 = r.ReadByte();
+			}
+			else
+			{
+				pose.t1 = (byte)r.ReadInt16();
+				pose.t2 = (byte)r.ReadInt16();
+			}
+		}
+		if (num >= 2)
+		{
+			itemCount = r.ReadInt16();
+			itemInc = r.ReadInt16();
+		}
+		else
+		{
+			itemCount = (short)stackCount;
+			itemInc = 0;
+		}
+	}
+
+	public void SetEmpty()
+	{
+		id = 0;
+		entityId = 0;
+		pcId = 0;
+		stage = EInserterStage.Picking;
+		time = 0;
+		stt = 0;
+		delay = 0;
+		careNeeds = false;
+		canStack = false;
+		grade = 0;
+		stackInput = 0;
+		stackOutput = 0;
+		bidirectional = false;
+		pickTarget = 0;
+		insertTarget = 0;
+		pickTargetTypedId = 0u;
+		insertTargetTypedId = 0u;
+		pickOffset = 0;
+		insertOffset = 0;
+		filter = 0;
+		itemId = 0;
+		stackCount = 0;
+		idleTick = 0;
+		itemCount = 0;
+		itemInc = 0;
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public void SetPCStateTest()
+	{
+		requireEnergy = ((stage == EInserterStage.Inserting || stage == EInserterStage.Picking) ? 600 : 1500);
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public void SetPCState(PowerConsumerComponent[] pcPool)
+	{
+		pcPool[pcId].SetRequiredEnergy(stage == EInserterStage.Sending || stage == EInserterStage.Returning);
+	}
+
+	public void InternalOffsetCorrection(EntityData[] entityPool, CargoTraffic traffic, BeltComponent[] beltPool)
+	{
+		int beltId = entityPool[pickTarget].beltId;
+		if (beltId > 0)
+		{
+			CargoPath cargoPath = traffic.GetCargoPath(beltPool[beltId].segPathId);
+			if (cargoPath != null)
+			{
+				int num = beltPool[beltId].segPivotOffset + beltPool[beltId].segIndex;
+				int num2 = num + pickOffset;
+				if (num2 < 4)
+				{
+					num2 = 4;
+				}
+				if (num2 + 5 >= cargoPath.pathLength)
+				{
+					num2 = cargoPath.pathLength - 5 - 1;
+				}
+				pickOffset = (short)(num2 - num);
+			}
+		}
+		int beltId2 = entityPool[insertTarget].beltId;
+		if (beltId2 <= 0)
+		{
+			return;
+		}
+		CargoPath cargoPath2 = traffic.GetCargoPath(beltPool[beltId2].segPathId);
+		if (cargoPath2 != null)
+		{
+			int num3 = beltPool[beltId2].segPivotOffset + beltPool[beltId2].segIndex;
+			int num4 = num3 + insertOffset;
+			if (num4 < 4)
+			{
+				num4 = 4;
+			}
+			if (num4 + 5 >= cargoPath2.pathLength)
+			{
+				num4 = cargoPath2.pathLength - 5 - 1;
+			}
+			insertOffset = (short)(num4 - num3);
+		}
+	}
+
+	public void InternalUpdate(PlanetFactory factory, int[][] needsPool, AnimData[] animPool, float power)
+	{
+		animPool[entityId].power = power;
+		if (power < 0.1f)
+		{
+			return;
+		}
+		switch (stage)
+		{
+		case EInserterStage.Picking:
+		{
+			animPool[entityId].time = 0f;
+			if (pickTarget == 0)
+			{
+				factory.entitySignPool[entityId].signType = 10u;
+				break;
+			}
+			if (insertTarget == 0)
+			{
+				factory.entitySignPool[entityId].signType = 10u;
+				break;
+			}
+			byte stack;
+			byte inc;
+			if (itemId == 0)
+			{
+				int num = 0;
+				if (careNeeds)
+				{
+					if (idleTick-- < 1)
+					{
+						int[] array = needsPool[insertTarget];
+						if (array != null && (array[0] != 0 || array[1] != 0 || array[2] != 0 || array[3] != 0 || array[4] != 0 || array[5] != 0))
+						{
+							num = factory.PickFrom(pickTargetTypedId, pickOffset, filter, array, out stack, out inc);
+							if (num > 0)
+							{
+								itemId = num;
+								itemCount += stack;
+								itemInc += inc;
+								stackCount++;
+								time = 0;
+							}
+						}
+						else
+						{
+							idleTick = 9;
+						}
+					}
+				}
+				else if ((insertTargetTypedId & 0xFF000000u) == 134217728)
+				{
+					int insertPowerGenId = (int)(insertTargetTypedId & 0xFFFFFF);
+					if (idleTick-- < 1)
+					{
+						num = factory.PickFuelForPowerGenFrom(pickTargetTypedId, insertPowerGenId, pickOffset, filter, out stack, out inc, out var fuelFull);
+						if (num > 0)
+						{
+							itemId = num;
+							itemCount += stack;
+							itemInc += inc;
+							stackCount++;
+							time = 0;
+						}
+						else if (fuelFull)
+						{
+							idleTick = 9;
+						}
+					}
+				}
+				else
+				{
+					num = factory.PickFrom(pickTargetTypedId, pickOffset, filter, null, out stack, out inc);
+					if (num > 0)
+					{
+						itemId = num;
+						itemCount += stack;
+						itemInc += inc;
+						stackCount++;
+						time = 0;
+					}
+				}
+			}
+			else if (stackCount < stackInput)
+			{
+				if (careNeeds)
+				{
+					if (idleTick-- < 1)
+					{
+						int[] array2 = needsPool[insertTarget];
+						if (array2 != null && (array2[0] != 0 || array2[1] != 0 || array2[2] != 0 || array2[3] != 0 || array2[4] != 0 || array2[5] != 0))
+						{
+							if (factory.PickFrom(pickTargetTypedId, pickOffset, itemId, array2, out stack, out inc) > 0)
+							{
+								itemCount += stack;
+								itemInc += inc;
+								stackCount++;
+								time = 0;
+							}
+						}
+						else
+						{
+							idleTick = 10;
+						}
+					}
+				}
+				else if (factory.PickFrom(pickTargetTypedId, pickOffset, itemId, null, out stack, out inc) > 0)
+				{
+					itemCount += stack;
+					itemInc += inc;
+					stackCount++;
+					time = 0;
+				}
+			}
+			if (itemId > 0)
+			{
+				time += 10000;
+				if (stackCount == stackInput || time >= delay)
+				{
+					time = (int)(power * 10000f);
+					stage = EInserterStage.Sending;
+				}
+			}
+			else
+			{
+				time = 0;
+			}
+			break;
+		}
+		case EInserterStage.Sending:
+			time += (int)(power * 10000f);
+			if (time >= stt)
+			{
+				stage = EInserterStage.Inserting;
+				time -= stt;
+				animPool[entityId].time = 0.5f;
+			}
+			else
+			{
+				animPool[entityId].time = (float)time / ((float)stt * 2f);
+			}
+			if (itemId == 0)
+			{
+				stage = EInserterStage.Returning;
+				time = stt - time;
+			}
+			break;
+		case EInserterStage.Inserting:
+			animPool[entityId].time = 0.5f;
+			if (insertTarget == 0)
+			{
+				factory.entitySignPool[entityId].signType = 10u;
+			}
+			else if (itemId == 0 || stackCount == 0)
+			{
+				itemId = 0;
+				stackCount = 0;
+				itemCount = 0;
+				itemInc = 0;
+				time += (int)(power * 10000f);
+				stage = EInserterStage.Returning;
+			}
+			else
+			{
+				if (idleTick-- >= 1)
+				{
+					break;
+				}
+				int num2 = (int)((stackOutput > 1 && (insertTargetTypedId & 0xFF000000u) == 16777216) ? (insertTargetTypedId & 0xFFFFFF) : 0);
+				if (num2 > 0)
+				{
+					int num3 = itemCount;
+					int num4 = itemInc;
+					factory.cargoTraffic.TryInsertItemToBeltWithStackIncreasement(num2, insertOffset, itemId, stackOutput, ref num3, ref num4);
+					itemCount = (short)num3;
+					itemInc = (short)num4;
+					stackCount = ((itemCount > 0) ? ((itemCount - 1) / 4 + 1) : 0);
+					if (stackCount == 0)
+					{
+						itemId = 0;
+						time += (int)(power * 10000f);
+						stage = EInserterStage.Returning;
+						itemCount = 0;
+						itemInc = 0;
+					}
+					break;
+				}
+				if (careNeeds)
+				{
+					int[] array3 = needsPool[insertTarget];
+					if (array3 == null || (array3[0] == 0 && array3[1] == 0 && array3[2] == 0 && array3[3] == 0 && array3[4] == 0 && array3[5] == 0))
+					{
+						idleTick = 10;
+						break;
+					}
+				}
+				int num5 = itemCount / stackCount;
+				int num6 = (int)((float)itemInc / (float)itemCount * (float)num5 + 0.5f);
+				byte remainInc = (byte)num6;
+				int num7 = factory.InsertInto(insertTargetTypedId, insertOffset, itemId, (byte)num5, (byte)num6, out remainInc);
+				if ((insertTargetTypedId & 0xFF000000u) == 134217728 && num7 == 0)
+				{
+					idleTick = 10;
+				}
+				else if (num7 > 0)
+				{
+					if (remainInc == 0 && num7 == num5)
+					{
+						stackCount--;
+					}
+					itemCount -= (short)num7;
+					itemInc -= (short)(num6 - remainInc);
+					if (stackCount == 0)
+					{
+						itemId = 0;
+						time += (int)(power * 10000f);
+						stage = EInserterStage.Returning;
+						itemCount = 0;
+						itemInc = 0;
+					}
+				}
+			}
+			break;
+		case EInserterStage.Returning:
+			time += (int)(power * 10000f);
+			if (time >= stt)
+			{
+				stage = EInserterStage.Picking;
+				time = 0;
+				animPool[entityId].time = 0f;
+			}
+			else
+			{
+				animPool[entityId].time = (float)(time + stt) / ((float)stt * 2f);
+			}
+			break;
+		}
+		animPool[entityId].state = (uint)itemId;
+	}
+
+	public void InternalUpdate_Bidirectional(PlanetFactory factory, int[][] needsPool, AnimData[] animPool, float power, bool isActive)
+	{
+		animPool[entityId].power = power;
+		if (power < 0.1f)
+		{
+			return;
+		}
+		bool flag = false;
+		int num = 1;
+		do
+		{
+			byte stack;
+			byte inc;
+			if (itemId == 0)
+			{
+				if (insertTarget == 0 || pickTarget == 0)
+				{
+					break;
+				}
+				int num2 = 0;
+				if (careNeeds)
+				{
+					if (idleTick-- >= 1)
+					{
+						num = 0;
+						break;
+					}
+					int[] array = needsPool[insertTarget];
+					if (array != null && (array[0] != 0 || array[1] != 0 || array[2] != 0 || array[3] != 0 || array[4] != 0 || array[5] != 0))
+					{
+						num2 = factory.PickFrom(pickTargetTypedId, pickOffset, filter, array, out stack, out inc);
+						if (num2 > 0)
+						{
+							itemId = num2;
+							itemCount += stack;
+							itemInc += inc;
+							stackCount++;
+							flag = true;
+						}
+						else
+						{
+							num = 0;
+						}
+					}
+					else
+					{
+						idleTick = 9;
+						num = 0;
+					}
+				}
+				else if ((insertTargetTypedId & 0xFF000000u) == 134217728)
+				{
+					int insertPowerGenId = (int)(insertTargetTypedId & 0xFFFFFF);
+					if (idleTick-- >= 1)
+					{
+						continue;
+					}
+					num2 = factory.PickFuelForPowerGenFrom(pickTargetTypedId, insertPowerGenId, pickOffset, filter, out stack, out inc, out var fuelFull);
+					if (num2 > 0)
+					{
+						itemId = num2;
+						itemCount += stack;
+						itemInc += inc;
+						stackCount++;
+						flag = true;
+					}
+					else
+					{
+						if (fuelFull)
+						{
+							idleTick = 9;
+						}
+						num = 0;
+					}
+				}
+				else
+				{
+					num2 = factory.PickFrom(pickTargetTypedId, pickOffset, filter, null, out stack, out inc);
+					if (num2 > 0)
+					{
+						itemId = num2;
+						itemCount += stack;
+						itemInc += inc;
+						stackCount++;
+						flag = true;
+					}
+					else
+					{
+						num = 0;
+					}
+				}
+			}
+			else
+			{
+				if (stackCount >= stackInput)
+				{
+					continue;
+				}
+				if (filter == 0 || filter == itemId)
+				{
+					if (careNeeds)
+					{
+						if (idleTick-- >= 1)
+						{
+							num = 0;
+							break;
+						}
+						int[] array2 = needsPool[insertTarget];
+						if (array2 != null && (array2[0] != 0 || array2[1] != 0 || array2[2] != 0 || array2[3] != 0 || array2[4] != 0 || array2[5] != 0))
+						{
+							if (factory.PickFrom(pickTargetTypedId, pickOffset, itemId, array2, out stack, out inc) > 0)
+							{
+								itemCount += stack;
+								itemInc += inc;
+								stackCount++;
+								flag = true;
+							}
+							else
+							{
+								num = 0;
+							}
+						}
+						else
+						{
+							idleTick = 10;
+							num = 0;
+						}
+					}
+					else if (factory.PickFrom(pickTargetTypedId, pickOffset, itemId, null, out stack, out inc) > 0)
+					{
+						itemCount += stack;
+						itemInc += inc;
+						stackCount++;
+						flag = true;
+					}
+					else
+					{
+						num = 0;
+					}
+				}
+				else
+				{
+					num = 0;
+				}
+			}
+		}
+		while (num-- > 0);
+		num = 1;
+		int num3 = 0;
+		if (insertTarget != 0)
+		{
+			do
+			{
+				if (itemId == 0 || stackCount == 0)
+				{
+					itemId = 0;
+					stackCount = 0;
+					itemCount = 0;
+					itemInc = 0;
+					break;
+				}
+				if (idleTick-- >= 1)
+				{
+					break;
+				}
+				int num4 = (int)((stackOutput > 1 && (insertTargetTypedId & 0xFF000000u) == 16777216) ? (insertTargetTypedId & 0xFFFFFF) : 0);
+				if (num4 > 0)
+				{
+					int num5 = itemCount;
+					int num6 = itemInc;
+					factory.cargoTraffic.TryInsertItemToBeltWithStackIncreasement(num4, insertOffset, itemId, stackOutput, ref num5, ref num6);
+					if (num5 < itemCount)
+					{
+						num3 = itemId;
+					}
+					itemCount = (short)num5;
+					itemInc = (short)num6;
+					stackCount = ((itemCount > 0) ? ((itemCount - 1) / 4 + 1) : 0);
+					if (stackCount == 0)
+					{
+						itemId = 0;
+						itemCount = 0;
+						itemInc = 0;
+						break;
+					}
+					num = 0;
+					continue;
+				}
+				if (careNeeds)
+				{
+					int[] array3 = needsPool[insertTarget];
+					if (array3 == null || (array3[0] == 0 && array3[1] == 0 && array3[2] == 0 && array3[3] == 0 && array3[4] == 0 && array3[5] == 0))
+					{
+						idleTick = 10;
+						break;
+					}
+				}
+				int num7 = itemCount / stackCount;
+				int num8 = (int)((float)itemInc / (float)itemCount * (float)num7 + 0.5f);
+				byte remainInc = (byte)num8;
+				int num9 = factory.InsertInto(insertTargetTypedId, insertOffset, itemId, (byte)num7, (byte)num8, out remainInc);
+				if ((insertTargetTypedId & 0xFF000000u) == 134217728 && num9 == 0)
+				{
+					idleTick = 10;
+					break;
+				}
+				if (num9 <= 0)
+				{
+					break;
+				}
+				if (remainInc == 0 && num9 == num7)
+				{
+					stackCount--;
+				}
+				itemCount -= (short)num9;
+				itemInc -= (short)(num8 - remainInc);
+				num3 = itemId;
+				if (stackCount == 0)
+				{
+					itemId = 0;
+					itemCount = 0;
+					itemInc = 0;
+					break;
+				}
+			}
+			while (num-- > 0);
+		}
+		if (flag | (num3 > 0))
+		{
+			stage = EInserterStage.Sending;
+		}
+		else if (itemId > 0)
+		{
+			stage = EInserterStage.Inserting;
+		}
+		else
+		{
+			stage = ((stage == EInserterStage.Sending) ? EInserterStage.Returning : EInserterStage.Picking);
+		}
+		if (isActive)
+		{
+			ref AnimData reference = ref animPool[entityId];
+			reference.power = power;
+			if (num3 > 0)
+			{
+				reference.prepare_length = 1f;
+			}
+			else
+			{
+				reference.prepare_length *= 0.7f;
+			}
+			reference.time += power * 0.125f * reference.prepare_length;
+			if (reference.time > 0.5f)
+			{
+				reference.time -= 0.5f;
+			}
+			int num10 = ((itemId > 0) ? itemId : num3);
+			if (num10 > 0 || reference.prepare_length < 0.5f)
+			{
+				reference.state = (uint)num10;
+			}
+			if (pickTarget == 0)
+			{
+				factory.entitySignPool[entityId].signType = 10u;
+			}
+			if (insertTarget == 0)
+			{
+				factory.entitySignPool[entityId].signType = 10u;
+			}
+		}
+	}
+
+	public void InternalUpdateNoAnim(PlanetFactory factory, int[][] needsPool, float power)
+	{
+		if (power < 0.1f)
+		{
+			return;
+		}
+		switch (stage)
+		{
+		case EInserterStage.Picking:
+		{
+			if (pickTarget == 0 || insertTarget == 0)
+			{
+				break;
+			}
+			byte stack;
+			byte inc;
+			if (itemId == 0)
+			{
+				int num7 = 0;
+				if (careNeeds)
+				{
+					if (idleTick-- < 1)
+					{
+						int[] array2 = needsPool[insertTarget];
+						if (array2 != null && (array2[0] != 0 || array2[1] != 0 || array2[2] != 0 || array2[3] != 0 || array2[4] != 0 || array2[5] != 0))
+						{
+							num7 = factory.PickFrom(pickTargetTypedId, pickOffset, filter, array2, out stack, out inc);
+							if (num7 > 0)
+							{
+								itemId = num7;
+								itemCount += stack;
+								itemInc += inc;
+								stackCount++;
+								time = 0;
+							}
+						}
+						else
+						{
+							idleTick = 9;
+						}
+					}
+				}
+				else if ((insertTargetTypedId & 0xFF000000u) == 134217728)
+				{
+					int insertPowerGenId = (int)(insertTargetTypedId & 0xFFFFFF);
+					if (idleTick-- < 1)
+					{
+						num7 = factory.PickFuelForPowerGenFrom(pickTargetTypedId, insertPowerGenId, pickOffset, filter, out stack, out inc, out var fuelFull);
+						if (num7 > 0)
+						{
+							itemId = num7;
+							itemCount += stack;
+							itemInc += inc;
+							stackCount++;
+							time = 0;
+						}
+						else if (fuelFull)
+						{
+							idleTick = 9;
+						}
+					}
+				}
+				else
+				{
+					num7 = factory.PickFrom(pickTargetTypedId, pickOffset, filter, null, out stack, out inc);
+					if (num7 > 0)
+					{
+						itemId = num7;
+						itemCount += stack;
+						itemInc += inc;
+						stackCount++;
+						time = 0;
+					}
+				}
+			}
+			else if (stackCount < stackInput)
+			{
+				if (careNeeds)
+				{
+					if (idleTick-- < 1)
+					{
+						int[] array3 = needsPool[insertTarget];
+						if (array3 != null && (array3[0] != 0 || array3[1] != 0 || array3[2] != 0 || array3[3] != 0 || array3[4] != 0 || array3[5] != 0))
+						{
+							if (factory.PickFrom(pickTargetTypedId, pickOffset, itemId, array3, out stack, out inc) > 0)
+							{
+								itemCount += stack;
+								itemInc += inc;
+								stackCount++;
+								time = 0;
+							}
+						}
+						else
+						{
+							idleTick = 10;
+						}
+					}
+				}
+				else if (factory.PickFrom(pickTargetTypedId, pickOffset, itemId, null, out stack, out inc) > 0)
+				{
+					itemCount += stack;
+					itemInc += inc;
+					stackCount++;
+					time = 0;
+				}
+			}
+			if (itemId > 0)
+			{
+				time += 10000;
+				if (stackCount == stackInput || time >= delay)
+				{
+					time = (int)(power * 10000f);
+					stage = EInserterStage.Sending;
+				}
+			}
+			else
+			{
+				time = 0;
+			}
+			break;
+		}
+		case EInserterStage.Sending:
+			time += (int)(power * 10000f);
+			if (time >= stt)
+			{
+				stage = EInserterStage.Inserting;
+				time -= stt;
+			}
+			if (itemId == 0)
+			{
+				stage = EInserterStage.Returning;
+				time = stt - time;
+			}
+			break;
+		case EInserterStage.Inserting:
+			if (insertTarget == 0)
+			{
+				break;
+			}
+			if (itemId == 0 || stackCount == 0)
+			{
+				itemId = 0;
+				stackCount = 0;
+				itemCount = 0;
+				itemInc = 0;
+				time += (int)(power * 10000f);
+				stage = EInserterStage.Returning;
+			}
+			else
+			{
+				if (idleTick-- >= 1)
+				{
+					break;
+				}
+				int num = (int)((stackOutput > 1 && (insertTargetTypedId & 0xFF000000u) == 16777216) ? (insertTargetTypedId & 0xFFFFFF) : 0);
+				if (num > 0)
+				{
+					int num2 = itemCount;
+					int num3 = itemInc;
+					factory.cargoTraffic.TryInsertItemToBeltWithStackIncreasement(num, insertOffset, itemId, stackOutput, ref num2, ref num3);
+					itemCount = (short)num2;
+					itemInc = (short)num3;
+					stackCount = ((itemCount > 0) ? ((itemCount - 1) / 4 + 1) : 0);
+					if (stackCount == 0)
+					{
+						itemId = 0;
+						time += (int)(power * 10000f);
+						stage = EInserterStage.Returning;
+						itemCount = 0;
+						itemInc = 0;
+					}
+					break;
+				}
+				if (careNeeds)
+				{
+					int[] array = needsPool[insertTarget];
+					if (array == null || (array[0] == 0 && array[1] == 0 && array[2] == 0 && array[3] == 0 && array[4] == 0 && array[5] == 0))
+					{
+						idleTick = 10;
+						break;
+					}
+				}
+				int num4 = itemCount / stackCount;
+				int num5 = (int)((float)itemInc / (float)itemCount * (float)num4 + 0.5f);
+				byte remainInc = (byte)num5;
+				int num6 = factory.InsertInto(insertTargetTypedId, insertOffset, itemId, (byte)num4, (byte)num5, out remainInc);
+				if ((insertTargetTypedId & 0xFF000000u) == 134217728 && num6 == 0)
+				{
+					idleTick = 10;
+				}
+				else if (num6 > 0)
+				{
+					if (remainInc == 0 && num6 == num4)
+					{
+						stackCount--;
+					}
+					itemCount -= (short)num6;
+					itemInc -= (short)(num5 - remainInc);
+					if (stackCount == 0)
+					{
+						itemId = 0;
+						time += (int)(power * 10000f);
+						stage = EInserterStage.Returning;
+						itemCount = 0;
+						itemInc = 0;
+					}
+				}
+			}
+			break;
+		case EInserterStage.Returning:
+			time += (int)(power * 10000f);
+			if (time >= stt)
+			{
+				stage = EInserterStage.Picking;
+				time = 0;
+			}
+			break;
+		}
+	}
+
+	public void SetPickTarget(int targetEntityId, EntityData[] entityPool)
+	{
+		pickTarget = targetEntityId;
+		if (targetEntityId > 0)
+		{
+			ref EntityData reference = ref entityPool[targetEntityId];
+			if (reference.beltId > 0)
+			{
+				pickTargetTypedId = (uint)(0x1000000 | reference.beltId);
+			}
+			else if (reference.assemblerId > 0)
+			{
+				pickTargetTypedId = (uint)(0x2000000 | reference.assemblerId);
+			}
+			else if (reference.ejectorId > 0)
+			{
+				pickTargetTypedId = (uint)(0x3000000 | reference.ejectorId);
+			}
+			else if (reference.siloId > 0)
+			{
+				pickTargetTypedId = (uint)(0x4000000 | reference.siloId);
+			}
+			else if (reference.storageId > 0)
+			{
+				pickTargetTypedId = (uint)(0x5000000 | reference.storageId);
+			}
+			else if (reference.stationId > 0)
+			{
+				pickTargetTypedId = (uint)(0x6000000 | reference.stationId);
+			}
+			else if (reference.labId > 0)
+			{
+				pickTargetTypedId = (uint)(0x7000000 | reference.labId);
+			}
+			else if (reference.powerGenId > 0)
+			{
+				pickTargetTypedId = (uint)(0x8000000 | reference.powerGenId);
+			}
+			else
+			{
+				pickTargetTypedId = 0u;
+			}
+		}
+		else
+		{
+			pickTargetTypedId = 0u;
+		}
+	}
+
+	public void SetInsertTarget(int targetEntityId, EntityData[] entityPool)
+	{
+		insertTarget = targetEntityId;
+		if (targetEntityId > 0)
+		{
+			ref EntityData reference = ref entityPool[targetEntityId];
+			if (reference.beltId > 0)
+			{
+				insertTargetTypedId = (uint)(0x1000000 | reference.beltId);
+			}
+			else if (reference.assemblerId > 0)
+			{
+				insertTargetTypedId = (uint)(0x2000000 | reference.assemblerId);
+			}
+			else if (reference.ejectorId > 0)
+			{
+				insertTargetTypedId = (uint)(0x3000000 | reference.ejectorId);
+			}
+			else if (reference.siloId > 0)
+			{
+				insertTargetTypedId = (uint)(0x4000000 | reference.siloId);
+			}
+			else if (reference.storageId > 0)
+			{
+				insertTargetTypedId = (uint)(0x5000000 | reference.storageId);
+			}
+			else if (reference.stationId > 0)
+			{
+				insertTargetTypedId = (uint)(0x6000000 | reference.stationId);
+			}
+			else if (reference.labId > 0)
+			{
+				insertTargetTypedId = (uint)(0x7000000 | reference.labId);
+			}
+			else if (reference.powerGenId > 0)
+			{
+				insertTargetTypedId = (uint)(0x8000000 | reference.powerGenId);
+			}
+			else
+			{
+				insertTargetTypedId = 0u;
+			}
+		}
+		else
+		{
+			insertTargetTypedId = 0u;
+		}
+	}
+}

@@ -1,0 +1,362 @@
+using System;
+using System.IO;
+using UnityEngine;
+
+public class GalaxyData
+{
+	public int seed;
+
+	public int starCount;
+
+	public StarData[] stars;
+
+	public int birthPlanetId;
+
+	public int birthStarId;
+
+	public int habitableCount;
+
+	public const double AU = 40000.0;
+
+	public const double LY = 2400000.0;
+
+	public StarGraphNode[] graphNodes;
+
+	public AstroData[] astrosData;
+
+	public PlanetFactory[] astrosFactory;
+
+	public const int MAX_ASTRO_COUNT = 25700;
+
+	public bool _need_auto_scanning { get; private set; }
+
+	public bool scan_preparing { get; private set; }
+
+	public int unscannedStarCount
+	{
+		get
+		{
+			int num = 0;
+			for (int i = 0; i < starCount; i++)
+			{
+				if (!stars[i].scanned)
+				{
+					num++;
+				}
+			}
+			return num;
+		}
+	}
+
+	public event Action<int> onAstroNameChange;
+
+	public GalaxyData()
+	{
+		astrosData = new AstroData[25700];
+		astrosFactory = new PlanetFactory[25700];
+	}
+
+	public void UnloadAll()
+	{
+		for (int i = 0; i < starCount; i++)
+		{
+			stars[i].Unload();
+		}
+	}
+
+	public void Free()
+	{
+		for (int i = 0; i < starCount; i++)
+		{
+			stars[i].Free();
+			stars[i] = null;
+		}
+		stars = null;
+		for (int j = 0; j < starCount; j++)
+		{
+			graphNodes[j].Free();
+			graphNodes[j] = null;
+		}
+		graphNodes = null;
+		astrosData = null;
+	}
+
+	public StarData StarById(int starId)
+	{
+		int num = starId - 1;
+		if (num < 0 || num >= stars.Length)
+		{
+			return null;
+		}
+		return stars[num];
+	}
+
+	public PlanetData PlanetById(int planetId)
+	{
+		int num = planetId / 100 - 1;
+		int num2 = planetId % 100 - 1;
+		if (num < 0 || num >= stars.Length)
+		{
+			return null;
+		}
+		if (stars[num] == null)
+		{
+			return null;
+		}
+		if (num2 < 0 || num2 >= stars[num].planets.Length)
+		{
+			return null;
+		}
+		return stars[num].planets[num2];
+	}
+
+	public PlanetData PlanetByAstroId(int astroId)
+	{
+		int num = astroId / 100 - 1;
+		int num2 = astroId % 100 - 1;
+		if (num < 0 || num >= stars.Length)
+		{
+			return null;
+		}
+		if (stars[num] == null)
+		{
+			return null;
+		}
+		if (num2 < 0 || num2 >= stars[num].planets.Length)
+		{
+			return null;
+		}
+		return stars[num].planets[num2];
+	}
+
+	public void UpdatePoses(double time)
+	{
+		for (int i = 0; i < starCount; i++)
+		{
+			for (int j = 0; j < stars[i].planetCount; j++)
+			{
+				stars[i].planets[j].UpdateRuntimePose(time);
+			}
+		}
+	}
+
+	public void RegeneratePlanetNames(GameDesc gameDesc)
+	{
+		StarData[] array = stars;
+		for (int i = 0; i < array.Length; i++)
+		{
+			array[i].RegeneratePlanetNames(notifyChange: false, gameDesc);
+		}
+	}
+
+	public void SetVegetationCollectionActive()
+	{
+		for (int i = 0; i < starCount; i++)
+		{
+			for (int j = 0; j < stars[i].planetCount; j++)
+			{
+				stars[i].planets[j].vegeCollectionActive = true;
+			}
+		}
+	}
+
+	public void NotifyAstroNameChange(int astroId)
+	{
+		if (astroId % 100 == 0)
+		{
+			StarById(astroId / 100)?.RegeneratePlanetNames(notifyChange: true, GameMain.data.gameDesc);
+		}
+		if (onAstroNameChange != null)
+		{
+			onAstroNameChange(astroId);
+		}
+	}
+
+	public void StartAutoScanning()
+	{
+		_need_auto_scanning = false;
+		for (int i = 0; i < starCount; i++)
+		{
+			if (!stars[i].scanned)
+			{
+				_need_auto_scanning = true;
+				break;
+			}
+		}
+	}
+
+	public void GameTick(GameData gameData, long gameTick, long onceTick)
+	{
+		if (_need_auto_scanning)
+		{
+			UpdateScanningProcedure(gameTick, onceTick);
+		}
+		else
+		{
+			scan_preparing = false;
+		}
+	}
+
+	private void UpdateScanningProcedure(long gameTick, long onceTick)
+	{
+		if ((gameTick < 431900 && gameTick % 300 == 270) || (gameTick >= 432100 && onceTick > 35970 && gameTick % 720 == 690))
+		{
+			scan_preparing = true;
+		}
+		else
+		{
+			scan_preparing = false;
+		}
+		if ((gameTick >= 431900 || gameTick % 300 != 0L) && (gameTick < 432100 || onceTick <= 36000 || gameTick % 720 != 0L))
+		{
+			return;
+		}
+		int num = -1;
+		bool flag = false;
+		for (int i = 0; i < starCount; i++)
+		{
+			int planetCount = stars[i].planetCount;
+			PlanetData[] planets = stars[i].planets;
+			bool flag2 = true;
+			for (int j = 0; j < planetCount; j++)
+			{
+				if (planets[j].scanning)
+				{
+					flag = true;
+					break;
+				}
+				if (!planets[j].scanned)
+				{
+					flag2 = false;
+				}
+			}
+			if (!flag2 && num < 0)
+			{
+				num = i;
+			}
+			if (flag)
+			{
+				break;
+			}
+		}
+		if (!flag)
+		{
+			if (num >= 0)
+			{
+				stars[num].RunScanningThread();
+			}
+			else
+			{
+				_need_auto_scanning = false;
+			}
+		}
+	}
+
+	public void ExportRuntimeData(BinaryWriter w)
+	{
+		w.Write(1);
+		for (int i = 0; i < starCount; i++)
+		{
+			for (int j = 0; j < stars[i].planetCount; j++)
+			{
+				lock (PlanetModelingManager.planetProcessingLock)
+				{
+					PlanetData planetData = stars[i].planets[j];
+					bool flag = planetData.ValidateScanningStatus(out var error);
+					if (error)
+					{
+						Debug.LogWarning($"发现PlanetData.scanned的原子性被破坏 astroId = {planetData.astroId}");
+					}
+					if (flag)
+					{
+						w.Write(planetData.astroId);
+						planetData.ExportScannedData(w);
+					}
+				}
+			}
+		}
+		w.Write(-1);
+		for (int k = 0; k < starCount; k++)
+		{
+			for (int l = 0; l < stars[k].planetCount; l++)
+			{
+				PlanetData planetData2 = stars[k].planets[l];
+				w.Write(planetData2.astroId);
+				if (planetData2.vegeCollectionActive)
+				{
+					w.Write(1);
+				}
+				else
+				{
+					w.Write(0);
+				}
+			}
+		}
+		w.Write(-1);
+	}
+
+	public void ImportRuntimeData(BinaryReader r)
+	{
+		int num = r.ReadInt32();
+		int num2 = 25600;
+		while (true)
+		{
+			int num3 = r.ReadInt32();
+			if (num3 < 0)
+			{
+				Assert.True(num3 == -1);
+				break;
+			}
+			if (num2-- < 0)
+			{
+				Assert.CannotBeReached();
+				break;
+			}
+			PlanetData planetData = PlanetByAstroId(num3);
+			Assert.NotNull(planetData);
+			if (planetData != null)
+			{
+				lock (PlanetModelingManager.planetProcessingLock)
+				{
+					planetData.ImportScannedData(r);
+				}
+			}
+		}
+		if (num < 1)
+		{
+			return;
+		}
+		int num4 = 25600;
+		while (true)
+		{
+			int num5 = r.ReadInt32();
+			if (num5 < 0)
+			{
+				Assert.True(num5 == -1);
+				return;
+			}
+			if (num4-- < 0)
+			{
+				break;
+			}
+			PlanetData planetData2 = PlanetByAstroId(num5);
+			Assert.NotNull(planetData2);
+			if (planetData2 != null)
+			{
+				switch (r.ReadInt32())
+				{
+				case 1:
+					planetData2.vegeCollectionActive = true;
+					break;
+				case 0:
+					planetData2.vegeCollectionActive = false;
+					break;
+				default:
+					Assert.CannotBeReached();
+					break;
+				}
+			}
+		}
+		Assert.CannotBeReached();
+	}
+}

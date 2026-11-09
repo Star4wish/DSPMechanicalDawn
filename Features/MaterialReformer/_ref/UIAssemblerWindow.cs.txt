@@ -1,0 +1,906 @@
+using System.Text;
+using UnityEngine;
+using UnityEngine.UI;
+
+public class UIAssemblerWindow : ManualBehaviour
+{
+	[SerializeField]
+	public RectTransform windowTrans;
+
+	[SerializeField]
+	public Text titleText;
+
+	[SerializeField]
+	public Image powerIcon;
+
+	[SerializeField]
+	public Text powerText;
+
+	[SerializeField]
+	public Text stateText;
+
+	[SerializeField]
+	public Text transferTipText;
+
+	[SerializeField]
+	public UIButton alarmSwitchButton;
+
+	[SerializeField]
+	public Text alarmSwitchText;
+
+	[SerializeField]
+	public RectTransform alarmSwitchRect;
+
+	[SerializeField]
+	public UIStorageGrid playerInventory;
+
+	[SerializeField]
+	public RectTransform playerInventoryGroup;
+
+	[SerializeField]
+	public RectTransform recipeGroup;
+
+	[SerializeField]
+	public RectTransform produceGroup;
+
+	[SerializeField]
+	public UIButton recipeButton;
+
+	[SerializeField]
+	public UIButton productButton0;
+
+	[SerializeField]
+	public UIButton productButton1;
+
+	[SerializeField]
+	public UIButton resetButton;
+
+	[SerializeField]
+	public UIButton copyButton;
+
+	[SerializeField]
+	public UIButton pasteButton;
+
+	[SerializeField]
+	public UIGenericMenuButton menuButton;
+
+	[SerializeField]
+	public Image productProgress0;
+
+	[SerializeField]
+	public Image productProgress1;
+
+	[SerializeField]
+	public Image extraProductProgress0;
+
+	[SerializeField]
+	public Image extraProductProgress1;
+
+	[SerializeField]
+	public Image productIcon0;
+
+	[SerializeField]
+	public Image productIcon1;
+
+	[SerializeField]
+	public Text productCountText0;
+
+	[SerializeField]
+	public Text productCountText1;
+
+	[SerializeField]
+	public RectTransform productGroup;
+
+	[SerializeField]
+	public RectTransform speedGroup;
+
+	[SerializeField]
+	public RectTransform servingGroup;
+
+	[SerializeField]
+	public UIStorageGrid servingBox;
+
+	[SerializeField]
+	public Image[] speedArrows;
+
+	[SerializeField]
+	public Text speedText;
+
+	[Header("Colors & Settings")]
+	[SerializeField]
+	public Color powerNormalColor;
+
+	[SerializeField]
+	public Color powerLowColor;
+
+	[SerializeField]
+	public Color powerNormalIconColor;
+
+	[SerializeField]
+	public Color powerLowIconColor;
+
+	[SerializeField]
+	public Color powerOffColor;
+
+	[SerializeField]
+	public Color idleColor;
+
+	[SerializeField]
+	public Color workNormalColor;
+
+	[SerializeField]
+	public Color workStoppedColor;
+
+	[SerializeField]
+	public Color marqueeOnColor;
+
+	[SerializeField]
+	public Color marqueeOffColor;
+
+	[Header("Inc Settings")]
+	[SerializeField]
+	public RectTransform incInfoGroup;
+
+	[SerializeField]
+	public Text incEffectValueText;
+
+	[SerializeField]
+	public Text incEffectValueText2;
+
+	[SerializeField]
+	public Text incEffectTypeText;
+
+	[SerializeField]
+	public Image incSwitchButtonImage;
+
+	[SerializeField]
+	public Image incSwitchButtonThumb;
+
+	[SerializeField]
+	public Button incSwitchButton;
+
+	[SerializeField]
+	public Color incButtonColor1;
+
+	[SerializeField]
+	public Color incButtonColor2;
+
+	[SerializeField]
+	public Color incTextColor1;
+
+	[SerializeField]
+	public Color incTextColor2;
+
+	private int _assemblerId;
+
+	private int servingBoxRecipeId;
+
+	public PlanetFactory factory;
+
+	public FactorySystem factorySystem;
+
+	public PowerSystem powerSystem;
+
+	public Player player;
+
+	private StorageComponent servingStorage;
+
+	private StringBuilder powerServedSB;
+
+	public int assemblerId
+	{
+		get
+		{
+			return _assemblerId;
+		}
+		set
+		{
+			_assemblerId = value;
+			OnAssemblerIdChange();
+		}
+	}
+
+	protected override void _OnCreate()
+	{
+		playerInventory._Create();
+		servingBox._Create();
+	}
+
+	protected override void _OnDestroy()
+	{
+		playerInventory._Destroy();
+		servingBox._Destroy();
+	}
+
+	protected override bool _OnInit()
+	{
+		powerServedSB = new StringBuilder("         W     %", 20);
+		return true;
+	}
+
+	protected override void _OnFree()
+	{
+		servingBox._Close();
+		servingBox._Free();
+	}
+
+	protected override void _OnRegEvent()
+	{
+		recipeButton.button.onClick.AddListener(OnSelectRecipeClick);
+		productButton0.button.onClick.AddListener(OnProductIcon0Click);
+		productButton1.button.onClick.AddListener(OnProductIcon1Click);
+		resetButton.button.onClick.AddListener(OnRecipeResetClick);
+		copyButton.button.onClick.AddListener(OnCopyClick);
+		pasteButton.button.onClick.AddListener(OnPasteClick);
+		alarmSwitchButton.onClick += OnAlarmSwitchButtonClick;
+		servingBox.beforeManualChange += BeforeServingBoxManualChange;
+		incSwitchButton.onClick.AddListener(OnIncSwitchClick);
+	}
+
+	protected override void _OnUnregEvent()
+	{
+		recipeButton.button.onClick.RemoveListener(OnSelectRecipeClick);
+		productButton0.button.onClick.RemoveListener(OnProductIcon0Click);
+		productButton1.button.onClick.RemoveListener(OnProductIcon1Click);
+		resetButton.button.onClick.RemoveListener(OnRecipeResetClick);
+		copyButton.button.onClick.RemoveListener(OnCopyClick);
+		pasteButton.button.onClick.RemoveListener(OnPasteClick);
+		alarmSwitchButton.onClick -= OnAlarmSwitchButtonClick;
+		servingBox.beforeManualChange -= BeforeServingBoxManualChange;
+		incSwitchButton.onClick.RemoveListener(OnIncSwitchClick);
+	}
+
+	protected override void _OnOpen()
+	{
+		if (GameMain.localPlanet != null && GameMain.localPlanet.factory != null)
+		{
+			factory = GameMain.localPlanet.factory;
+			factorySystem = factory.factorySystem;
+			powerSystem = factory.powerSystem;
+			player = GameMain.mainPlayer;
+			windowTrans.sizeDelta = new Vector2(windowTrans.sizeDelta.x, 270f);
+			player.SetHandItems(0, 0);
+			if (player != null)
+			{
+				player.package.onStorageSizeChange += OnPlayerPackageSizeChange;
+				player.controller.actionInspect.onFastFillIn += OnPlayerInspectFastFillIn;
+			}
+			OnPlayerPackageSizeChange();
+			OnAssemblerIdChange();
+			RefreshAlarmSwitchRect();
+		}
+		transform.SetAsLastSibling();
+	}
+
+	protected override void _OnClose()
+	{
+		if (UIRecipePicker.isOpened)
+		{
+			UIRecipePicker.Close();
+		}
+		if (player != null)
+		{
+			player.package.onStorageSizeChange -= OnPlayerPackageSizeChange;
+			player.controller.actionInspect.onFastFillIn -= OnPlayerInspectFastFillIn;
+		}
+		if (assemblerId != 0)
+		{
+			PlayerAction_Inspect actionInspect = player.controller.actionInspect;
+			if (actionInspect.inspectId > 0 && actionInspect.inspectType == EObjectType.None && factory.entityPool[actionInspect.inspectId].assemblerId == assemblerId)
+			{
+				actionInspect.InspectNothing();
+			}
+		}
+		playerInventory._Free();
+		FreeServingBox();
+		resetButton.button.interactable = false;
+		windowTrans.sizeDelta = new Vector2(windowTrans.sizeDelta.x, 270f);
+		_assemblerId = 0;
+		factory = null;
+		factorySystem = null;
+		powerSystem = null;
+		player = null;
+	}
+
+	private void DeterminePlayerPackageVisible(int recipeId)
+	{
+		if (recipeId > 0)
+		{
+			OpenPlayerPackage();
+		}
+		else
+		{
+			ClosePlayerPackage();
+		}
+	}
+
+	private void OpenPlayerPackage()
+	{
+		if (!playerInventory.inited)
+		{
+			playerInventory._Init(player.package);
+			playerInventory._Open();
+			windowTrans.sizeDelta = new Vector2(80 + player.GetPackageColumnCount() * 50, playerInventory.rowCount * 50 + 220);
+		}
+	}
+
+	private void ClosePlayerPackage()
+	{
+		if (playerInventory.inited)
+		{
+			playerInventory._Free();
+			windowTrans.sizeDelta = new Vector2(windowTrans.sizeDelta.x, 270f);
+		}
+	}
+
+	private void OnPlayerPackageSizeChange()
+	{
+		playerInventory.colCount = player.GetPackageColumnCount();
+		playerInventory.rowCount = (player.package.size - 1) / player.GetPackageColumnCount() + 1;
+		playerInventory.OnStorageSizeChanged();
+		windowTrans.sizeDelta = new Vector2(80 + player.GetPackageColumnCount() * 50, windowTrans.sizeDelta.y);
+	}
+
+	private void OnAssemblerIdChange()
+	{
+		if (!active)
+		{
+			return;
+		}
+		if (assemblerId == 0 || factory == null)
+		{
+			_Close();
+			return;
+		}
+		AssemblerComponent assembler = factorySystem.assemblerPool[assemblerId];
+		if (assembler.id != assemblerId)
+		{
+			_Close();
+			return;
+		}
+		menuButton.SetInfo(UIGenericMenuButton.EInfoType.Entity, factory.index, assembler.entityId, 0, 0);
+		DeterminePlayerPackageVisible(assembler.recipeId);
+		if (UIRecipePicker.isOpened)
+		{
+			UIRecipePicker.Close();
+		}
+		ItemProto itemProto = LDB.items.Select(factory.entityPool[assembler.entityId].protoId);
+		titleText.text = itemProto.name;
+		RefreshIncUIs(ref assembler, lerp: false);
+		OnServingBoxChange();
+	}
+
+	private void FreeServingBox()
+	{
+		if (servingStorage != null)
+		{
+			servingStorage.onStorageChange -= OnManualServingContentChange;
+			servingStorage.Free();
+			servingStorage = null;
+		}
+		servingBox._Free();
+		servingBoxRecipeId = 0;
+	}
+
+	public void SyncServingStorage()
+	{
+		if (active && assemblerId != 0 && factory != null)
+		{
+			AssemblerComponent assembler = factorySystem.assemblerPool[assemblerId];
+			if (assembler.id == assemblerId && assembler.recipeId != 0)
+			{
+				SyncServingStorage(ref assembler);
+			}
+		}
+	}
+
+	public void SyncServingStorage(ref AssemblerComponent assembler)
+	{
+		int num = assembler.served.Length;
+		if (num > 0 && servingStorage != null)
+		{
+			int[] requires = assembler.recipeExecuteData.requires;
+			int[] requireCounts = assembler.recipeExecuteData.requireCounts;
+			int num2 = ((assembler.recipeType == ERecipeType.Smelt) ? 50 : 20);
+			for (int i = 0; i < num; i++)
+			{
+				servingStorage.grids[i].filter = requires[i];
+				servingStorage.grids[i].itemId = requires[i];
+				servingStorage.grids[i].stackSize = requireCounts[i] * num2;
+				servingStorage.grids[i].count = assembler.served[i];
+				servingStorage.grids[i].inc = assembler.incServed[i];
+			}
+			servingBox.lackParam = num2;
+			servingBox.OnStorageContentChanged();
+		}
+	}
+
+	public void OnManualServingContentChange()
+	{
+		if (assemblerId == 0 || factory == null)
+		{
+			return;
+		}
+		AssemblerComponent assemblerComponent = factorySystem.assemblerPool[assemblerId];
+		if (assemblerComponent.id != assemblerId || assemblerComponent.recipeId == 0)
+		{
+			return;
+		}
+		int num = assemblerComponent.served.Length;
+		if (num != 0 && servingStorage != null)
+		{
+			for (int i = 0; i < num; i++)
+			{
+				factorySystem.assemblerPool[assemblerId].served[i] = servingStorage.grids[i].count;
+				factorySystem.assemblerPool[assemblerId].incServed[i] = servingStorage.grids[i].inc;
+			}
+		}
+	}
+
+	private void OnServingBoxChange()
+	{
+		FreeServingBox();
+		if (assemblerId == 0 || factory == null)
+		{
+			return;
+		}
+		AssemblerComponent assemblerComponent = factorySystem.assemblerPool[assemblerId];
+		if (assemblerComponent.id != assemblerId)
+		{
+			return;
+		}
+		resetButton.button.interactable = false;
+		if (assemblerComponent.recipeId <= 0)
+		{
+			return;
+		}
+		int num = assemblerComponent.served.Length;
+		int[] requires = assemblerComponent.recipeExecuteData.requires;
+		int[] requireCounts = assemblerComponent.recipeExecuteData.requireCounts;
+		if (num > 0)
+		{
+			servingStorage = new StorageComponent(num);
+			servingStorage.onStorageChange += OnManualServingContentChange;
+			servingStorage.type = EStorageType.Filtered;
+			for (int i = 0; i < num; i++)
+			{
+				servingStorage.SetFilterDirect(i, requires[i], requireCounts[i] * ((assemblerComponent.recipeType == ERecipeType.Smelt) ? 50 : 20));
+				servingStorage.grids[i].count = assemblerComponent.served[i];
+				servingStorage.grids[i].inc = assemblerComponent.incServed[i];
+			}
+			servingBox.colCount = num;
+			servingBox._Init(servingStorage);
+			servingBox._Open();
+			servingBox.OnStorageContentChanged();
+			servingBoxRecipeId = assemblerComponent.recipeId;
+		}
+	}
+
+	protected override void _OnUpdate()
+	{
+		if (assemblerId == 0 || factory == null)
+		{
+			_Close();
+			return;
+		}
+		AssemblerComponent assembler = factorySystem.assemblerPool[assemblerId];
+		if (assembler.id != assemblerId)
+		{
+			_Close();
+			return;
+		}
+		if (assembler.recipeId != servingBoxRecipeId)
+		{
+			Debug.Log("serving box change");
+			DeterminePlayerPackageVisible(assembler.recipeId);
+			OnServingBoxChange();
+		}
+		RefreshIncUIs(ref assembler, lerp: true);
+		bool flag = factory.entityPool[assembler.entityId].warningId > 0;
+		alarmSwitchButton.highlighted = flag;
+		alarmSwitchText.text = (flag ? "警报开" : "警报关").Translate();
+		RefreshAlarmSwitchRect();
+		pasteButton.gameObject.SetActive(BuildingParameters.clipboard.CanPasteToFactoryObject(assembler.entityId, factory));
+		windowTrans.sizeDelta = new Vector2(windowTrans.sizeDelta.x, (playerInventory.active ? (playerInventory.rowCount * 50 + 220) : 270) + (incInfoGroup.gameObject.activeSelf ? 40 : 0));
+		PowerConsumerComponent powerConsumerComponent = powerSystem.consumerPool[assembler.pcId];
+		int networkId = powerConsumerComponent.networkId;
+		PowerNetwork powerNetwork = powerSystem.netPool[networkId];
+		float num = ((powerNetwork != null && networkId > 0) ? ((float)powerNetwork.consumerRatio) : 0f);
+		long valuel = (long)((double)(powerConsumerComponent.requiredEnergy * 60) * (double)num + 0.5);
+		StringBuilderUtility.WriteKMG(powerServedSB, 8, valuel);
+		StringBuilderUtility.WriteUInt(powerServedSB, 12, 3, (uint)(num * 100f));
+		if (num == 1f)
+		{
+			powerText.text = powerServedSB.ToString();
+			powerIcon.color = powerNormalIconColor;
+			powerText.color = powerNormalColor;
+		}
+		else if (num > 0.1f)
+		{
+			powerText.text = powerServedSB.ToString();
+			powerIcon.color = powerLowIconColor;
+			powerText.color = powerLowColor;
+		}
+		else
+		{
+			powerText.text = "未供电".Translate();
+			powerIcon.color = Color.clear;
+			powerText.color = powerOffColor;
+		}
+		if (assembler.recipeId == 0)
+		{
+			recipeGroup.gameObject.SetActive(value: true);
+			produceGroup.gameObject.SetActive(value: false);
+			stateText.text = "待机".Translate();
+			stateText.color = idleColor;
+			productButton0.tips.itemId = 0;
+			productButton1.tips.itemId = 0;
+			productButton0.tips.itemInc = 0;
+			productButton1.tips.itemInc = 0;
+			productButton0.tips.itemCount = 0;
+			productButton1.tips.itemCount = 0;
+			productButton0.tips.type = UIButton.ItemTipType.Item;
+			productButton1.tips.type = UIButton.ItemTipType.Item;
+			return;
+		}
+		recipeGroup.gameObject.SetActive(value: false);
+		produceGroup.gameObject.SetActive(value: true);
+		int[] products = assembler.recipeExecuteData.products;
+		if (products.Length == 1)
+		{
+			ItemProto itemProto = LDB.items.Select(products[0]);
+			productIcon0.sprite = itemProto?.iconSprite;
+			productCountText0.text = assembler.produced[0].ToString();
+			productButton0.tips.itemId = products[0];
+			productButton0.tips.itemInc = 0;
+			productButton0.tips.itemCount = 0;
+			productButton0.tips.type = UIButton.ItemTipType.Item;
+			productButton0.tips.corner = 2;
+			productButton0.tips.delay = 0.2f;
+			productGroup.sizeDelta = new Vector2(64f, 64f);
+			speedGroup.anchoredPosition = new Vector2(80f, speedGroup.anchoredPosition.y);
+			servingGroup.anchoredPosition = new Vector2(160f, speedGroup.anchoredPosition.y);
+			productButton0.button.interactable = assembler.produced[0] > 0;
+			productProgress1.gameObject.SetActive(value: false);
+			extraProductProgress1.gameObject.SetActive(value: false);
+			productIcon1.gameObject.SetActive(value: false);
+			productCountText1.gameObject.SetActive(value: false);
+		}
+		else if (products.Length > 1)
+		{
+			ItemProto itemProto2 = LDB.items.Select(products[0]);
+			ItemProto itemProto3 = LDB.items.Select(products[1]);
+			productIcon0.sprite = itemProto2?.iconSprite;
+			productIcon1.sprite = itemProto3?.iconSprite;
+			productButton0.tips.itemId = products[0];
+			productButton0.tips.itemInc = 0;
+			productButton0.tips.itemCount = 0;
+			productButton0.tips.type = UIButton.ItemTipType.Item;
+			productButton0.tips.corner = 2;
+			productButton0.tips.delay = 0.2f;
+			productButton1.tips.itemId = products[1];
+			productButton1.tips.itemInc = 0;
+			productButton1.tips.itemCount = 0;
+			productButton1.tips.type = UIButton.ItemTipType.Item;
+			productButton1.tips.corner = 2;
+			productButton1.tips.delay = 0.2f;
+			productCountText0.text = assembler.produced[0].ToString();
+			productCountText1.text = assembler.produced[1].ToString();
+			productGroup.sizeDelta = new Vector2(128f, 64f);
+			speedGroup.anchoredPosition = new Vector2(144f, speedGroup.anchoredPosition.y);
+			servingGroup.anchoredPosition = new Vector2(224f, speedGroup.anchoredPosition.y);
+			productButton0.button.interactable = assembler.produced[0] > 0;
+			productButton1.button.interactable = assembler.produced[1] > 0;
+			productProgress1.gameObject.SetActive(value: true);
+			extraProductProgress1.gameObject.SetActive(value: true);
+			productIcon1.gameObject.SetActive(value: true);
+			productCountText1.gameObject.SetActive(value: true);
+		}
+		SyncServingStorage(ref assembler);
+		int timeSpend = assembler.recipeExecuteData.timeSpend;
+		int extraTimeSpend = assembler.recipeExecuteData.extraTimeSpend;
+		float num2 = (float)((double)timeSpend / 600000.0);
+		float num3 = 60f / num2;
+		float num4 = (float)(0.0001 * (double)assembler.speedOverride * (double)num);
+		if (!assembler.replicating)
+		{
+			num4 = 0f;
+		}
+		float num5 = num3;
+		float num6 = ((num4 < 1E-05f) ? 0f : (num4 * (1f + (float)assembler.extraSpeed * 0.1f / (float)assembler.speedOverride)));
+		speedText.text = (num5 * num6).ToString("0.0") + "每分钟".Translate();
+		float num7 = Mathf.Clamp01((float)((double)assembler.time / (double)timeSpend));
+		float fillAmount = Mathf.Clamp01((float)((double)assembler.extraTime / (double)extraTimeSpend));
+		productProgress0.fillAmount = num7;
+		productProgress1.fillAmount = num7;
+		extraProductProgress0.fillAmount = fillAmount;
+		extraProductProgress1.fillAmount = fillAmount;
+		int num8 = (int)(num7 * 0.999f * (float)speedArrows.Length) % speedArrows.Length;
+		for (int i = 0; i < speedArrows.Length; i++)
+		{
+			speedArrows[i].color = ((i == num8 && assembler.replicating && num > 0.1f) ? marqueeOnColor : marqueeOffColor);
+		}
+		if (assembler.replicating)
+		{
+			if (num == 1f)
+			{
+				stateText.text = "正常运转".Translate();
+				stateText.color = workNormalColor;
+			}
+			else if (num > 0.1f)
+			{
+				stateText.text = "电力不足".Translate();
+				stateText.color = powerLowColor;
+			}
+			else
+			{
+				stateText.text = "停止运转".Translate();
+				stateText.color = powerOffColor;
+			}
+			return;
+		}
+		if (assembler.time >= timeSpend)
+		{
+			stateText.text = "产物堆积".Translate();
+			stateText.color = workStoppedColor;
+			return;
+		}
+		bool flag2 = false;
+		int[] requireCounts = assembler.recipeExecuteData.requireCounts;
+		for (int j = 0; j < requireCounts.Length; j++)
+		{
+			if (assembler.served[j] < requireCounts[j])
+			{
+				flag2 = true;
+				break;
+			}
+		}
+		if (flag2)
+		{
+			stateText.text = "缺少原材料".Translate();
+			stateText.color = workStoppedColor;
+		}
+		else if (num == 1f)
+		{
+			stateText.text = "待机".Translate();
+			stateText.color = idleColor;
+		}
+		else if (num > 0.1f)
+		{
+			stateText.text = "电力不足".Translate();
+			stateText.color = powerLowColor;
+		}
+		else
+		{
+			stateText.text = "停止运转".Translate();
+			stateText.color = powerOffColor;
+		}
+	}
+
+	public void RefreshIncUIs(ref AssemblerComponent assembler, bool lerp)
+	{
+		bool flag = GameMain.history.TechUnlocked(1151);
+		playerInventoryGroup.anchoredPosition = new Vector2(0f, flag ? (-220) : (-180));
+		if (flag)
+		{
+			bool flag2 = assembler.recipeExecuteData?.productive ?? false;
+			bool flag3 = flag2 && !assembler.forceAccMode;
+			Color color = (flag3 ? incButtonColor1 : incButtonColor2);
+			Color color2 = (flag3 ? incTextColor1 : incTextColor2);
+			incEffectValueText.text = "+" + (flag3 ? ((double)assembler.extraSpeed * 10.0 / (double)assembler.speed) : ((double)assembler.speedOverride * 100.0 / (double)assembler.speed - 100.0)).ToString("0.0") + " %";
+			incEffectValueText2.text = "+" + ((double)assembler.extraPowerRatio * 0.1).ToString("0.0") + " %";
+			incEffectTypeText.text = (flag3 ? "额外产出".Translate() : "加速生产".Translate());
+			incEffectValueText.color = (lerp ? Color.Lerp(incEffectValueText.color, color2, 0.25f) : color2);
+			incEffectTypeText.color = (lerp ? Color.Lerp(incEffectTypeText.color, color2, 0.25f) : color2);
+			Vector2 vector = new Vector2(flag3 ? (-10) : 10, 0f);
+			incSwitchButtonImage.color = (lerp ? Color.Lerp(incSwitchButtonImage.color, color, 0.25f) : color);
+			incSwitchButtonThumb.rectTransform.anchoredPosition = (lerp ? Vector2.Lerp(incSwitchButtonThumb.rectTransform.anchoredPosition, vector, 0.3f) : vector);
+			incSwitchButton.interactable = flag2;
+		}
+		incInfoGroup.gameObject.SetActive(flag);
+		transferTipText.alignment = (flag ? TextAnchor.MiddleRight : TextAnchor.MiddleCenter);
+	}
+
+	private void OnPlayerInspectFastFillIn()
+	{
+		SyncServingStorage();
+	}
+
+	private void BeforeServingBoxManualChange()
+	{
+		SyncServingStorage();
+	}
+
+	private void OnProductIcon0Click()
+	{
+		if (assemblerId == 0 || factory == null)
+		{
+			return;
+		}
+		AssemblerComponent assemblerComponent = factorySystem.assemblerPool[assemblerId];
+		if (assemblerComponent.id != assemblerId || assemblerComponent.recipeId == 0)
+		{
+			return;
+		}
+		int[] products = assemblerComponent.recipeExecuteData.products;
+		if (products.Length == 0 || assemblerComponent.produced[0] <= 0)
+		{
+			return;
+		}
+		if (player.inhandItemId > 0)
+		{
+			UIRealtimeTip.Popup("不能手动放入物品".Translate());
+			return;
+		}
+		int num = player.TryAddItemToPackage(products[0], assemblerComponent.produced[0], 0, throwTrash: false);
+		factorySystem.assemblerPool[assemblerId].produced[0] = 0;
+		if (num > 0)
+		{
+			UIItemup.Up(products[0], num);
+		}
+	}
+
+	private void OnProductIcon1Click()
+	{
+		if (assemblerId == 0 || factory == null)
+		{
+			return;
+		}
+		AssemblerComponent assemblerComponent = factorySystem.assemblerPool[assemblerId];
+		if (assemblerComponent.id != assemblerId || assemblerComponent.recipeId == 0)
+		{
+			return;
+		}
+		int[] products = assemblerComponent.recipeExecuteData.products;
+		if (products.Length < 2 || assemblerComponent.produced[1] <= 0)
+		{
+			return;
+		}
+		if (player.inhandItemId > 0)
+		{
+			UIRealtimeTip.Popup("不能手动放入物品".Translate());
+			return;
+		}
+		int num = player.TryAddItemToPackage(products[1], assemblerComponent.produced[1], 0, throwTrash: false);
+		factorySystem.assemblerPool[assemblerId].produced[1] = 0;
+		if (num > 0)
+		{
+			UIItemup.Up(products[1], num);
+		}
+	}
+
+	private void OnRecipeResetClick()
+	{
+		if (assemblerId != 0 && factory != null && factorySystem.assemblerPool[assemblerId].id == assemblerId)
+		{
+			factorySystem.TakeBackItems_Assembler(player, assemblerId);
+			DeterminePlayerPackageVisible(factorySystem.assemblerPool[assemblerId].recipeId);
+			OnServingBoxChange();
+		}
+	}
+
+	private void OnSelectRecipeClick()
+	{
+		if (assemblerId == 0 || factory == null || factorySystem.assemblerPool[assemblerId].id != assemblerId)
+		{
+			return;
+		}
+		int entityId = factorySystem.assemblerPool[assemblerId].entityId;
+		if (entityId == 0)
+		{
+			return;
+		}
+		ItemProto itemProto = LDB.items.Select(factory.entityPool[entityId].protoId);
+		if (itemProto != null)
+		{
+			ERecipeType assemblerRecipeType = itemProto.prefabDesc.assemblerRecipeType;
+			if (UIRecipePicker.isOpened)
+			{
+				UIRecipePicker.Close();
+			}
+			else
+			{
+				UIRecipePicker.Popup(windowTrans.anchoredPosition + new Vector2(-300f, -135f), OnRecipePickerReturn, assemblerRecipeType);
+			}
+		}
+	}
+
+	private void OnRecipePickerReturn(RecipeProto recipe)
+	{
+		if (assemblerId == 0 || factory == null)
+		{
+			return;
+		}
+		ref AssemblerComponent reference = ref factorySystem.assemblerPool[assemblerId];
+		if (reference.id == assemblerId)
+		{
+			reference.SetRecipe(recipe?.ID ?? 0, factory.entitySignPool);
+			RecipeExecuteData recipeExecuteData = reference.recipeExecuteData;
+			if (GameMain.gameScenario != null)
+			{
+				GameMain.gameScenario.NotifyOnAssemblerRecipePick(factory.index, reference.id, reference.recipeId, recipeExecuteData?.requires, recipeExecuteData?.requireCounts, recipeExecuteData?.products, recipeExecuteData?.productCounts);
+			}
+			DeterminePlayerPackageVisible(factorySystem.assemblerPool[assemblerId].recipeId);
+			OnServingBoxChange();
+			if (recipe != null)
+			{
+				GameMain.history.RegFeatureKey(1000109);
+				GameMain.gameScenario.tutorialLogic.NotifyOnRecipeCopyTip();
+			}
+		}
+	}
+
+	private void OnCopyClick()
+	{
+		if (assemblerId == 0 || factory == null)
+		{
+			return;
+		}
+		AssemblerComponent assemblerComponent = factorySystem.assemblerPool[assemblerId];
+		if (assemblerComponent.id == assemblerId)
+		{
+			factory.CopyBuildingSetting(assemblerComponent.entityId);
+			if (assemblerComponent.recipeId > 0)
+			{
+				GameMain.gameScenario.tutorialLogic.NotifyOnRecipeCopyTip();
+			}
+		}
+	}
+
+	private void OnPasteClick()
+	{
+		if (assemblerId != 0 && factory != null)
+		{
+			AssemblerComponent assemblerComponent = factorySystem.assemblerPool[assemblerId];
+			if (assemblerComponent.id == assemblerId)
+			{
+				factory.PasteBuildingSetting(assemblerComponent.entityId);
+			}
+		}
+	}
+
+	private void RefreshAlarmSwitchRect()
+	{
+		int num = (int)(alarmSwitchText.preferredWidth + 0.5f);
+		if (Mathf.Abs((float)(num + 32) - alarmSwitchRect.sizeDelta.x) > 0.1f)
+		{
+			alarmSwitchRect.sizeDelta = new Vector2(num + 32, alarmSwitchRect.sizeDelta.y);
+		}
+	}
+
+	private void OnAlarmSwitchButtonClick(int obj)
+	{
+		if (assemblerId == 0 || factory == null)
+		{
+			return;
+		}
+		AssemblerComponent assemblerComponent = factorySystem.assemblerPool[assemblerId];
+		if (assemblerComponent.id == assemblerId)
+		{
+			if (factory.entityPool[assemblerComponent.entityId].warningId > 0)
+			{
+				factory.DisableEntityWarning(assemblerComponent.entityId);
+			}
+			else
+			{
+				factory.EnableEntityWarning(assemblerComponent.entityId);
+			}
+			RefreshAlarmSwitchRect();
+		}
+	}
+
+	private void OnIncSwitchClick()
+	{
+		if (assemblerId == 0 || factory == null)
+		{
+			_Close();
+			return;
+		}
+		AssemblerComponent assemblerComponent = factorySystem.assemblerPool[assemblerId];
+		RecipeExecuteData recipeExecuteData = assemblerComponent.recipeExecuteData;
+		if (recipeExecuteData != null && recipeExecuteData.productive)
+		{
+			factorySystem.assemblerPool[assemblerId].forceAccMode = !assemblerComponent.forceAccMode;
+		}
+	}
+}

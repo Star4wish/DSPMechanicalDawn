@@ -1,0 +1,2185 @@
+using System;
+using System.IO;
+using UnityEngine;
+
+public class FactorySystem
+{
+	public PlanetData planet;
+
+	public PlanetFactory factory;
+
+	public CargoTraffic traffic;
+
+	public FactoryStorage storage;
+
+	public int researchTechId;
+
+	public MinerComponent[] minerPool;
+
+	public int minerCursor = 1;
+
+	private int minerCapacity;
+
+	private int[] minerRecycle;
+
+	private int minerRecycleCursor;
+
+	public InserterComponent[] inserterPool;
+
+	public InserterPose[] inserterPosePool;
+
+	public int inserterCursor = 1;
+
+	private int inserterCapacity;
+
+	private int[] inserterRecycle;
+
+	private int inserterRecycleCursor;
+
+	public AssemblerComponent[] assemblerPool;
+
+	public int assemblerCursor = 1;
+
+	private int assemblerCapacity;
+
+	private int[] assemblerRecycle;
+
+	private int assemblerRecycleCursor;
+
+	public FractionatorComponent[] fractionatorPool;
+
+	public int fractionatorCursor = 1;
+
+	private int fractionatorCapacity;
+
+	private int[] fractionatorRecycle;
+
+	private int fractionatorRecycleCursor;
+
+	public EjectorComponent[] ejectorPool;
+
+	public int ejectorCursor = 1;
+
+	private int ejectorCapacity;
+
+	private int[] ejectorRecycle;
+
+	private int ejectorRecycleCursor;
+
+	public SiloComponent[] siloPool;
+
+	public int siloCursor = 1;
+
+	private int siloCapacity;
+
+	private int[] siloRecycle;
+
+	private int siloRecycleCursor;
+
+	public LabComponent[] labPool;
+
+	public int labCursor = 1;
+
+	private int labCapacity;
+
+	private int[] labRecycle;
+
+	private int labRecycleCursor;
+
+	public int minerCount => minerCursor - minerRecycleCursor - 1;
+
+	public int inserterCount => inserterCursor - inserterRecycleCursor - 1;
+
+	public int assemblerCount => assemblerCursor - assemblerRecycleCursor - 1;
+
+	public int fractionatorCount => fractionatorCursor - fractionatorRecycleCursor - 1;
+
+	public int ejectorCount => ejectorCursor - ejectorRecycleCursor - 1;
+
+	public int siloCount => siloCursor - siloRecycleCursor - 1;
+
+	public int labCount => labCursor - labRecycleCursor - 1;
+
+	public FactorySystem(PlanetData _planet)
+	{
+		planet = _planet;
+		factory = planet.factory;
+		traffic = factory.cargoTraffic;
+		storage = factory.factoryStorage;
+		SetMinerCapacity(256);
+		SetInserterCapacity(256);
+		SetAssemblerCapacity(256);
+		SetFractionatorCapacity(32);
+		SetEjectorCapacity(32);
+		SetSiloCapacity(32);
+		SetLabCapacity(256);
+	}
+
+	public FactorySystem(PlanetData _planet, bool import)
+	{
+		planet = _planet;
+		factory = planet.factory;
+		traffic = factory.cargoTraffic;
+		storage = factory.factoryStorage;
+	}
+
+	public void Free()
+	{
+		if (minerPool != null)
+		{
+			for (int i = 0; i < minerPool.Length; i++)
+			{
+				minerPool[i].veins = null;
+			}
+		}
+		minerPool = null;
+		minerCursor = 1;
+		minerCapacity = 0;
+		minerRecycle = null;
+		minerRecycleCursor = 0;
+		inserterPool = null;
+		inserterCursor = 1;
+		inserterCapacity = 0;
+		inserterRecycle = null;
+		inserterRecycleCursor = 0;
+		assemblerPool = null;
+		assemblerCursor = 1;
+		assemblerCapacity = 0;
+		assemblerRecycle = null;
+		assemblerRecycleCursor = 0;
+		fractionatorPool = null;
+		fractionatorCursor = 1;
+		fractionatorCapacity = 0;
+		fractionatorRecycle = null;
+		fractionatorRecycleCursor = 0;
+		ejectorPool = null;
+		ejectorCursor = 1;
+		ejectorCapacity = 0;
+		ejectorRecycle = null;
+		ejectorRecycleCursor = 0;
+		siloPool = null;
+		siloCursor = 1;
+		siloCapacity = 0;
+		siloRecycle = null;
+		siloRecycleCursor = 0;
+		labPool = null;
+		labCursor = 1;
+		labCapacity = 0;
+		labRecycle = null;
+		labRecycleCursor = 0;
+	}
+
+	public void Export(BinaryWriter w)
+	{
+		w.Write(1);
+		PerformanceMonitor.BeginData(ESaveDataEntry.Miner);
+		w.Write(minerCapacity);
+		w.Write(minerCursor);
+		w.Write(minerRecycleCursor);
+		for (int i = 1; i < minerCursor; i++)
+		{
+			minerPool[i].Export(w);
+		}
+		for (int j = 0; j < minerRecycleCursor; j++)
+		{
+			w.Write(minerRecycle[j]);
+		}
+		PerformanceMonitor.EndData(ESaveDataEntry.Miner);
+		PerformanceMonitor.BeginData(ESaveDataEntry.Inserter);
+		w.Write(inserterCapacity);
+		w.Write(inserterCursor);
+		w.Write(inserterRecycleCursor);
+		for (int k = 1; k < inserterCursor; k++)
+		{
+			inserterPool[k].Export(w);
+			inserterPosePool[k].Export(w);
+		}
+		for (int l = 0; l < inserterRecycleCursor; l++)
+		{
+			w.Write(inserterRecycle[l]);
+		}
+		PerformanceMonitor.EndData(ESaveDataEntry.Inserter);
+		PerformanceMonitor.BeginData(ESaveDataEntry.Assembler);
+		w.Write(assemblerCapacity);
+		w.Write(assemblerCursor);
+		w.Write(assemblerRecycleCursor);
+		for (int m = 1; m < assemblerCursor; m++)
+		{
+			assemblerPool[m].Export(w);
+		}
+		for (int n = 0; n < assemblerRecycleCursor; n++)
+		{
+			w.Write(assemblerRecycle[n]);
+		}
+		PerformanceMonitor.EndData(ESaveDataEntry.Assembler);
+		PerformanceMonitor.BeginData(ESaveDataEntry.Fractionator);
+		w.Write(fractionatorCapacity);
+		w.Write(fractionatorCursor);
+		w.Write(fractionatorRecycleCursor);
+		for (int num = 1; num < fractionatorCursor; num++)
+		{
+			fractionatorPool[num].Export(w);
+		}
+		for (int num2 = 0; num2 < fractionatorRecycleCursor; num2++)
+		{
+			w.Write(fractionatorRecycle[num2]);
+		}
+		PerformanceMonitor.EndData(ESaveDataEntry.Fractionator);
+		PerformanceMonitor.BeginData(ESaveDataEntry.Ejector);
+		w.Write(ejectorCapacity);
+		w.Write(ejectorCursor);
+		w.Write(ejectorRecycleCursor);
+		for (int num3 = 1; num3 < ejectorCursor; num3++)
+		{
+			ejectorPool[num3].Export(w);
+		}
+		for (int num4 = 0; num4 < ejectorRecycleCursor; num4++)
+		{
+			w.Write(ejectorRecycle[num4]);
+		}
+		PerformanceMonitor.EndData(ESaveDataEntry.Ejector);
+		PerformanceMonitor.BeginData(ESaveDataEntry.Silo);
+		w.Write(siloCapacity);
+		w.Write(siloCursor);
+		w.Write(siloRecycleCursor);
+		for (int num5 = 1; num5 < siloCursor; num5++)
+		{
+			siloPool[num5].Export(w);
+		}
+		for (int num6 = 0; num6 < siloRecycleCursor; num6++)
+		{
+			w.Write(siloRecycle[num6]);
+		}
+		PerformanceMonitor.EndData(ESaveDataEntry.Silo);
+		PerformanceMonitor.BeginData(ESaveDataEntry.Lab);
+		w.Write(labCapacity);
+		w.Write(labCursor);
+		w.Write(labRecycleCursor);
+		for (int num7 = 1; num7 < labCursor; num7++)
+		{
+			labPool[num7].Export(w);
+		}
+		for (int num8 = 0; num8 < labRecycleCursor; num8++)
+		{
+			w.Write(labRecycle[num8]);
+		}
+		PerformanceMonitor.EndData(ESaveDataEntry.Lab);
+	}
+
+	public void Import(BinaryReader r)
+	{
+		int num = r.ReadInt32();
+		int num2 = 0;
+		PerformanceMonitor.BeginData(ESaveDataEntry.Miner);
+		num2 = r.ReadInt32();
+		SetMinerCapacity(num2);
+		minerCursor = r.ReadInt32();
+		minerRecycleCursor = r.ReadInt32();
+		for (int i = 1; i < minerCursor; i++)
+		{
+			minerPool[i].Import(r);
+		}
+		for (int j = 0; j < minerRecycleCursor; j++)
+		{
+			minerRecycle[j] = r.ReadInt32();
+		}
+		PerformanceMonitor.EndData(ESaveDataEntry.Miner);
+		ItemProtoSet items = LDB.items;
+		EntityData[] entityPool = factory.entityPool;
+		AnimData[] entityAnimPool = factory.entityAnimPool;
+		_ = PlanetFactory.PrefabDescByModelIndex;
+		PerformanceMonitor.BeginData(ESaveDataEntry.Inserter);
+		num2 = r.ReadInt32();
+		SetInserterCapacity(num2);
+		inserterCursor = r.ReadInt32();
+		inserterRecycleCursor = r.ReadInt32();
+		for (int k = 1; k < inserterCursor; k++)
+		{
+			inserterPool[k].Import(r, ref inserterPosePool[k], entityPool);
+			if (num >= 1)
+			{
+				inserterPosePool[k].Import(r);
+			}
+			factory.ReadObjectConn(inserterPool[k].entityId, 0, out var isOutput, out var otherObjId, out var otherSlot);
+			if (isOutput && otherObjId >= 0 && inserterPool[k].insertTarget != otherObjId)
+			{
+				inserterPool[k].SetInsertTarget(otherObjId, entityPool);
+				Debug.LogWarning("触发分拣器target/conn修复补丁 id = " + inserterPool[k].entityId);
+			}
+			factory.ReadObjectConn(inserterPool[k].entityId, 1, out isOutput, out otherObjId, out otherSlot);
+			if (!isOutput && otherObjId >= 0 && inserterPool[k].pickTarget != otherObjId)
+			{
+				inserterPool[k].SetPickTarget(otherObjId, entityPool);
+				Debug.LogWarning("触发分拣器target/conn修复补丁 id = " + inserterPool[k].entityId);
+			}
+		}
+		for (int l = 0; l < inserterRecycleCursor; l++)
+		{
+			inserterRecycle[l] = r.ReadInt32();
+		}
+		PerformanceMonitor.EndData(ESaveDataEntry.Inserter);
+		PerformanceMonitor.BeginData(ESaveDataEntry.Assembler);
+		num2 = r.ReadInt32();
+		SetAssemblerCapacity(num2);
+		assemblerCursor = r.ReadInt32();
+		assemblerRecycleCursor = r.ReadInt32();
+		for (int m = 1; m < assemblerCursor; m++)
+		{
+			assemblerPool[m].Import(r);
+		}
+		for (int n = 0; n < assemblerRecycleCursor; n++)
+		{
+			assemblerRecycle[n] = r.ReadInt32();
+		}
+		if (factory.gameData.patch < 2)
+		{
+			for (int num3 = 1; num3 < assemblerCursor; num3++)
+			{
+				int entityId = assemblerPool[num3].entityId;
+				if (entityId <= 0)
+				{
+					continue;
+				}
+				ItemProto itemProto = items.Select(entityPool[entityId].protoId);
+				if (itemProto != null && itemProto.prefabDesc.assemblerRecipeType == ERecipeType.Assemble)
+				{
+					entityAnimPool[entityId].prepare_length = itemProto.prefabDesc.anim_prepare_length;
+					entityAnimPool[entityId].working_length = itemProto.prefabDesc.anim_working_length;
+					if (entityAnimPool[entityId].time > entityAnimPool[entityId].prepare_length + entityAnimPool[entityId].working_length)
+					{
+						entityAnimPool[entityId].time -= entityAnimPool[entityId].working_length;
+					}
+				}
+			}
+		}
+		PerformanceMonitor.EndData(ESaveDataEntry.Assembler);
+		PerformanceMonitor.BeginData(ESaveDataEntry.Fractionator);
+		num2 = r.ReadInt32();
+		SetFractionatorCapacity(num2);
+		fractionatorCursor = r.ReadInt32();
+		fractionatorRecycleCursor = r.ReadInt32();
+		for (int num4 = 1; num4 < fractionatorCursor; num4++)
+		{
+			fractionatorPool[num4].Import(r);
+		}
+		for (int num5 = 0; num5 < fractionatorRecycleCursor; num5++)
+		{
+			fractionatorRecycle[num5] = r.ReadInt32();
+		}
+		PerformanceMonitor.EndData(ESaveDataEntry.Fractionator);
+		PerformanceMonitor.BeginData(ESaveDataEntry.Ejector);
+		num2 = r.ReadInt32();
+		SetEjectorCapacity(num2);
+		ejectorCursor = r.ReadInt32();
+		ejectorRecycleCursor = r.ReadInt32();
+		for (int num6 = 1; num6 < ejectorCursor; num6++)
+		{
+			ejectorPool[num6].Import(r);
+		}
+		for (int num7 = 0; num7 < ejectorRecycleCursor; num7++)
+		{
+			ejectorRecycle[num7] = r.ReadInt32();
+		}
+		PerformanceMonitor.EndData(ESaveDataEntry.Ejector);
+		PerformanceMonitor.BeginData(ESaveDataEntry.Silo);
+		num2 = r.ReadInt32();
+		SetSiloCapacity(num2);
+		siloCursor = r.ReadInt32();
+		siloRecycleCursor = r.ReadInt32();
+		for (int num8 = 1; num8 < siloCursor; num8++)
+		{
+			siloPool[num8].Import(r);
+		}
+		for (int num9 = 0; num9 < siloRecycleCursor; num9++)
+		{
+			siloRecycle[num9] = r.ReadInt32();
+		}
+		PerformanceMonitor.EndData(ESaveDataEntry.Silo);
+		PerformanceMonitor.BeginData(ESaveDataEntry.Lab);
+		num2 = r.ReadInt32();
+		SetLabCapacity(num2);
+		labCursor = r.ReadInt32();
+		labRecycleCursor = r.ReadInt32();
+		for (int num10 = 1; num10 < labCursor; num10++)
+		{
+			labPool[num10].Import(r);
+		}
+		for (int num11 = 0; num11 < labRecycleCursor; num11++)
+		{
+			labRecycle[num11] = r.ReadInt32();
+		}
+		PerformanceMonitor.EndData(ESaveDataEntry.Lab);
+		int num12 = 0;
+		if (GameMain.history.TechUnlocked(1153))
+		{
+			num12 = 4;
+		}
+		else if (GameMain.history.TechUnlocked(1152))
+		{
+			num12 = 2;
+		}
+		else if (GameMain.history.TechUnlocked(1151))
+		{
+			num12 = 1;
+		}
+		for (int num13 = 1; num13 < labCursor; num13++)
+		{
+			if (!labPool[num13].researchMode)
+			{
+				continue;
+			}
+			int[] matrixIncServed = labPool[num13].matrixIncServed;
+			int[] matrixServed = labPool[num13].matrixServed;
+			for (int num14 = 0; num14 < matrixIncServed.Length; num14++)
+			{
+				if (matrixIncServed[num14] < 0)
+				{
+					matrixIncServed[num14] = 0;
+				}
+				else if (matrixIncServed[num14] > matrixServed[num14] * num12)
+				{
+					matrixIncServed[num14] = matrixServed[num14] * num12;
+				}
+			}
+		}
+	}
+
+	private void SetMinerCapacity(int newCapacity)
+	{
+		MinerComponent[] array = minerPool;
+		minerPool = new MinerComponent[newCapacity];
+		minerRecycle = new int[newCapacity];
+		if (array != null)
+		{
+			Array.Copy(array, minerPool, (newCapacity > minerCapacity) ? minerCapacity : newCapacity);
+		}
+		minerCapacity = newCapacity;
+	}
+
+	public int NewMinerComponent(int entityId, PrefabDesc desc)
+	{
+		int num = 0;
+		if (minerRecycleCursor > 0)
+		{
+			num = minerRecycle[--minerRecycleCursor];
+		}
+		else
+		{
+			num = minerCursor++;
+			if (num == minerCapacity)
+			{
+				SetMinerCapacity(minerCapacity * 2);
+			}
+		}
+		minerPool[num].id = num;
+		minerPool[num].entityId = entityId;
+		minerPool[num].period = desc.minerPeriod;
+		minerPool[num].time = 0;
+		minerPool[num].speed = 10000;
+		minerPool[num].speedDamper = 1f;
+		minerPool[num].type = desc.minerType;
+		minerPool[num].costFrac = 0.0;
+		factory.entityPool[entityId].minerId = num;
+		return num;
+	}
+
+	public void RemoveMinerComponent(int id)
+	{
+		if (minerPool[id].id != 0)
+		{
+			for (int i = 0; i < minerPool[id].veinCount; i++)
+			{
+				factory.RefreshVeinMiningDisplay(minerPool[id].veins[i], 0, minerPool[id].entityId);
+			}
+			minerPool[id].id = 0;
+			minerPool[id].entityId = 0;
+			minerPool[id].SetEmpty();
+			minerRecycle[minerRecycleCursor++] = id;
+		}
+	}
+
+	private void SetInserterCapacity(int newCapacity)
+	{
+		InserterComponent[] array = inserterPool;
+		inserterPool = new InserterComponent[newCapacity];
+		inserterRecycle = new int[newCapacity];
+		if (array != null)
+		{
+			Array.Copy(array, inserterPool, (newCapacity > inserterCapacity) ? inserterCapacity : newCapacity);
+		}
+		InserterPose[] array2 = inserterPosePool;
+		inserterPosePool = new InserterPose[newCapacity];
+		if (array2 != null)
+		{
+			Array.Copy(array2, inserterPosePool, (newCapacity > inserterCapacity) ? inserterCapacity : newCapacity);
+		}
+		inserterCapacity = newCapacity;
+	}
+
+	public int NewInserterComponent(int entityId, int grade, int stt, int filter)
+	{
+		int num = 0;
+		if (inserterRecycleCursor > 0)
+		{
+			num = inserterRecycle[--inserterRecycleCursor];
+		}
+		else
+		{
+			num = inserterCursor++;
+			if (num == inserterCapacity)
+			{
+				SetInserterCapacity(inserterCapacity * 2);
+			}
+		}
+		bool flag = grade >= 3;
+		int num2 = 1;
+		int num3 = 1;
+		bool bidirectional = false;
+		bool flag2 = grade > 3;
+		if (flag)
+		{
+			num2 = (flag2 ? GameMain.history.inserterStackInput : GameMain.history.inserterStackCountObsolete);
+			num3 = ((!flag2) ? 1 : GameMain.history.inserterStackOutput);
+			bidirectional = flag2 && GameMain.history.inserterBidirectional;
+		}
+		int delay = ((num2 > 1) ? 40000 : 0);
+		ref InserterComponent reference = ref inserterPool[num];
+		reference.id = num;
+		reference.entityId = entityId;
+		reference.time = 0;
+		reference.stt = stt;
+		reference.canStack = flag;
+		reference.grade = (byte)grade;
+		reference.stackInput = (byte)num2;
+		reference.stackOutput = (byte)num3;
+		reference.bidirectional = bidirectional;
+		reference.delay = delay;
+		reference.filter = filter;
+		reference.itemId = 0;
+		reference.stackCount = 0;
+		inserterPosePool[num].rot2 = Quaternion.identity;
+		factory.entitySignPool[entityId].iconId0 = (uint)filter;
+		factory.entitySignPool[entityId].iconType = ((filter > 0) ? 1u : 0u);
+		factory.entityPool[entityId].inserterId = num;
+		return num;
+	}
+
+	public void RemoveInserterComponent(int id)
+	{
+		if (inserterPool[id].id != 0)
+		{
+			inserterPool[id].id = 0;
+			inserterPool[id].entityId = 0;
+			inserterPool[id].SetEmpty();
+			inserterRecycle[inserterRecycleCursor++] = id;
+		}
+	}
+
+	private void SetAssemblerCapacity(int newCapacity)
+	{
+		AssemblerComponent[] array = assemblerPool;
+		assemblerPool = new AssemblerComponent[newCapacity];
+		assemblerRecycle = new int[newCapacity];
+		if (array != null)
+		{
+			Array.Copy(array, assemblerPool, (newCapacity > assemblerCapacity) ? assemblerCapacity : newCapacity);
+		}
+		assemblerCapacity = newCapacity;
+	}
+
+	public int NewAssemblerComponent(int entityId, int speed)
+	{
+		int num = 0;
+		if (assemblerRecycleCursor > 0)
+		{
+			num = assemblerRecycle[--assemblerRecycleCursor];
+		}
+		else
+		{
+			num = assemblerCursor++;
+			if (num == assemblerCapacity)
+			{
+				SetAssemblerCapacity(assemblerCapacity * 2);
+			}
+		}
+		assemblerPool[num].id = num;
+		assemblerPool[num].entityId = entityId;
+		assemblerPool[num].speed = speed;
+		assemblerPool[num].speedOverride = speed;
+		assemblerPool[num].time = 0;
+		factory.entityPool[entityId].assemblerId = num;
+		return num;
+	}
+
+	public void RemoveAssemblerComponent(int id)
+	{
+		if (assemblerPool[id].id != 0)
+		{
+			assemblerPool[id].id = 0;
+			assemblerPool[id].entityId = 0;
+			assemblerPool[id].SetEmpty();
+			assemblerRecycle[assemblerRecycleCursor++] = id;
+		}
+	}
+
+	private void SetFractionatorCapacity(int newCapacity)
+	{
+		FractionatorComponent[] array = fractionatorPool;
+		fractionatorPool = new FractionatorComponent[newCapacity];
+		fractionatorRecycle = new int[newCapacity];
+		if (array != null)
+		{
+			Array.Copy(array, fractionatorPool, (newCapacity > fractionatorCapacity) ? fractionatorCapacity : newCapacity);
+		}
+		fractionatorCapacity = newCapacity;
+	}
+
+	public int NewFractionatorComponent(int entityId, PrefabDesc desc)
+	{
+		int num = 0;
+		if (fractionatorRecycleCursor > 0)
+		{
+			num = fractionatorRecycle[--fractionatorRecycleCursor];
+		}
+		else
+		{
+			num = fractionatorCursor++;
+			if (num == fractionatorCapacity)
+			{
+				SetFractionatorCapacity(fractionatorCapacity * 2);
+			}
+		}
+		fractionatorPool[num].id = num;
+		fractionatorPool[num].entityId = entityId;
+		fractionatorPool[num].belt0 = 0;
+		fractionatorPool[num].belt1 = 0;
+		fractionatorPool[num].belt2 = 0;
+		fractionatorPool[num].isOutput0 = false;
+		fractionatorPool[num].isOutput1 = false;
+		fractionatorPool[num].isOutput2 = false;
+		fractionatorPool[num].isWorking = false;
+		fractionatorPool[num].produceProb = 0f;
+		fractionatorPool[num].fluidId = 0;
+		fractionatorPool[num].productId = 0;
+		fractionatorPool[num].fluidInputCount = 0;
+		fractionatorPool[num].productOutputCount = 0;
+		fractionatorPool[num].fluidOutputCount = 0;
+		fractionatorPool[num].progress = 0;
+		fractionatorPool[num].fluidInputMax = desc.fracFluidInputMax;
+		fractionatorPool[num].productOutputMax = desc.fracProductOutputMax;
+		fractionatorPool[num].fluidOutputMax = desc.fracFluidOutputMax;
+		fractionatorPool[num].isWorking = false;
+		fractionatorPool[num].fractionSuccess = false;
+		fractionatorPool[num].seed = (uint)(entityId + planet.id * 100000);
+		factory.entityPool[entityId].fractionatorId = num;
+		return num;
+	}
+
+	public void RemoveFractionatorComponent(int id)
+	{
+		if (fractionatorPool[id].id != 0)
+		{
+			fractionatorPool[id].id = 0;
+			fractionatorPool[id].entityId = 0;
+			fractionatorPool[id].SetEmpty();
+			fractionatorRecycle[fractionatorRecycleCursor++] = id;
+		}
+	}
+
+	private void SetEjectorCapacity(int newCapacity)
+	{
+		EjectorComponent[] array = ejectorPool;
+		ejectorPool = new EjectorComponent[newCapacity];
+		ejectorRecycle = new int[newCapacity];
+		if (array != null)
+		{
+			Array.Copy(array, ejectorPool, (newCapacity > ejectorCapacity) ? ejectorCapacity : newCapacity);
+		}
+		ejectorCapacity = newCapacity;
+	}
+
+	public int NewEjectorComponent(int entityId, PrefabDesc desc)
+	{
+		int num = 0;
+		if (ejectorRecycleCursor > 0)
+		{
+			num = ejectorRecycle[--ejectorRecycleCursor];
+		}
+		else
+		{
+			num = ejectorCursor++;
+			if (num == ejectorCapacity)
+			{
+				SetEjectorCapacity(ejectorCapacity * 2);
+			}
+		}
+		ejectorPool[num].id = num;
+		ejectorPool[num].entityId = entityId;
+		ejectorPool[num].planetId = planet.id;
+		ejectorPool[num].pivotY = desc.ejectorPivotY;
+		ejectorPool[num].muzzleY = desc.ejectorMuzzleY;
+		ejectorPool[num].chargeSpend = desc.ejectorChargeFrame * 10000;
+		ejectorPool[num].coldSpend = desc.ejectorColdFrame * 10000;
+		ejectorPool[num].bulletId = desc.ejectorBulletId;
+		ejectorPool[num].localPosN = factory.entityPool[entityId].pos.normalized;
+		ejectorPool[num].localAlt = factory.entityPool[entityId].pos.magnitude;
+		ejectorPool[num].localRot = factory.entityPool[entityId].rot;
+		ejectorPool[num].localDir = Vector3.forward;
+		ejectorPool[num].direction = 0;
+		ejectorPool[num].time = 0;
+		factory.entityPool[entityId].ejectorId = num;
+		return num;
+	}
+
+	public void RemoveEjectorComponent(int id)
+	{
+		if (ejectorPool[id].id != 0)
+		{
+			ejectorPool[id].id = 0;
+			ejectorPool[id].entityId = 0;
+			ejectorPool[id].SetEmpty();
+			ejectorRecycle[ejectorRecycleCursor++] = id;
+		}
+	}
+
+	private void SetSiloCapacity(int newCapacity)
+	{
+		SiloComponent[] array = siloPool;
+		siloPool = new SiloComponent[newCapacity];
+		siloRecycle = new int[newCapacity];
+		if (array != null)
+		{
+			Array.Copy(array, siloPool, (newCapacity > siloCapacity) ? siloCapacity : newCapacity);
+		}
+		siloCapacity = newCapacity;
+	}
+
+	public int NewSiloComponent(int entityId, PrefabDesc desc)
+	{
+		int num = 0;
+		if (siloRecycleCursor > 0)
+		{
+			num = siloRecycle[--siloRecycleCursor];
+		}
+		else
+		{
+			num = siloCursor++;
+			if (num == siloCapacity)
+			{
+				SetSiloCapacity(siloCapacity * 2);
+			}
+		}
+		siloPool[num].id = num;
+		siloPool[num].entityId = entityId;
+		siloPool[num].planetId = planet.id;
+		siloPool[num].chargeSpend = desc.siloChargeFrame * 10000;
+		siloPool[num].coldSpend = desc.siloColdFrame * 10000;
+		siloPool[num].bulletId = desc.siloBulletId;
+		siloPool[num].localPos = factory.entityPool[entityId].pos;
+		siloPool[num].localRot = factory.entityPool[entityId].rot;
+		siloPool[num].autoIndex = 0;
+		siloPool[num].direction = 0;
+		siloPool[num].time = 0;
+		factory.entityPool[entityId].siloId = num;
+		return num;
+	}
+
+	public void RemoveSiloComponent(int id)
+	{
+		if (siloPool[id].id != 0)
+		{
+			siloPool[id].id = 0;
+			siloPool[id].entityId = 0;
+			siloPool[id].SetEmpty();
+			siloRecycle[siloRecycleCursor++] = id;
+		}
+	}
+
+	private void SetLabCapacity(int newCapacity)
+	{
+		LabComponent[] array = labPool;
+		labPool = new LabComponent[newCapacity];
+		labRecycle = new int[newCapacity];
+		if (array != null)
+		{
+			Array.Copy(array, labPool, (newCapacity > labCapacity) ? labCapacity : newCapacity);
+		}
+		labCapacity = newCapacity;
+	}
+
+	public int NewLabComponent(int entityId, int speed)
+	{
+		int num = 0;
+		if (labRecycleCursor > 0)
+		{
+			num = labRecycle[--labRecycleCursor];
+		}
+		else
+		{
+			num = labCursor++;
+			if (num == labCapacity)
+			{
+				SetLabCapacity(labCapacity * 2);
+			}
+		}
+		labPool[num].id = num;
+		labPool[num].entityId = entityId;
+		labPool[num].speed = speed;
+		labPool[num].speedOverride = speed;
+		labPool[num].time = 0;
+		factory.entityPool[entityId].labId = num;
+		return num;
+	}
+
+	public void RemoveLabComponent(int id)
+	{
+		if (labPool[id].id != 0)
+		{
+			labPool[id].id = 0;
+			labPool[id].entityId = 0;
+			labPool[id].SetEmpty();
+			labRecycle[labRecycleCursor++] = id;
+		}
+	}
+
+	public void GameTick(long time, bool isActive)
+	{
+		GameHistoryData history = GameMain.history;
+		FactoryProductionStat obj = GameMain.statistics.production.factoryStatPool[factory.index];
+		int[] productRegister = obj.productRegister;
+		int[] consumeRegister = obj.consumeRegister;
+		bool flag = isActive || (time + factory.index) % 15 == 0;
+		PowerSystem powerSystem = factory.powerSystem;
+		float[] networkServes = powerSystem.networkServes;
+		EntityData[] entityPool = factory.entityPool;
+		VeinData[] veinPool = factory.veinPool;
+		AnimData[] entityAnimPool = factory.entityAnimPool;
+		SignData[] entitySignPool = factory.entitySignPool;
+		int[][] entityNeeds = factory.entityNeeds;
+		PowerConsumerComponent[] consumerPool = powerSystem.consumerPool;
+		StationComponent[] stationPool = factory.transport.stationPool;
+		float num = 1f / 60f;
+		AstroData[] array = null;
+		int id = factory.planet.id;
+		if (minerCount > 0)
+		{
+			DeepProfiler.BeginSample(DPEntry.Miner, -1, id);
+			float num3;
+			float num2 = (num3 = factory.gameData.gameDesc.resourceMultiplier);
+			if (num3 < 5f / 12f)
+			{
+				num3 = 5f / 12f;
+			}
+			float num4 = history.miningCostRate;
+			float miningSpeedScale = history.miningSpeedScale;
+			float num5 = history.miningCostRate * 0.40111667f / num3;
+			if (num2 > 99.5f)
+			{
+				num4 = 0f;
+				num5 = 0f;
+			}
+			bool flag2 = isActive && num4 > 0f;
+			int num6 = MinerComponent.InsufficientWarningThresAmount(num2, num4);
+			for (int i = 1; i < minerCursor; i++)
+			{
+				if (minerPool[i].id != i)
+				{
+					continue;
+				}
+				int entityId = minerPool[i].entityId;
+				int stationId = entityPool[entityId].stationId;
+				float num7 = networkServes[consumerPool[minerPool[i].pcId].networkId];
+				uint num8 = minerPool[i].InternalUpdate(factory, veinPool, num7, (minerPool[i].type == EMinerType.Oil) ? num5 : num4, miningSpeedScale, productRegister);
+				int num9 = (int)Mathf.Floor(entityAnimPool[entityId].time / 10f);
+				entityAnimPool[entityId].time = entityAnimPool[entityId].time % 10f;
+				entityAnimPool[entityId].Step(num8, num * num7);
+				entityAnimPool[entityId].power = num7;
+				if (stationId > 0)
+				{
+					if (minerPool[i].veinCount > 0)
+					{
+						EVeinType veinTypeByItemId = LDB.veins.GetVeinTypeByItemId(veinPool[minerPool[i].veins[0]].productId);
+						entityAnimPool[entityId].state += (uint)((int)veinTypeByItemId * 100);
+					}
+					entityAnimPool[entityId].power += 10f;
+					entityAnimPool[entityId].power += minerPool[i].speed;
+					if (num8 == 1)
+					{
+						num9 = 3000;
+					}
+					else
+					{
+						num9 -= (int)(num * 1000f);
+						if (num9 < 0)
+						{
+							num9 = 0;
+						}
+					}
+					entityAnimPool[entityId].time += num9 * 10;
+				}
+				if (entitySignPool[entityId].signType == 0 || entitySignPool[entityId].signType > 3)
+				{
+					entitySignPool[entityId].signType = ((minerPool[i].minimumVeinAmount < num6) ? 7u : 0u);
+				}
+				if (flag2 && minerPool[i].type == EMinerType.Vein)
+				{
+					if ((long)i % 30L == time % 30)
+					{
+						minerPool[i].GetTotalVeinAmount(veinPool);
+					}
+					entitySignPool[entityId].count0 = minerPool[i].totalVeinAmount;
+				}
+				else
+				{
+					entitySignPool[entityId].count0 = 0f;
+				}
+				if (stationId > 0)
+				{
+					StationStore[] array2 = stationPool[stationId].storage;
+					int num10 = array2[0].count;
+					if (array2[0].localOrder < -4000)
+					{
+						num10 += array2[0].localOrder + 4000;
+					}
+					int max = array2[0].max;
+					max = ((max < 3000) ? 3000 : max);
+					float num11 = (float)num10 / (float)max;
+					num11 = ((num11 > 1f) ? 1f : num11);
+					float num12 = -2.45f * num11 + 2.47f;
+					num12 = ((num12 > 1f) ? 1f : num12);
+					minerPool[i].speedDamper = num12;
+				}
+				else
+				{
+					float num13 = (float)minerPool[i].productCount / 50f;
+					num13 = ((num13 > 1f) ? 1f : num13);
+					float num14 = -2.45f * num13 + 2.47f;
+					num14 = ((num14 > 1f) ? 1f : num14);
+					minerPool[i].speedDamper = num14;
+				}
+				minerPool[i].SetPCState(consumerPool);
+			}
+			DeepProfiler.EndSample(-1, -2L);
+		}
+		if (assemblerCount > 0)
+		{
+			DeepProfiler.BeginSample(DPEntry.Assembler, -1, id);
+			if (flag)
+			{
+				for (int j = 1; j < assemblerCursor; j++)
+				{
+					if (assemblerPool[j].id == j)
+					{
+						ref AssemblerComponent reference = ref assemblerPool[j];
+						int entityId2 = reference.entityId;
+						uint num15 = 0u;
+						float num16 = networkServes[consumerPool[reference.pcId].networkId];
+						if (reference.recipeId != 0)
+						{
+							reference.UpdateNeeds();
+							num15 = reference.InternalUpdate(num16, productRegister, consumeRegister);
+						}
+						if (reference.recipeType == ERecipeType.Chemical)
+						{
+							entityAnimPool[entityId2].working_length = 2f;
+							entityAnimPool[entityId2].Step(num15, num * num16);
+							entityAnimPool[entityId2].power = num16;
+							entityAnimPool[entityId2].working_length = reference.recipeId;
+						}
+						else
+						{
+							entityAnimPool[entityId2].Step(num15, num * num16);
+							entityAnimPool[entityId2].power = num16;
+						}
+						entityNeeds[entityId2] = reference.needs;
+						reference.SetPCState(consumerPool);
+						if (entitySignPool[entityId2].signType == 0 || entitySignPool[entityId2].signType > 3)
+						{
+							entitySignPool[entityId2].signType = ((reference.recipeId == 0) ? 4u : ((num15 == 0) ? 6u : 0u));
+						}
+					}
+				}
+			}
+			else
+			{
+				for (int k = 1; k < assemblerCursor; k++)
+				{
+					if (assemblerPool[k].id == k)
+					{
+						ref AssemblerComponent reference2 = ref assemblerPool[k];
+						int entityId3 = reference2.entityId;
+						float power = networkServes[consumerPool[reference2.pcId].networkId];
+						if (reference2.recipeId != 0)
+						{
+							reference2.UpdateNeeds();
+							reference2.InternalUpdate(power, productRegister, consumeRegister);
+						}
+						entityNeeds[entityId3] = reference2.needs;
+						reference2.SetPCState(consumerPool);
+					}
+				}
+			}
+			DeepProfiler.EndSample(-1, -2L);
+		}
+		if (fractionatorCount > 0)
+		{
+			DeepProfiler.BeginSample(DPEntry.Fractionator, -1, id);
+			for (int l = 1; l < fractionatorCursor; l++)
+			{
+				if (fractionatorPool[l].id == l)
+				{
+					int entityId4 = fractionatorPool[l].entityId;
+					float power2 = networkServes[consumerPool[fractionatorPool[l].pcId].networkId];
+					uint state = fractionatorPool[l].InternalUpdate(factory, power2, entitySignPool, productRegister, consumeRegister);
+					fractionatorPool[l].SetPCState(consumerPool);
+					entityAnimPool[entityId4].time = Mathf.Sqrt((float)fractionatorPool[l].fluidInputCount * 0.025f);
+					entityAnimPool[entityId4].state = state;
+					entityAnimPool[entityId4].power = power2;
+				}
+			}
+			DeepProfiler.EndSample(-1, -2L);
+		}
+		DysonSphere dysonSphere = factory.dysonSphere;
+		if (ejectorCount > 0)
+		{
+			DeepProfiler.BeginSample(DPEntry.Ejector, -1, id);
+			array = planet.galaxy.astrosData;
+			DysonSwarm swarm = dysonSphere?.swarm;
+			for (int m = 1; m < ejectorCursor; m++)
+			{
+				if (ejectorPool[m].id == m)
+				{
+					int entityId5 = ejectorPool[m].entityId;
+					uint num17 = 0u;
+					float power3 = networkServes[consumerPool[ejectorPool[m].pcId].networkId];
+					num17 = ejectorPool[m].InternalUpdate(power3, time, swarm, array, entityAnimPool, consumeRegister);
+					entityAnimPool[entityId5].state = num17;
+					entityNeeds[entityId5] = ejectorPool[m].needs;
+					ejectorPool[m].SetPCState(consumerPool);
+					if (entitySignPool[entityId5].signType == 0 || entitySignPool[entityId5].signType > 3)
+					{
+						entitySignPool[entityId5].signType = ((ejectorPool[m].orbitId <= 0 && !ejectorPool[m].autoOrbit) ? 5u : 0u);
+					}
+				}
+			}
+			DeepProfiler.EndSample(-1, -2L);
+		}
+		if (siloCount <= 0)
+		{
+			return;
+		}
+		DeepProfiler.BeginSample(DPEntry.Silo, -1, id);
+		array = planet.galaxy.astrosData;
+		bool flag3 = dysonSphere != null && dysonSphere.autoNodeCount > 0;
+		for (int n = 1; n < siloCursor; n++)
+		{
+			if (siloPool[n].id == n)
+			{
+				int entityId6 = siloPool[n].entityId;
+				uint num18 = 0u;
+				float power4 = networkServes[consumerPool[siloPool[n].pcId].networkId];
+				num18 = siloPool[n].InternalUpdate(power4, dysonSphere, entityAnimPool, consumeRegister);
+				entityAnimPool[entityId6].state = num18;
+				entityNeeds[entityId6] = siloPool[n].needs;
+				siloPool[n].SetPCState(consumerPool);
+				if (entitySignPool[entityId6].signType == 0 || entitySignPool[entityId6].signType > 3)
+				{
+					entitySignPool[entityId6].signType = ((!flag3) ? 9u : 0u);
+				}
+			}
+		}
+		DeepProfiler.EndSample(-1, -2L);
+	}
+
+	public void GameTickInserters(long time, bool isActive)
+	{
+		PowerSystem powerSystem = factory.powerSystem;
+		float[] networkServes = powerSystem.networkServes;
+		AnimData[] entityAnimPool = factory.entityAnimPool;
+		int[][] entityNeeds = factory.entityNeeds;
+		PowerConsumerComponent[] consumerPool = powerSystem.consumerPool;
+		EntityData[] entityPool = factory.entityPool;
+		BeltComponent[] beltPool = factory.cargoTraffic.beltPool;
+		GameHistoryData history = GameMain.history;
+		byte b = (byte)history.inserterStackCountObsolete;
+		byte b2 = (byte)history.inserterStackInput;
+		_ = history.inserterBidirectional;
+		_ = 1;
+		_ = 1;
+		bool flag = time % 60 == 0;
+		if (isActive)
+		{
+			for (int i = 1; i < inserterCursor; i++)
+			{
+				if (inserterPool[i].id == i)
+				{
+					ref InserterComponent reference = ref inserterPool[i];
+					if (flag)
+					{
+						reference.InternalOffsetCorrection(entityPool, traffic, beltPool);
+					}
+					float power = networkServes[consumerPool[reference.pcId].networkId];
+					if (reference.bidirectional)
+					{
+						reference.InternalUpdate_Bidirectional(factory, entityNeeds, entityAnimPool, power, isActive);
+					}
+					else
+					{
+						reference.InternalUpdate(factory, entityNeeds, entityAnimPool, power);
+					}
+					reference.SetPCState(consumerPool);
+				}
+			}
+			return;
+		}
+		for (int j = 1; j < inserterCursor; j++)
+		{
+			if (inserterPool[j].id == j)
+			{
+				ref InserterComponent reference2 = ref inserterPool[j];
+				if (flag)
+				{
+					reference2.InternalOffsetCorrection(entityPool, traffic, beltPool);
+				}
+				float power2 = networkServes[consumerPool[reference2.pcId].networkId];
+				if (reference2.bidirectional)
+				{
+					reference2.InternalUpdate_Bidirectional(factory, entityNeeds, entityAnimPool, power2, isActive);
+				}
+				else
+				{
+					reference2.InternalUpdateNoAnim(factory, entityNeeds, power2);
+				}
+				reference2.SetPCState(consumerPool);
+			}
+		}
+	}
+
+	public void GameTickLabResearchMode(long time, bool isActive)
+	{
+		bool flag = isActive || (time + factory.index) % 15 == 0;
+		GameHistoryData history = GameMain.history;
+		GameStatData statistics = GameMain.statistics;
+		FactoryProductionStat factoryProductionStat = statistics.production.factoryStatPool[factory.index];
+		int[] consumeRegister = factoryProductionStat.consumeRegister;
+		AnimData[] entityAnimPool = factory.entityAnimPool;
+		SignData[] entitySignPool = factory.entitySignPool;
+		int[][] entityNeeds = factory.entityNeeds;
+		PowerSystem powerSystem = factory.powerSystem;
+		float[] networkServes = powerSystem.networkServes;
+		PowerConsumerComponent[] consumerPool = powerSystem.consumerPool;
+		float dt = 1f / 60f;
+		int num = history.currentTech;
+		TechProto techProto = LDB.techs.Select(num);
+		TechState ts = default;
+		bool flag2 = false;
+		float research_speed = history.techSpeed;
+		int techHashedThisFrame = statistics.techHashedThisFrame;
+		long uMatrixPoint = history.universeMatrixPointUploaded;
+		long hashRegister = factoryProductionStat.hashRegister;
+		if (num > 0 && techProto != null && techProto.IsLabTech && GameMain.history.techStates.ContainsKey(num))
+		{
+			ts = history.techStates[num];
+			flag2 = true;
+		}
+		if (!flag2)
+		{
+			num = 0;
+		}
+		int num2 = 0;
+		if (flag2)
+		{
+			for (int i = 0; i < techProto.Items.Length; i++)
+			{
+				int num3 = techProto.Items[i] - LabComponent.matrixIds[0];
+				if (num3 >= 0 && num3 < 5)
+				{
+					num2 |= 1 << num3;
+				}
+				else if (num3 == 5)
+				{
+					num2 = 32;
+					break;
+				}
+			}
+		}
+		if (num2 > 32)
+		{
+			num2 = 32;
+		}
+		if (num2 < 0)
+		{
+			num2 = 0;
+		}
+		float num4 = (float)LabComponent.techShaderStates[num2] + 0.2f;
+		if (researchTechId != num)
+		{
+			researchTechId = num;
+			Array.Clear(LabComponent.matrixPoints, 0, LabComponent.matrixPoints.Length);
+			int num5 = LabComponent.matrixIds[0];
+			TechProto techProto2 = LDB.techs.Select(num);
+			if (techProto2 != null && techProto2.IsLabTech)
+			{
+				for (int j = 0; j < techProto2.Items.Length; j++)
+				{
+					int num6 = techProto2.Items[j] - num5;
+					if (num6 >= 0 && num6 < LabComponent.matrixPoints.Length)
+					{
+						LabComponent.matrixPoints[num6] = techProto2.ItemPoints[j];
+					}
+				}
+			}
+			for (int k = 1; k < labCursor; k++)
+			{
+				if (labPool[k].id == k && labPool[k].researchMode)
+				{
+					labPool[k].SetFunction(_researchMode: true, 0, researchTechId, entitySignPool);
+				}
+			}
+		}
+		for (int l = 1; l < labCursor; l++)
+		{
+			ref LabComponent reference = ref labPool[l];
+			if (reference.id != l || !reference.researchMode)
+			{
+				continue;
+			}
+			int entityId = reference.entityId;
+			uint num7 = 0u;
+			float power = networkServes[consumerPool[reference.pcId].networkId];
+			reference.UpdateNeedsResearch();
+			entityNeeds[entityId] = reference.needs;
+			if (flag2)
+			{
+				int curLevel = ts.curLevel;
+				num7 = reference.InternalUpdateResearch(power, research_speed, consumeRegister, ref ts, ref techHashedThisFrame, ref uMatrixPoint, ref hashRegister);
+				if (isActive)
+				{
+					entityAnimPool[entityId].working_length = ((num7 != 0) ? num4 : 0f);
+					entityAnimPool[entityId].prepare_length = 1f;
+				}
+				if (ts.unlocked)
+				{
+					history.techLock.EnterWrite();
+					history.techStates[researchTechId] = ts;
+					for (int m = 0; m < techProto.UnlockRecipes.Length; m++)
+					{
+						history.UnlockRecipe(techProto.UnlockRecipes[m]);
+					}
+					for (int n = 0; n < techProto.UnlockFunctions.Length; n++)
+					{
+						history.UnlockTechFunction(techProto.UnlockFunctions[n], techProto.UnlockValues[n], curLevel);
+					}
+					for (int num8 = 0; num8 < techProto.AddItems.Length; num8++)
+					{
+						history.GainTechAwards(techProto.AddItems[num8], techProto.AddItemCounts[num8]);
+					}
+					history.NotifyTechUnlock(researchTechId, curLevel);
+					history.DequeueTech();
+					history.techLock.ExitWrite();
+					flag2 = false;
+				}
+				if (ts.curLevel > curLevel)
+				{
+					history.techLock.EnterWrite();
+					history.techStates[researchTechId] = ts;
+					for (int num9 = 0; num9 < techProto.UnlockFunctions.Length; num9++)
+					{
+						history.UnlockTechFunction(techProto.UnlockFunctions[num9], techProto.UnlockValues[num9], curLevel);
+					}
+					for (int num10 = 0; num10 < techProto.AddItems.Length; num10++)
+					{
+						history.GainTechAwards(techProto.AddItems[num10], techProto.AddItemCounts[num10]);
+					}
+					history.NotifyTechUnlock(researchTechId, curLevel);
+					history.DequeueTech();
+					history.techLock.ExitWrite();
+					flag2 = false;
+				}
+			}
+			if (isActive)
+			{
+				entityAnimPool[entityId].power = power;
+				entityAnimPool[entityId].Step01(num7, dt);
+			}
+			if (flag && (entitySignPool[entityId].signType == 0 || entitySignPool[entityId].signType > 3))
+			{
+				entitySignPool[entityId].signType = ((num7 == 0) ? 6u : 0u);
+			}
+		}
+		history.techLock.EnterWrite();
+		history.techStates[researchTechId] = ts;
+		statistics.techHashedThisFrame = techHashedThisFrame;
+		history.universeMatrixPointUploaded = uMatrixPoint;
+		history.techLock.ExitWrite();
+		factoryProductionStat.hashRegister = hashRegister;
+	}
+
+	public void GameTickLabProduceMode(long time, bool isActive)
+	{
+		bool flag = isActive || (time + factory.index) % 15 == 0;
+		FactoryProductionStat obj = GameMain.statistics.production.factoryStatPool[factory.index];
+		int[] productRegister = obj.productRegister;
+		int[] consumeRegister = obj.consumeRegister;
+		AnimData[] entityAnimPool = factory.entityAnimPool;
+		SignData[] entitySignPool = factory.entitySignPool;
+		int[][] entityNeeds = factory.entityNeeds;
+		PowerSystem powerSystem = factory.powerSystem;
+		float[] networkServes = powerSystem.networkServes;
+		PowerConsumerComponent[] consumerPool = powerSystem.consumerPool;
+		float dt = 1f / 60f;
+		for (int i = 1; i < labCursor; i++)
+		{
+			if (labPool[i].id != i || labPool[i].researchMode)
+			{
+				continue;
+			}
+			int entityId = labPool[i].entityId;
+			uint num = 0u;
+			float power = networkServes[consumerPool[labPool[i].pcId].networkId];
+			if (labPool[i].recipeId > 0)
+			{
+				labPool[i].UpdateNeedsAssemble();
+				num = labPool[i].InternalUpdateAssemble(power, productRegister, consumeRegister);
+				if (isActive)
+				{
+					entityAnimPool[entityId].working_length = LabComponent.matrixShaderStates[num];
+					entityAnimPool[entityId].prepare_length = 0f;
+				}
+			}
+			if (isActive)
+			{
+				entityAnimPool[entityId].power = power;
+				entityAnimPool[entityId].Step01(num, dt);
+			}
+			entityNeeds[entityId] = labPool[i].needs;
+			if (flag && (entitySignPool[entityId].signType == 0 || entitySignPool[entityId].signType > 3))
+			{
+				entitySignPool[entityId].signType = ((labPool[i].recipeId == 0) ? 4u : ((num == 0) ? 6u : 0u));
+			}
+		}
+	}
+
+	public void GameTickLabOutputToNext(long time, bool isActive)
+	{
+		int num = (int)(GameMain.gameTick & 3);
+		PowerConsumerComponent[] consumerPool = factory.powerSystem.consumerPool;
+		for (int i = 1; i < labCursor; i++)
+		{
+			ref LabComponent reference = ref labPool[i];
+			if (reference.id == i)
+			{
+				if ((i & 3) == num && reference.nextLabId > 0)
+				{
+					reference.UpdateOutputToNext(labPool);
+				}
+				reference.SetPCState(consumerPool);
+			}
+		}
+	}
+
+	public void SetMinerInsertTarget(int minerId, int insertTarget)
+	{
+		if (minerId != 0 && minerPool[minerId].id == minerId)
+		{
+			if (insertTarget > 0 && factory.entityPool[insertTarget].id == insertTarget)
+			{
+				minerPool[minerId].insertTarget = insertTarget;
+			}
+			else
+			{
+				minerPool[minerId].insertTarget = 0;
+			}
+		}
+	}
+
+	public void SetInserterPickTarget(int inserterId, int pickTarget, int offset)
+	{
+		if (inserterId != 0 && inserterPool[inserterId].id == inserterId)
+		{
+			if (pickTarget > 0 && factory.entityPool[pickTarget].id == pickTarget)
+			{
+				int beltId = factory.entityPool[pickTarget].beltId;
+				if (beltId > 0)
+				{
+					CargoTraffic cargoTraffic = factory.cargoTraffic;
+					CargoPath cargoPath = cargoTraffic.GetCargoPath(cargoTraffic.beltPool[beltId].segPathId);
+					if (cargoPath != null)
+					{
+						int num = cargoTraffic.beltPool[beltId].segPivotOffset + cargoTraffic.beltPool[beltId].segIndex;
+						int num2 = num + offset;
+						if (num2 < 4)
+						{
+							num2 = 4;
+						}
+						if (num2 + 5 >= cargoPath.pathLength)
+						{
+							num2 = cargoPath.pathLength - 5 - 1;
+						}
+						offset = num2 - num;
+					}
+				}
+				inserterPool[inserterId].SetPickTarget(pickTarget, factory.entityPool);
+				if (factory.entityPool[pickTarget].powerGenId > 0 && factory.entityPool[inserterPool[inserterId].insertTarget].powerGenId > 0)
+				{
+					inserterPool[inserterId].pickOffset = (short)factory.entityPool[inserterPool[inserterId].insertTarget].powerGenId;
+				}
+				else
+				{
+					inserterPool[inserterId].pickOffset = (short)offset;
+				}
+			}
+			else
+			{
+				inserterPool[inserterId].SetPickTarget(0, factory.entityPool);
+				inserterPool[inserterId].pickOffset = 0;
+			}
+			if (factory.entityPool[pickTarget].beltId > 0 || pickTarget == 0)
+			{
+				inserterPosePool[inserterId].t1 = 0;
+			}
+			else
+			{
+				inserterPosePool[inserterId].t1 = 1;
+			}
+		}
+		if (planet.factoryLoaded)
+		{
+			int entityId = inserterPool[inserterId].entityId;
+			int modelId = factory.entityPool[entityId].modelId;
+			int modelIndex = factory.entityPool[entityId].modelIndex;
+			if (modelId > 0)
+			{
+				GameMain.gpuiManager.AlterModel(modelIndex, modelId, entityId, factory.entityPool[entityId].pos, factory.entityPool[entityId].rot);
+			}
+		}
+	}
+
+	public void SetInserterInsertTarget(int inserterId, int insertTarget, int offset)
+	{
+		if (inserterId != 0 && inserterPool[inserterId].id == inserterId)
+		{
+			if (insertTarget > 0 && factory.entityPool[insertTarget].id == insertTarget)
+			{
+				int beltId = factory.entityPool[insertTarget].beltId;
+				if (beltId > 0)
+				{
+					CargoTraffic cargoTraffic = factory.cargoTraffic;
+					CargoPath cargoPath = cargoTraffic.GetCargoPath(cargoTraffic.beltPool[beltId].segPathId);
+					if (cargoPath != null)
+					{
+						int num = cargoTraffic.beltPool[beltId].segPivotOffset + cargoTraffic.beltPool[beltId].segIndex;
+						int num2 = num + offset;
+						if (num2 < 4)
+						{
+							num2 = 4;
+						}
+						if (num2 + 5 >= cargoPath.pathLength)
+						{
+							num2 = cargoPath.pathLength - 5 - 1;
+						}
+						offset = num2 - num;
+					}
+				}
+				inserterPool[inserterId].SetInsertTarget(insertTarget, factory.entityPool);
+				inserterPool[inserterId].insertOffset = (short)offset;
+				inserterPool[inserterId].careNeeds = factory.entityPool[insertTarget].assemblerId > 0 || factory.entityPool[insertTarget].labId > 0 || factory.entityPool[insertTarget].stationId > 0 || factory.entityPool[insertTarget].ejectorId > 0 || factory.entityPool[insertTarget].siloId > 0;
+				if (factory.entityPool[insertTarget].powerGenId > 0 && factory.entityPool[inserterPool[inserterId].pickTarget].powerGenId > 0)
+				{
+					inserterPool[inserterId].pickOffset = (short)factory.entityPool[insertTarget].powerGenId;
+				}
+			}
+			else
+			{
+				inserterPool[inserterId].SetInsertTarget(0, factory.entityPool);
+				inserterPool[inserterId].insertOffset = 0;
+				inserterPool[inserterId].careNeeds = false;
+				if (factory.entityPool[inserterPool[inserterId].pickTarget].powerGenId > 0)
+				{
+					inserterPool[inserterId].pickOffset = 0;
+				}
+			}
+			if (factory.entityPool[insertTarget].beltId > 0 || insertTarget == 0)
+			{
+				inserterPosePool[inserterId].t2 = 0;
+			}
+			else
+			{
+				inserterPosePool[inserterId].t2 = 1;
+			}
+		}
+		if (planet.factoryLoaded)
+		{
+			int entityId = inserterPool[inserterId].entityId;
+			int modelId = factory.entityPool[entityId].modelId;
+			int modelIndex = factory.entityPool[entityId].modelIndex;
+			if (modelId > 0)
+			{
+				GameMain.gpuiManager.AlterModel(modelIndex, modelId, entityId, factory.entityPool[entityId].pos, factory.entityPool[entityId].rot);
+			}
+		}
+	}
+
+	public void SetFractionatorBelt(int fracId, int beltId, int slot, bool isOutput)
+	{
+		if (slot >= 0 && slot <= 2 && fracId != 0 && fractionatorPool[fracId].id == fracId && beltId != 0)
+		{
+			fractionatorPool[fracId].AlterBelt(slot, beltId, isOutput);
+		}
+	}
+
+	public void DisconnectToFractionator(int fracId, int removingBeltId)
+	{
+		if (fracId != 0 && fractionatorPool[fracId].id == fracId && removingBeltId != 0)
+		{
+			if (fractionatorPool[fracId].belt0 == removingBeltId)
+			{
+				fractionatorPool[fracId].AlterBelt(0, 0, isOutput: false);
+			}
+			if (fractionatorPool[fracId].belt1 == removingBeltId)
+			{
+				fractionatorPool[fracId].AlterBelt(1, 0, isOutput: false);
+			}
+			if (fractionatorPool[fracId].belt2 == removingBeltId)
+			{
+				fractionatorPool[fracId].AlterBelt(2, 0, isOutput: false);
+			}
+		}
+	}
+
+	public void SetLabNextTarget(int labId, int nextEntityId)
+	{
+		if (labId != 0 && labPool[labId].id == labId)
+		{
+			if (nextEntityId == 0)
+			{
+				labPool[labId].nextLabId = 0;
+			}
+			else
+			{
+				labPool[labId].nextLabId = factory.entityPool[nextEntityId].labId;
+			}
+		}
+	}
+
+	public void FindLabFunctionsForBuild(int labId)
+	{
+		int entityId = labPool[labId].entityId;
+		if (entityId == 0)
+		{
+			return;
+		}
+		int num = entityId;
+		int num2 = 0;
+		bool isOutput;
+		int otherObjId;
+		int otherSlot;
+		do
+		{
+			factory.ReadObjectConn(num, 14, out isOutput, out otherObjId, out otherSlot);
+			num = otherObjId;
+			if (num <= 0)
+			{
+				continue;
+			}
+			int labId2 = factory.entityPool[num].labId;
+			if (labId2 > 0 && labPool[labId2].id == labId2)
+			{
+				if (labPool[labId2].researchMode)
+				{
+					labPool[labId].SetFunction(_researchMode: true, 0, labPool[labId2].techId, factory.entitySignPool);
+					return;
+				}
+				if (labPool[labId2].recipeId > 0)
+				{
+					labPool[labId].SetFunction(_researchMode: false, labPool[labId2].recipeId, 0, factory.entitySignPool);
+					return;
+				}
+			}
+		}
+		while (num2 <= 256 && num != 0);
+		num = entityId;
+		num2 = 0;
+		do
+		{
+			factory.ReadObjectConn(num, 15, out isOutput, out otherObjId, out otherSlot);
+			num = otherObjId;
+			if (num <= 0)
+			{
+				continue;
+			}
+			int labId3 = factory.entityPool[num].labId;
+			if (labId3 > 0 && labPool[labId3].id == labId3)
+			{
+				if (labPool[labId3].researchMode)
+				{
+					labPool[labId].SetFunction(_researchMode: true, 0, labPool[labId3].techId, factory.entitySignPool);
+					break;
+				}
+				if (labPool[labId3].recipeId > 0)
+				{
+					labPool[labId].SetFunction(_researchMode: false, labPool[labId3].recipeId, 0, factory.entitySignPool);
+					break;
+				}
+			}
+		}
+		while (num2 <= 256 && num != 0);
+	}
+
+	public void SyncLabFunctions(Player player, int labId)
+	{
+		int entityId = labPool[labId].entityId;
+		if (entityId == 0)
+		{
+			return;
+		}
+		int num = entityId;
+		int num2 = 0;
+		bool isOutput;
+		int otherObjId;
+		int otherSlot;
+		do
+		{
+			factory.ReadObjectConn(num, 14, out isOutput, out otherObjId, out otherSlot);
+			num = otherObjId;
+			if (num <= 0)
+			{
+				continue;
+			}
+			int labId2 = factory.entityPool[num].labId;
+			if (labId2 <= 0 || labPool[labId2].id != labId2)
+			{
+				continue;
+			}
+			if (labPool[labId].researchMode)
+			{
+				if (labPool[labId2].researchMode != labPool[labId].researchMode || labPool[labId2].techId != labPool[labId].techId)
+				{
+					TakeBackItems_Lab(player, labId2);
+					labPool[labId2].SetFunction(_researchMode: true, 0, labPool[labId].techId, factory.entitySignPool);
+				}
+			}
+			else if (labPool[labId].recipeId > 0)
+			{
+				if (labPool[labId2].researchMode != labPool[labId].researchMode || labPool[labId2].recipeId != labPool[labId].recipeId)
+				{
+					TakeBackItems_Lab(player, labId2);
+					labPool[labId2].SetFunction(_researchMode: false, labPool[labId].recipeId, 0, factory.entitySignPool);
+				}
+			}
+			else if (labPool[labId2].researchMode || labPool[labId2].recipeId != 0)
+			{
+				TakeBackItems_Lab(player, labId2);
+				labPool[labId2].SetFunction(_researchMode: false, 0, 0, factory.entitySignPool);
+			}
+		}
+		while (num2 <= 256 && num != 0);
+		num = entityId;
+		num2 = 0;
+		do
+		{
+			factory.ReadObjectConn(num, 15, out isOutput, out otherObjId, out otherSlot);
+			num = otherObjId;
+			if (num <= 0)
+			{
+				continue;
+			}
+			int labId3 = factory.entityPool[num].labId;
+			if (labId3 <= 0 || labPool[labId3].id != labId3)
+			{
+				continue;
+			}
+			if (labPool[labId].researchMode)
+			{
+				if (labPool[labId3].researchMode != labPool[labId].researchMode || labPool[labId3].techId != labPool[labId].techId)
+				{
+					TakeBackItems_Lab(player, labId3);
+					labPool[labId3].SetFunction(_researchMode: true, 0, labPool[labId].techId, factory.entitySignPool);
+				}
+			}
+			else if (labPool[labId].recipeId > 0)
+			{
+				if (labPool[labId3].researchMode != labPool[labId].researchMode || labPool[labId3].recipeId != labPool[labId].recipeId)
+				{
+					TakeBackItems_Lab(player, labId3);
+					labPool[labId3].SetFunction(_researchMode: false, labPool[labId].recipeId, 0, factory.entitySignPool);
+				}
+			}
+			else if (labPool[labId3].researchMode || labPool[labId3].recipeId != 0)
+			{
+				TakeBackItems_Lab(player, labId3);
+				labPool[labId3].SetFunction(_researchMode: false, 0, 0, factory.entitySignPool);
+			}
+		}
+		while (num2 <= 256 && num != 0);
+	}
+
+	public void SyncLabForceAccMode(Player player, int labId)
+	{
+		int entityId = labPool[labId].entityId;
+		if (entityId == 0)
+		{
+			return;
+		}
+		int num = entityId;
+		int num2 = 0;
+		bool isOutput;
+		int otherObjId;
+		int otherSlot;
+		do
+		{
+			factory.ReadObjectConn(num, 14, out isOutput, out otherObjId, out otherSlot);
+			num = otherObjId;
+			if (num > 0)
+			{
+				int labId2 = factory.entityPool[num].labId;
+				if (labId2 > 0 && labPool[labId2].id == labId2 && labPool[labId].recipeId > 0 && labPool[labId2].forceAccMode != labPool[labId].forceAccMode)
+				{
+					labPool[labId2].forceAccMode = labPool[labId].forceAccMode;
+				}
+			}
+		}
+		while (num2 <= 256 && num != 0);
+		num = entityId;
+		num2 = 0;
+		do
+		{
+			factory.ReadObjectConn(num, 15, out isOutput, out otherObjId, out otherSlot);
+			num = otherObjId;
+			if (num > 0)
+			{
+				int labId3 = factory.entityPool[num].labId;
+				if (labId3 > 0 && labPool[labId3].id == labId3 && labPool[labId].recipeId > 0 && labPool[labId3].forceAccMode != labPool[labId].forceAccMode)
+				{
+					labPool[labId3].forceAccMode = labPool[labId].forceAccMode;
+				}
+			}
+		}
+		while (num2 <= 256 && num != 0);
+	}
+
+	public void TakeBackItems_Inserter(Player player, int inserterId)
+	{
+		if (inserterId != 0 && inserterPool[inserterId].id == inserterId && inserterPool[inserterId].itemId > 0 && inserterPool[inserterId].stackCount > 0)
+		{
+			int num = player.TryAddItemToPackage(inserterPool[inserterId].itemId, inserterPool[inserterId].itemCount, inserterPool[inserterId].itemInc, throwTrash: true, inserterPool[inserterId].entityId);
+			if (num > 0)
+			{
+				UIItemup.Up(inserterPool[inserterId].itemId, num);
+			}
+			inserterPool[inserterId].itemId = 0;
+			inserterPool[inserterId].stackCount = 0;
+			inserterPool[inserterId].itemCount = 0;
+			inserterPool[inserterId].itemInc = 0;
+		}
+	}
+
+	public void TakeBackItems_Miner(Player player, int minerId)
+	{
+		if (minerId != 0 && minerPool[minerId].id == minerId && minerPool[minerId].productId > 0 && minerPool[minerId].productCount > 0)
+		{
+			int num = player.TryAddItemToPackage(minerPool[minerId].productId, minerPool[minerId].productCount, 0, throwTrash: true, minerPool[minerId].entityId);
+			if (num > 0)
+			{
+				UIItemup.Up(minerPool[minerId].productId, num);
+			}
+			minerPool[minerId].productId = 0;
+			minerPool[minerId].productCount = 0;
+		}
+	}
+
+	public void TakeBackItems_Assembler(Player player, int asmId)
+	{
+		if (asmId == 0 || assemblerPool[asmId].id != asmId)
+		{
+			return;
+		}
+		AssemblerComponent assemblerComponent = assemblerPool[asmId];
+		if (assemblerComponent.recipeId <= 0)
+		{
+			return;
+		}
+		int[] products = assemblerComponent.recipeExecuteData.products;
+		int[] requires = assemblerComponent.recipeExecuteData.requires;
+		int[] requireCounts = assemblerComponent.recipeExecuteData.requireCounts;
+		for (int i = 0; i < products.Length; i++)
+		{
+			int itemId = products[i];
+			int num = assemblerComponent.produced[i];
+			if (num > 0)
+			{
+				int num2 = player.TryAddItemToPackage(itemId, num, 0, throwTrash: true, assemblerComponent.entityId);
+				if (num2 > 0)
+				{
+					UIItemup.Up(products[i], num2);
+				}
+			}
+		}
+		for (int j = 0; j < requires.Length; j++)
+		{
+			int itemId2 = requires[j];
+			int num3 = assemblerComponent.served[j];
+			int num4 = assemblerComponent.incServed[j];
+			if (num4 > num3 * 10)
+			{
+				num4 = num3 * 10;
+			}
+			if (assemblerComponent.time > 0)
+			{
+				num3 += requireCounts[j];
+			}
+			if (num3 > 0)
+			{
+				int num5 = player.TryAddItemToPackage(itemId2, num3, num4, throwTrash: true, assemblerComponent.entityId);
+				if (num5 > 0)
+				{
+					UIItemup.Up(requires[j], num5);
+				}
+			}
+		}
+		assemblerPool[asmId].SetRecipe(0, factory.entitySignPool);
+	}
+
+	public void TakeBackItems_Fractionator(Player player, int fracId)
+	{
+		if (fracId != 0 && fractionatorPool[fracId].id == fracId)
+		{
+			FractionatorComponent fractionatorComponent = fractionatorPool[fracId];
+			int fluidId = fractionatorComponent.fluidId;
+			int fluidInputCount = fractionatorComponent.fluidInputCount;
+			int fluidInputInc = fractionatorComponent.fluidInputInc;
+			if (fluidInputCount > 0)
+			{
+				int upCount = player.TryAddItemToPackage(fluidId, fluidInputCount, fluidInputInc, throwTrash: true, fractionatorComponent.entityId);
+				UIItemup.Up(fluidId, upCount);
+			}
+			fluidId = fractionatorComponent.fluidId;
+			fluidInputCount = fractionatorComponent.fluidOutputCount;
+			fluidInputInc = fractionatorComponent.fluidOutputInc;
+			if (fluidInputCount > 0)
+			{
+				int upCount2 = player.TryAddItemToPackage(fluidId, fluidInputCount, fluidInputInc, throwTrash: true, fractionatorComponent.entityId);
+				UIItemup.Up(fluidId, upCount2);
+			}
+			fluidId = fractionatorComponent.productId;
+			fluidInputCount = fractionatorComponent.productOutputCount;
+			fluidInputInc = 0;
+			if (fluidInputCount > 0)
+			{
+				int upCount3 = player.TryAddItemToPackage(fluidId, fluidInputCount, fluidInputInc, throwTrash: true, fractionatorComponent.entityId);
+				UIItemup.Up(fluidId, upCount3);
+			}
+		}
+	}
+
+	public void TakeBackItems_Ejector(Player player, int ejectorId)
+	{
+		if (ejectorId != 0 && ejectorPool[ejectorId].id == ejectorId)
+		{
+			EjectorComponent ejectorComponent = ejectorPool[ejectorId];
+			int bulletId = ejectorComponent.bulletId;
+			int bulletCount = ejectorComponent.bulletCount;
+			int bulletInc = ejectorComponent.bulletInc;
+			if (bulletCount > 0)
+			{
+				int upCount = player.TryAddItemToPackage(bulletId, bulletCount, bulletInc, throwTrash: true, ejectorComponent.entityId);
+				UIItemup.Up(bulletId, upCount);
+			}
+		}
+	}
+
+	public void TakeBackItems_Silo(Player player, int siloId)
+	{
+		if (siloId != 0 && siloPool[siloId].id == siloId)
+		{
+			SiloComponent siloComponent = siloPool[siloId];
+			int bulletId = siloComponent.bulletId;
+			int bulletCount = siloComponent.bulletCount;
+			int bulletInc = siloComponent.bulletInc;
+			if (bulletCount > 0)
+			{
+				int upCount = player.TryAddItemToPackage(bulletId, bulletCount, bulletInc, throwTrash: true, siloComponent.entityId);
+				UIItemup.Up(bulletId, upCount);
+			}
+		}
+	}
+
+	public void TakeBackItems_Lab(Player player, int labId)
+	{
+		if (labId == 0 || labPool[labId].id != labId)
+		{
+			return;
+		}
+		LabComponent labComponent = labPool[labId];
+		if (labComponent.recipeId > 0)
+		{
+			int[] products = labComponent.recipeExecuteData.products;
+			int[] requires = labComponent.recipeExecuteData.requires;
+			int[] requireCounts = labComponent.recipeExecuteData.requireCounts;
+			for (int i = 0; i < products.Length; i++)
+			{
+				int itemId = products[i];
+				int num = labComponent.produced[i];
+				if (num > 0)
+				{
+					int upCount = player.TryAddItemToPackage(itemId, num, 0, throwTrash: true, labComponent.entityId);
+					UIItemup.Up(products[i], upCount);
+				}
+			}
+			for (int j = 0; j < requires.Length; j++)
+			{
+				int itemId2 = requires[j];
+				int num2 = labComponent.served[j];
+				int inc = labComponent.incServed[j];
+				if (labComponent.time > 0)
+				{
+					num2 += requireCounts[j];
+				}
+				if (num2 > 0)
+				{
+					int upCount2 = player.TryAddItemToPackage(itemId2, num2, inc, throwTrash: true, labComponent.entityId);
+					UIItemup.Up(requires[j], upCount2);
+				}
+			}
+		}
+		if (labComponent.researchMode && labComponent.matrixServed != null)
+		{
+			for (int k = 0; k < labComponent.matrixServed.Length; k++)
+			{
+				int num3 = labComponent.matrixServed[k] / 3600;
+				int inc2 = labComponent.matrixIncServed[k] / 3600;
+				if (num3 > 0)
+				{
+					int upCount3 = player.TryAddItemToPackage(LabComponent.matrixIds[k], num3, inc2, throwTrash: true, labComponent.entityId);
+					UIItemup.Up(LabComponent.matrixIds[k], upCount3);
+				}
+			}
+		}
+		labPool[labId].SetFunction(_researchMode: false, 0, 0, factory.entitySignPool);
+	}
+
+	public void ThrowItems_Assembler(int asmId, float dropRate)
+	{
+		if (asmId == 0)
+		{
+			return;
+		}
+		TrashSystem trashSystem = GameMain.data.trashSystem;
+		if (assemblerPool[asmId].id != asmId)
+		{
+			return;
+		}
+		AssemblerComponent assemblerComponent = assemblerPool[asmId];
+		if (assemblerComponent.recipeId <= 0)
+		{
+			return;
+		}
+		int[] products = assemblerComponent.recipeExecuteData.products;
+		int[] requires = assemblerComponent.recipeExecuteData.requires;
+		int[] requireCounts = assemblerComponent.recipeExecuteData.requireCounts;
+		for (int i = 0; i < products.Length; i++)
+		{
+			float num = UnityEngine.Random.Range(0f, 1f);
+			if (dropRate >= num)
+			{
+				int itemId = products[i];
+				int num2 = assemblerComponent.produced[i];
+				if (num2 > 0)
+				{
+					trashSystem.AddTrashOnPlanet(itemId, num2, 0, assemblerComponent.entityId, planet);
+				}
+			}
+		}
+		for (int j = 0; j < requires.Length; j++)
+		{
+			float num3 = UnityEngine.Random.Range(0f, 1f);
+			if (dropRate >= num3)
+			{
+				int itemId2 = requires[j];
+				int num4 = assemblerComponent.served[j];
+				int num5 = assemblerComponent.incServed[j];
+				if (num5 > num4 * 10)
+				{
+					num5 = num4 * 10;
+				}
+				if (assemblerComponent.time > 0)
+				{
+					num4 += requireCounts[j];
+				}
+				if (num4 > 0)
+				{
+					trashSystem.AddTrashOnPlanet(itemId2, num4, num5, assemblerComponent.entityId, planet);
+				}
+			}
+		}
+		assemblerPool[asmId].SetRecipe(0, factory.entitySignPool);
+	}
+
+	public void ThrowItems_Lab(int labId, float dropRate)
+	{
+		if (labId == 0)
+		{
+			return;
+		}
+		TrashSystem trashSystem = GameMain.data.trashSystem;
+		if (labPool[labId].id != labId)
+		{
+			return;
+		}
+		LabComponent labComponent = labPool[labId];
+		if (labComponent.recipeId > 0)
+		{
+			int[] products = labComponent.recipeExecuteData.products;
+			int[] requires = labComponent.recipeExecuteData.requires;
+			int[] requireCounts = labComponent.recipeExecuteData.requireCounts;
+			for (int i = 0; i < products.Length; i++)
+			{
+				float num = UnityEngine.Random.Range(0f, 1f);
+				if (dropRate >= num)
+				{
+					int itemId = products[i];
+					int num2 = labComponent.produced[i];
+					if (num2 > 0)
+					{
+						trashSystem.AddTrashOnPlanet(itemId, num2, 0, labComponent.entityId, planet);
+					}
+				}
+			}
+			for (int j = 0; j < requires.Length; j++)
+			{
+				float num3 = UnityEngine.Random.Range(0f, 1f);
+				if (dropRate >= num3)
+				{
+					int itemId2 = requires[j];
+					int num4 = labComponent.served[j];
+					int inc = labComponent.incServed[j];
+					if (labComponent.time > 0)
+					{
+						num4 += requireCounts[j];
+					}
+					if (num4 > 0)
+					{
+						trashSystem.AddTrashOnPlanet(itemId2, num4, inc, labComponent.entityId, planet);
+					}
+				}
+			}
+		}
+		if (labComponent.researchMode && labComponent.matrixServed != null)
+		{
+			for (int k = 0; k < labComponent.matrixServed.Length; k++)
+			{
+				float num5 = UnityEngine.Random.Range(0f, 1f);
+				if (dropRate >= num5)
+				{
+					int count = labComponent.matrixServed[k] / 3600;
+					int inc2 = labComponent.matrixIncServed[k] / 3600;
+					trashSystem.AddTrashOnPlanet(LabComponent.matrixIds[k], count, inc2, labComponent.entityId, planet);
+				}
+			}
+		}
+		labPool[labId].SetFunction(_researchMode: false, 0, 0, factory.entitySignPool);
+	}
+
+	public void ClearItems_Inserter(int inserterId)
+	{
+		if (inserterId != 0 && inserterPool[inserterId].id == inserterId && inserterPool[inserterId].itemId > 0)
+		{
+			inserterPool[inserterId].itemId = 0;
+			inserterPool[inserterId].stackCount = 0;
+			inserterPool[inserterId].itemCount = 0;
+			inserterPool[inserterId].itemInc = 0;
+		}
+	}
+
+	public void ClearItems_Miner(int minerId)
+	{
+		if (minerId != 0 && minerPool[minerId].id == minerId)
+		{
+			minerPool[minerId].productId = 0;
+			minerPool[minerId].productCount = 0;
+		}
+	}
+
+	public void ClearItems_Assembler(int asmId)
+	{
+		if (asmId != 0 && assemblerPool[asmId].id == asmId)
+		{
+			assemblerPool[asmId].SetRecipe(0, factory.entitySignPool);
+		}
+	}
+
+	public void ClearItems_Fractionator(int fracId)
+	{
+		if (fracId != 0 && fractionatorPool[fracId].id == fracId)
+		{
+			fractionatorPool[fracId].fluidId = 0;
+			fractionatorPool[fracId].fluidInputCount = 0;
+			fractionatorPool[fracId].fluidInputInc = 0;
+			fractionatorPool[fracId].fluidOutputCount = 0;
+			fractionatorPool[fracId].fluidOutputInc = 0;
+			fractionatorPool[fracId].productId = 0;
+			fractionatorPool[fracId].productOutputCount = 0;
+		}
+	}
+
+	public void ClearItems_Ejector(int ejectorId)
+	{
+		if (ejectorId != 0 && ejectorPool[ejectorId].id == ejectorId)
+		{
+			ejectorPool[ejectorId].bulletId = 0;
+			ejectorPool[ejectorId].bulletCount = 0;
+			ejectorPool[ejectorId].bulletInc = 0;
+		}
+	}
+
+	public void ClearItems_Silo(int siloId)
+	{
+		if (siloId != 0 && siloPool[siloId].id == siloId)
+		{
+			siloPool[siloId].bulletId = 0;
+			siloPool[siloId].bulletCount = 0;
+			siloPool[siloId].bulletInc = 0;
+		}
+	}
+
+	public void ClearItems_Lab(int labId)
+	{
+		if (labId != 0 && labPool[labId].id == labId)
+		{
+			labPool[labId].SetFunction(_researchMode: false, 0, 0, factory.entitySignPool);
+		}
+	}
+
+	public bool WillMinerLoseAllVeins(int removedVeinId)
+	{
+		for (int i = 1; i < minerCursor; i++)
+		{
+			if (minerPool[i].id == i && minerPool[i].veinCount == 1 && minerPool[i].veins[0] == removedVeinId)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	public void NotifyVeinRemoved(int removedVeinId)
+	{
+		RefreshMinersOnVeinRemoved(removedVeinId);
+	}
+
+	public void RefreshMinersOnVeinRemoved(int removedVeinId)
+	{
+		for (int i = 1; i < minerCursor; i++)
+		{
+			if (minerPool[i].id == i)
+			{
+				minerPool[i].NotifyVeinRemoved(factory, removedVeinId);
+			}
+		}
+	}
+
+	public override string ToString()
+	{
+		return "Factory " + planet.displayName;
+	}
+}

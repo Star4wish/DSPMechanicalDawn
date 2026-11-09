@@ -1,0 +1,1003 @@
+using System;
+using UnityEngine;
+
+public class GameMain : MonoBehaviour
+{
+	private bool _sandboxToolsEnabled;
+
+	public const int tickPerSecI = 60;
+
+	public const double tickPerSec = 60.0;
+
+	public const double tickDeltaTime = 1.0 / 60.0;
+
+	public long timei;
+
+	[NonSerialized]
+	public double timef;
+
+	public long timei_once;
+
+	[NonSerialized]
+	public double timef_once;
+
+	private bool _running;
+
+	private bool _loading;
+
+	private bool _loadErrored;
+
+	private bool _paused;
+
+	private bool _fullscreenPaused;
+
+	private bool _fullscreenPausedUnlockOneFrame;
+
+	private bool _playerKilledPausedUnlockOneFrame;
+
+	private bool _ended;
+
+	public bool isMenuDemo;
+
+	public static GameData data;
+
+	public static GameLogic logic;
+
+	private GPUInstancingManager _gpuiManager;
+
+	private BPGPUInstancingManager _bpgpuiManager;
+
+	private SSGPUInstancingManager _ssgpuiManager;
+
+	private StarmapGPUInstancingManager _starmapgpuiManager;
+
+	private IntelliAssist _intelliAssist;
+
+	private IconSet _iconSet;
+
+	public static GameScenarioLogic gameScenario;
+
+	public static bool errored;
+
+	public bool disableLogisticShip;
+
+	public bool disableTrash;
+
+	public static GameMain instance { get; private set; }
+
+	public static bool notNull => instance == null;
+
+	public static bool isNull => instance == null;
+
+	public static string gameName
+	{
+		get
+		{
+			if (data == null)
+			{
+				return "";
+			}
+			return data.gameName;
+		}
+		set
+		{
+			if (data != null)
+			{
+				data.gameName = value;
+			}
+		}
+	}
+
+	public static bool isLoading
+	{
+		get
+		{
+			if (!(instance != null))
+			{
+				return false;
+			}
+			return instance._loading;
+		}
+	}
+
+	public static bool isEnded
+	{
+		get
+		{
+			if (!(instance != null))
+			{
+				return false;
+			}
+			return instance._ended;
+		}
+	}
+
+	public static bool loadErrored
+	{
+		get
+		{
+			if (!(instance != null))
+			{
+				return false;
+			}
+			return instance._loadErrored;
+		}
+	}
+
+	public static bool isRunning
+	{
+		get
+		{
+			if (!(instance != null))
+			{
+				return false;
+			}
+			return instance._running;
+		}
+	}
+
+	public static bool isPaused
+	{
+		get
+		{
+			if (!(instance != null))
+			{
+				return false;
+			}
+			return instance._paused;
+		}
+	}
+
+	public static bool isFullscreenPaused
+	{
+		get
+		{
+			if (!(instance != null))
+			{
+				return false;
+			}
+			return instance._fullscreenPaused;
+		}
+		set
+		{
+			if (instance != null)
+			{
+				instance._fullscreenPaused = value;
+			}
+		}
+	}
+
+	public static long gameTick
+	{
+		get
+		{
+			if (!(instance != null))
+			{
+				return 0L;
+			}
+			return instance.timei;
+		}
+		set
+		{
+			if (instance != null)
+			{
+				instance.timei = value;
+			}
+		}
+	}
+
+	public static double gameTime
+	{
+		get
+		{
+			if (instance != null)
+			{
+				instance.timef = (double)instance.timei * (1.0 / 60.0);
+				return instance.timef;
+			}
+			return 0.0;
+		}
+	}
+
+	public static long onceGameTick
+	{
+		get
+		{
+			if (!(instance != null))
+			{
+				return 0L;
+			}
+			return instance.timei_once;
+		}
+		set
+		{
+			if (instance != null)
+			{
+				instance.timei_once = value;
+			}
+		}
+	}
+
+	public static double onceGameTime
+	{
+		get
+		{
+			if (instance != null)
+			{
+				instance.timef_once = (double)instance.timei_once * (1.0 / 60.0);
+				return instance.timef_once;
+			}
+			return 0.0;
+		}
+	}
+
+	public static bool sandboxToolsEnabled
+	{
+		get
+		{
+			if (!(instance != null))
+			{
+				return false;
+			}
+			return instance._sandboxToolsEnabled;
+		}
+		set
+		{
+			if (instance != null)
+			{
+				instance._sandboxToolsEnabled = value;
+			}
+		}
+	}
+
+	public static DateTime creationTime => data.gameDesc.creationTime;
+
+	public static bool inOtherScene { get; set; }
+
+	public bool running => _running;
+
+	public static GameHistoryData history
+	{
+		get
+		{
+			if (data == null)
+			{
+				return null;
+			}
+			return data.history;
+		}
+	}
+
+	public static GamePrefsData preferences
+	{
+		get
+		{
+			if (data == null)
+			{
+				return null;
+			}
+			return data.preferences;
+		}
+	}
+
+	public static GameStatData statistics
+	{
+		get
+		{
+			if (data == null)
+			{
+				return null;
+			}
+			return data.statistics;
+		}
+	}
+
+	public static GalaxyData galaxy
+	{
+		get
+		{
+			if (data == null)
+			{
+				return null;
+			}
+			return data.galaxy;
+		}
+	}
+
+	public static StarData localStar
+	{
+		get
+		{
+			if (data == null)
+			{
+				return null;
+			}
+			return data.localStar;
+		}
+	}
+
+	public static PlanetData localPlanet
+	{
+		get
+		{
+			if (data == null)
+			{
+				return null;
+			}
+			return data.localPlanet;
+		}
+	}
+
+	public static Player mainPlayer
+	{
+		get
+		{
+			if (data == null)
+			{
+				return null;
+			}
+			return data.mainPlayer;
+		}
+	}
+
+	public static UniverseSimulator universeSimulator { get; private set; }
+
+	public static SpaceSector spaceSector
+	{
+		get
+		{
+			if (data == null)
+			{
+				return null;
+			}
+			return data.spaceSector;
+		}
+	}
+
+	public static SectorModel sectorModel { get; private set; }
+
+	public static GPUInstancingManager gpuiManager
+	{
+		get
+		{
+			if (!(instance != null))
+			{
+				return null;
+			}
+			return instance._gpuiManager;
+		}
+	}
+
+	public static BPGPUInstancingManager bpgpuiManager
+	{
+		get
+		{
+			if (!(instance != null))
+			{
+				return null;
+			}
+			return instance._bpgpuiManager;
+		}
+	}
+
+	public static SSGPUInstancingManager ssgpuiManager
+	{
+		get
+		{
+			if (!(instance != null))
+			{
+				return null;
+			}
+			return instance._ssgpuiManager;
+		}
+	}
+
+	public static StarmapGPUInstancingManager starmapgpuiManager
+	{
+		get
+		{
+			if (!(instance != null))
+			{
+				return null;
+			}
+			return instance._starmapgpuiManager;
+		}
+	}
+
+	public static IntelliAssist assist
+	{
+		get
+		{
+			if (!(instance != null))
+			{
+				return null;
+			}
+			return instance._intelliAssist;
+		}
+	}
+
+	public static IconSet iconSet
+	{
+		get
+		{
+			if (!(instance != null))
+			{
+				return null;
+			}
+			return instance._iconSet;
+		}
+	}
+
+	public static event Action onGameEnded;
+
+	public static void Begin()
+	{
+		if (!(instance != null))
+		{
+			return;
+		}
+		Debug.Log("GameMain.Begin()");
+		if (!instance.isMenuDemo && creationTime > new DateTime(2021, 7, 24))
+		{
+			Debug.Log("Game Creation Time: UTC-" + creationTime.ToString("yyyy-MM-dd HH:mm:ss"));
+		}
+		instance._loading = false;
+		instance._running = true;
+		instance.CreateLogic();
+		DSPGame.achievementSystem.OnGameBegin();
+		DSPGame.propertySystem.OnGameBegin();
+		UIRoot.instance.OnGameBegin();
+		universeSimulator.OnGameBegin();
+		if (!instance.isMenuDemo)
+		{
+			if (gameScenario != null)
+			{
+				gameScenario.Free();
+				gameScenario = null;
+			}
+			gameScenario = new GameScenarioLogic(data);
+			gameScenario.Init();
+		}
+		MainCamera.onPostRender += instance.OnPostDraw;
+		if (gameTick == 0L && data.guideComplete)
+		{
+			gameScenario.NotifyOnGameStart();
+		}
+		if (gameScenario != null)
+		{
+			gameScenario.NotifyOnGameBegin();
+		}
+		instance._intelliAssist = new IntelliAssist();
+		instance._intelliAssist.Init(data);
+		instance.disableLogisticShip = false;
+		instance.disableTrash = false;
+		PerformanceMonitor.ResetStatistics();
+		PerformanceMonitor.ResetCpuStatAverageWindow();
+		FPSController.ResetStatistics();
+		FPSController.SetFixUPS(0.0);
+		instance.InitLogic();
+	}
+
+	public static void End()
+	{
+		if (!(instance != null))
+		{
+			return;
+		}
+		if (gameTime > 0.0 && data.guideComplete)
+		{
+			if (errored)
+			{
+				if (isRunning && !GameSave.dontSaveToLastExit && !DSPGame.IsMenuDemo)
+				{
+					Debug.LogWarning("Auto saving to <auto save errored>.");
+					GameSave.AutoSaveAfterErrored();
+				}
+			}
+			else if (isRunning && !GameSave.dontSaveToLastExit && !DSPGame.IsMenuDemo)
+			{
+				Debug.Log("Auto saving to <last exit>");
+				GameSave.SaveAsLastExit();
+			}
+		}
+		Debug.Log("GameMain.End()");
+		UniverseGen.End();
+		if (gameScenario != null)
+		{
+			gameScenario.Free();
+			gameScenario = null;
+		}
+		if (instance._intelliAssist != null)
+		{
+			instance._intelliAssist.Free();
+			instance._intelliAssist = null;
+		}
+		instance._running = false;
+		instance._ended = true;
+		UIRoot.instance.OnGameEnd();
+		universeSimulator.OnGameEnd();
+		DSPGame.achievementSystem.OnGameEnd();
+		MainCamera.onPostRender -= instance.OnPostDraw;
+		if (onGameEnded != null)
+		{
+			onGameEnded();
+		}
+		PerformanceMonitor.ResetStatistics();
+		PerformanceMonitor.ResetDataStats();
+		FPSController.ResetStatistics();
+		PowerSystemRenderer.RevertStaticSettings();
+		DefenseSystemRenderer.RevertStaticSettings();
+		EntitySignRenderer.RevertStaticSettings();
+		instance.EndLogic();
+	}
+
+	public static void Pause()
+	{
+		if (instance != null && !isPaused)
+		{
+			Debug.Log("GameMain.Pause()");
+			instance._paused = true;
+		}
+	}
+
+	public static void Resume()
+	{
+		if (instance != null && isPaused)
+		{
+			Debug.Log("GameMain.Resume()");
+			instance._paused = false;
+		}
+	}
+
+	public static void PauseToOtherScene()
+	{
+		Pause();
+		inOtherScene = true;
+	}
+
+	public static void ResumeFromOtherScene()
+	{
+		Resume();
+		inOtherScene = false;
+	}
+
+	public static void HandleApplicationQuit()
+	{
+		if (instance != null)
+		{
+			End();
+		}
+	}
+
+	public static void UnlockFullscreenPauseOneFrame()
+	{
+		if (instance != null)
+		{
+			instance._fullscreenPausedUnlockOneFrame = true;
+		}
+	}
+
+	public static void UnlockPlayerKilledPauseOneFrame()
+	{
+		if (instance != null)
+		{
+			instance._playerKilledPausedUnlockOneFrame = true;
+		}
+	}
+
+	private void Awake()
+	{
+		instance = this;
+		_loading = true;
+		_running = false;
+		errored = false;
+		_ended = false;
+		SpaceSector.InitPrefabDescArray();
+		PlanetFactory.InitPrefabDescArray();
+		CreateGPUInstancing();
+		CreateSSGPUInstancing();
+		CreateBPGPUInstancing();
+		CreateStarmapGPUInstancing();
+	}
+
+	private void Start()
+	{
+		UniverseGen.Start();
+		ColliderPoolLF.Create();
+		AudioPoolLF.Create();
+		ColliderPool.Create();
+		AudioPool.Create();
+		if (data != null)
+		{
+			return;
+		}
+		data = new GameData();
+		bool flag = false;
+		_ = DSPGame.LoadFile;
+		if (DSPGame.GameDesc != null)
+		{
+			flag = data.NewGame(DSPGame.GameDesc);
+		}
+		else if (!string.IsNullOrEmpty(DSPGame.LoadFile))
+		{
+			flag = GameSave.LoadCurrentGame(DSPGame.LoadFile);
+		}
+		else if (DSPGame.LoadDemoIndex > 0 || DSPGame.IsMenuDemo)
+		{
+			flag = GameSave.LoadCurrentGameInResource(DSPGame.LoadDemoIndex);
+		}
+		if (flag)
+		{
+			_sandboxToolsEnabled = DSPGame.WillEnableSandboxTools;
+			data.gameDesc.goalLevel = DSPGame.LoadWithGoalLevel;
+			errored = false;
+			if (!DSPGame.IsMenuDemo)
+			{
+				data.galaxy.StartAutoScanning();
+			}
+			CreateUniverseSimulator();
+			CreateIconSet();
+			if (UIRoot.instance != null && !DSPGame.IsMenuDemo)
+			{
+				try
+				{
+					UIRoot.instance.OnGameMainObjectCreated();
+					data.preferences.Restore();
+				}
+				catch (Exception message)
+				{
+					Debug.LogError(message);
+				}
+			}
+		}
+		else
+		{
+			errored = true;
+			_loadErrored = true;
+			UnityEngine.Object.Destroy(gameObject);
+		}
+	}
+
+	private void OnDestroy()
+	{
+		Debug.Log("GameMain.OnDestroy()");
+		mainPlayer.controller?.actionBuild?.Close();
+		mainPlayer.controller?.actionCreative?.Close();
+		if (gameScenario != null)
+		{
+			gameScenario.Free();
+			gameScenario = null;
+		}
+		_running = false;
+		_ended = true;
+		if (UIRoot.instance != null)
+		{
+			try
+			{
+				UIRoot.instance.OnGameEnd();
+			}
+			catch (Exception message)
+			{
+				Debug.LogError(message);
+			}
+		}
+		DestroyIconSet();
+		ColliderPool.Destroy();
+		AudioPool.Destroy();
+		ColliderPoolLF.Destroy();
+		AudioPoolLF.Destroy();
+		DestroyGPUInstancing();
+		DestroyBPGPUInstancing();
+		DestroySSGPUInstancing();
+		DestroyStarmapGUPInstancing();
+		DestroyUniverseSimulator();
+		if (data != null)
+		{
+			data.Destroy();
+			data = null;
+		}
+		UICursor.ResetCursor();
+		PlanetFactory.ClearStaticEvents();
+		instance = null;
+	}
+
+	private void CreateLogic()
+	{
+		if (logic != null)
+		{
+			logic.Free();
+		}
+		logic = new GameLogic();
+	}
+
+	private void InitLogic()
+	{
+		logic.Init(data);
+	}
+
+	private void EndLogic()
+	{
+		if (logic != null)
+		{
+			logic.Free();
+			logic = null;
+		}
+	}
+
+	public int DetermineGameTickRate()
+	{
+		if (data.mainPlayer.isAlive)
+		{
+			if (_fullscreenPaused && !_fullscreenPausedUnlockOneFrame)
+			{
+				return 0;
+			}
+			_fullscreenPausedUnlockOneFrame = false;
+			return 1;
+		}
+		if (_playerKilledPausedUnlockOneFrame)
+		{
+			_playerKilledPausedUnlockOneFrame = false;
+			return 1;
+		}
+		int timeSinceKilled = data.mainPlayer.timeSinceKilled;
+		if (timeSinceKilled < 90 || data.mainPlayer.respawning)
+		{
+			return 1;
+		}
+		if (timeSinceKilled >= 320)
+		{
+			return 0;
+		}
+		double num = (double)(timeSinceKilled - 90) / 230.0;
+		double num2 = num / (1.0 / 60.0);
+		double num3 = 2.0 * Math.Abs(num2 - Math.Floor(num2 + 0.5));
+		if (!(Math.Exp(-2.0 * num) > num3))
+		{
+			return 0;
+		}
+		return 1;
+	}
+
+	private void FixedUpdate()
+	{
+		if (!_running)
+		{
+			return;
+		}
+		data.mainPlayer.ApplyGamePauseState(_paused || (_fullscreenPaused && !_fullscreenPausedUnlockOneFrame));
+		if (_paused)
+		{
+			return;
+		}
+		int num = DetermineGameTickRate();
+		for (int i = 0; i < num; i++)
+		{
+			if (data.guideComplete)
+			{
+				timei++;
+				timei_once++;
+			}
+			timef = (double)timei * (1.0 / 60.0);
+			timef_once = (double)timei_once * (1.0 / 60.0);
+			DeepProfiler.BeginMajorSample(DPEntry.LogicTick, -1, timei);
+			logic.LogicFrame();
+			DeepProfiler.EndMajorSample();
+		}
+	}
+
+	private void Update()
+	{
+		DeepProfiler.BeginSample(DPEntry.PlanetLoading, -1, -1L);
+		UniverseGen.Update();
+		DeepProfiler.EndSample(-1, -2L);
+		if (_running && logic != null)
+		{
+			logic.Update();
+		}
+	}
+
+	private void LateUpdate()
+	{
+		if (_running)
+		{
+			if (logic != null)
+			{
+				logic.LateUpdate();
+			}
+			OnDraw();
+			PausingInputLogic();
+		}
+	}
+
+	private void OnDraw()
+	{
+		iconSet.SetShaderVars();
+		if (!inOtherScene && logic != null)
+		{
+			DeepProfiler.BeginSample(DPEntry.Drawing, -1, -1L);
+			logic.Draw(disableLogisticShip, disableTrash);
+			DeepProfiler.EndSample(-1, -2L);
+		}
+	}
+
+	private void OnPostDraw(Camera cam)
+	{
+		if (!isPaused && logic != null)
+		{
+			DeepProfiler.BeginSample(DPEntry.Drawing, -1, -1L);
+			logic.DrawPost();
+			DeepProfiler.EndSample(-1, -2L);
+		}
+	}
+
+	private void PausingInputLogic()
+	{
+		if (!isMenuDemo && _running && VFInput.delayedEscape && !inOtherScene && !mainPlayer.respawning)
+		{
+			VFInput.UseEscape();
+			if (_paused)
+			{
+				Resume();
+			}
+			else
+			{
+				Pause();
+			}
+		}
+	}
+
+	private void CreateGPUInstancing()
+	{
+		if (_gpuiManager != null)
+		{
+			_gpuiManager.Free();
+		}
+		_gpuiManager = new GPUInstancingManager();
+		_gpuiManager.Init();
+	}
+
+	private void DestroyGPUInstancing()
+	{
+		if (_gpuiManager != null)
+		{
+			_gpuiManager.Free();
+			_gpuiManager = null;
+		}
+	}
+
+	private void CreateBPGPUInstancing()
+	{
+		if (_bpgpuiManager != null)
+		{
+			_bpgpuiManager.Free();
+		}
+		_bpgpuiManager = new BPGPUInstancingManager();
+		_bpgpuiManager.Init();
+	}
+
+	private void DestroyBPGPUInstancing()
+	{
+		if (_bpgpuiManager != null)
+		{
+			_bpgpuiManager.Free();
+			_bpgpuiManager = null;
+		}
+	}
+
+	private void CreateSSGPUInstancing()
+	{
+		if (_ssgpuiManager != null)
+		{
+			_ssgpuiManager.Free();
+		}
+		_ssgpuiManager = new SSGPUInstancingManager();
+		_ssgpuiManager.Init();
+	}
+
+	private void DestroySSGPUInstancing()
+	{
+		if (_ssgpuiManager != null)
+		{
+			_ssgpuiManager.Free();
+			_ssgpuiManager = null;
+		}
+	}
+
+	private void CreateStarmapGPUInstancing()
+	{
+		if (_starmapgpuiManager != null)
+		{
+			_starmapgpuiManager.Free();
+		}
+		_starmapgpuiManager = new StarmapGPUInstancingManager();
+		_starmapgpuiManager.Init();
+	}
+
+	private void DestroyStarmapGUPInstancing()
+	{
+		if (_starmapgpuiManager != null)
+		{
+			_starmapgpuiManager.Free();
+			_starmapgpuiManager = null;
+		}
+	}
+
+	private void CreateIconSet()
+	{
+		if (_iconSet != null)
+		{
+			_iconSet.Destroy();
+		}
+		_iconSet = new IconSet();
+		_iconSet.Create();
+	}
+
+	private void DestroyIconSet()
+	{
+		if (_iconSet != null)
+		{
+			_iconSet.Destroy();
+			_iconSet = null;
+		}
+	}
+
+	private void CreateUniverseSimulator()
+	{
+		if (universeSimulator != null)
+		{
+			UnityEngine.Object.Destroy(universeSimulator.gameObject);
+		}
+		universeSimulator = UnityEngine.Object.Instantiate(Configs.builtin.universeSimulatorPrefab);
+		universeSimulator.gameObject.name = "Universe";
+		universeSimulator.galaxyData = galaxy;
+		sectorModel = universeSimulator.gameObject.AddComponent<SectorModel>();
+		sectorModel.Init(data);
+		ssgpuiManager.sectorModel = sectorModel;
+		starmapgpuiManager.sectorModel = sectorModel;
+		starmapgpuiManager.gameData = data;
+		universeSimulator.OnGameLoaded();
+	}
+
+	private void DestroyUniverseSimulator()
+	{
+		if (universeSimulator != null)
+		{
+			universeSimulator.OnGameShut();
+			UnityEngine.Object.Destroy(universeSimulator.gameObject);
+			universeSimulator = null;
+			sectorModel = null;
+		}
+	}
+
+	public static string GameTimeString(bool show_tick = false, bool show_day = true)
+	{
+		long num = gameTick / 60;
+		long num2 = gameTick % 60;
+		long num3 = num % 60;
+		num /= 60;
+		long num4 = num % 60;
+		num /= 60;
+		long num5 = num;
+		long num6 = 0L;
+		if (show_day)
+		{
+			num5 %= 24;
+			num /= 24;
+			num6 = num;
+		}
+		if (show_tick)
+		{
+			if (num6 == 0L)
+			{
+				return $"{num5:00}:{num4:00}:{num3:00}.{num2:00}";
+			}
+			return $"{num6}d {num5:00}:{num4:00}:{num3:00}.{num2:00}";
+		}
+		if (num6 == 0L)
+		{
+			return $"{num5:00}:{num4:00}:{num3:00}";
+		}
+		return $"{num6}d {num5:00}:{num4:00}:{num3:00}";
+	}
+}

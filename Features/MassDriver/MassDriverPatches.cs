@@ -1,0 +1,319 @@
+using System;
+using System.Reflection;
+using HarmonyLib;
+
+namespace DSPMechDawn.Features.MassDriver
+{
+    /// <summary>
+    /// Harmony 补丁点（全部手工 Patch，类上不能带 [HarmonyPatch]，否则 Plugin 的 PatchAll 会重复挂载）。
+    /// 只影响 protoId == 2706 的实体；原版 2311 弹射器路径完全走原逻辑。
+    /// </summary>
+    internal static class MassDriverPatches
+    {
+        /// <summary>
+        /// 挂载全部补丁。**方法名不能叫 Install**：FeatureRegistry 会扫描所有 DSPMechDawn.Features.* 静态类的
+        /// `Install(Harmony)` 并自动调用，若这里也叫 Install 会被调用两次 → 补丁重复挂载。
+        /// </summary>
+        internal static void AttachPatches(Harmony harmony)
+        {
+            if (harmony == null)
+            {
+                Plugin.Log.LogError("[MassDriver] Harmony 实例为空，特性未安装");
+                return;
+            }
+            TryPatchInsertIntoEntity(harmony);
+            TryPatchInsertIntoTyped(harmony);
+            TryPatchSetInserterInsertTarget(harmony);
+            TryPatchTickDrivers(harmony);
+        }
+
+        private static MethodInfo Find(string where, Type type, string name, params Type[] args)
+        {
+            if (type == null)
+            {
+                Plugin.Log.LogError("[MassDriver] 找不到类型: " + where);
+                return null;
+            }
+            MethodInfo method = AccessTools.Method(type, name, args);
+            if (method == null)
+            {
+                Plugin.Log.LogError("[MassDriver] 找不到补丁目标: " + where);
+            }
+            return method;
+        }
+
+        private static HarmonyMethod Postfix(string name)
+        {
+            MethodInfo method = typeof(MassDriverPatches).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+            return method == null ? null : new HarmonyMethod(method);
+        }
+
+        private static HarmonyMethod Prefix(string name)
+        {
+            MethodInfo method = typeof(MassDriverPatches).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+            return method == null ? null : new HarmonyMethod(method);
+        }
+
+        // ------------------------------------------------------------------
+        // A. PlanetFactory.InsertInto(int entityId, ...)：实体 ID 重载（保险；分拣器走 typed 重载）
+        // ------------------------------------------------------------------
+        private static void TryPatchInsertIntoEntity(Harmony harmony)
+        {
+            try
+            {
+                MethodInfo target = Find(
+                    "PlanetFactory.InsertInto(int entityId,...)",
+                    typeof(PlanetFactory),
+                    "InsertInto",
+                    typeof(int), typeof(int), typeof(int), typeof(byte), typeof(byte), typeof(byte).MakeByRefType());
+                if (target == null)
+                {
+                    return;
+                }
+                HarmonyMethod prefix = Prefix(nameof(InsertIntoEntityPrefix));
+                if (prefix == null)
+                {
+                    return;
+                }
+                harmony.Patch(target, prefix: prefix);
+                Plugin.Log.LogInfo("[MassDriver] 已挂载 PlanetFactory.InsertInto(int) 前缀");
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError("[MassDriver] 挂载 InsertInto(int) 失败: " + ex);
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // B. PlanetFactory.InsertInto(uint ioTargetTypedId, ...)：分拣器实际调用的重载
+        // ------------------------------------------------------------------
+        private static void TryPatchInsertIntoTyped(Harmony harmony)
+        {
+            try
+            {
+                MethodInfo target = Find(
+                    "PlanetFactory.InsertInto(uint ioTargetTypedId,...)",
+                    typeof(PlanetFactory),
+                    "InsertInto",
+                    typeof(uint), typeof(int), typeof(int), typeof(byte), typeof(byte), typeof(byte).MakeByRefType());
+                if (target == null)
+                {
+                    return;
+                }
+                HarmonyMethod prefix = Prefix(nameof(InsertIntoTypedPrefix));
+                if (prefix == null)
+                {
+                    return;
+                }
+                harmony.Patch(target, prefix: prefix);
+                Plugin.Log.LogInfo("[MassDriver] 已挂载 PlanetFactory.InsertInto(uint) 前缀");
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError("[MassDriver] 挂载 InsertInto(uint) 失败: " + ex);
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // C. FactorySystem.SetInserterInsertTarget：放开"目标 2706 的分拣器"的 careNeeds 过滤
+        // ------------------------------------------------------------------
+        private static void TryPatchSetInserterInsertTarget(Harmony harmony)
+        {
+            try
+            {
+                MethodInfo target = Find(
+                    "FactorySystem.SetInserterInsertTarget",
+                    typeof(FactorySystem),
+                    "SetInserterInsertTarget",
+                    typeof(int), typeof(int), typeof(int));
+                if (target == null)
+                {
+                    return;
+                }
+                HarmonyMethod postfix = Postfix(nameof(SetInserterInsertTargetPostfix));
+                if (postfix == null)
+                {
+                    return;
+                }
+                harmony.Patch(target, postfix: postfix);
+                Plugin.Log.LogInfo("[MassDriver] 已挂载 FactorySystem.SetInserterInsertTarget 后缀");
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError("[MassDriver] 挂载 SetInserterInsertTarget 失败: " + ex);
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // D. 每帧驱动：GameLogic.LogicFrame（主）+ GameMain.FixedUpdate（兜底）
+        //
+        // 为什么不再挂 FactorySystem.GameTick(long,bool)（v0.3 修正）：
+        //   开启多线程工厂逻辑时（游戏默认），GameLogic.OnGameLogicFrame 的
+        //   `case 1601` 只走 `FactorySystemFacilityGameTick_Parallel` →
+        //   `_ejector_parallel`（直接调 EjectorComponent.InternalUpdate），
+        //   单线程用的 `FactorySystem.GameTick(long,bool)` **根本不会被调用**，
+        //   挂在上面的后缀永远不触发（实机已复现：注册/入库有日志、状态机零日志）。
+        //   证据（GameFull.cs 行号）：
+        //     • 255538  GameLogic.LogicFrame()               —— 每次逻辑帧一次（主线程）
+        //     • 255555  threadController.LogicFrame()
+        //     • 255707  case 1601:                           —— 工厂子系统的分派
+        //     • 255710  FactorySystemFacilityGameTick();     —— 仅 threadCount<=1 时走
+        //     • 259872  FactorySystemFacilityGameTick_Parallel(...)
+        //     • 259634  reference2.InternalUpdate(power, timei, swarm, ...)  ← 多线程弹射器实际驱动处
+        //     • 350202  GameMain.FixedUpdate() → 350224 logic.LogicFrame()
+        // ------------------------------------------------------------------
+        private static void TryPatchTickDrivers(Harmony harmony)
+        {
+            try
+            {
+                MethodInfo logicFrame = Find("GameLogic.LogicFrame", typeof(GameLogic), "LogicFrame");
+                HarmonyMethod logicPostfix = Postfix(nameof(LogicFramePostfix));
+                if (logicFrame != null && logicPostfix != null)
+                {
+                    harmony.Patch(logicFrame, postfix: logicPostfix);
+                    Plugin.Log.LogInfo("[MassDriver] 已挂载 GameLogic.LogicFrame 后缀（每逻辑帧驱动，主线程）");
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError("[MassDriver] 挂载 GameLogic.LogicFrame 失败: " + ex);
+            }
+            try
+            {
+                MethodInfo fixedUpdate = Find("GameMain.FixedUpdate", typeof(GameMain), "FixedUpdate");
+                HarmonyMethod fixedPostfix = Postfix(nameof(FixedUpdatePostfix));
+                if (fixedUpdate != null && fixedPostfix != null)
+                {
+                    harmony.Patch(fixedUpdate, postfix: fixedPostfix);
+                    Plugin.Log.LogInfo("[MassDriver] 已挂载 GameMain.FixedUpdate 后缀（兜底：LogicFrame 未生效时每帧补一次）");
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError("[MassDriver] 挂载 GameMain.FixedUpdate 失败: " + ex);
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // 补丁方法（参数按名字与目标签名绑定）
+        // ------------------------------------------------------------------
+
+        private static bool InsertIntoEntityPrefix(
+            PlanetFactory __instance,
+            int entityId,
+            int itemId,
+            byte itemCount,
+            byte itemInc,
+            out byte remainInc,
+            ref int __result)
+        {
+            remainInc = itemInc;
+            try
+            {
+                int accepted;
+                if (!MassDriverCore.TryInsert(__instance, entityId, itemId, itemCount, itemInc, out remainInc, out accepted))
+                {
+                    return true;
+                }
+                __result = accepted;
+                return false;
+            }
+            catch (Exception ex)
+            {
+                MassDriverCore.LogErrorThrottled(0, "InsertIntoEntityPrefix", ex);
+                return true;
+            }
+        }
+
+        private static bool InsertIntoTypedPrefix(
+            PlanetFactory __instance,
+            uint ioTargetTypedId,
+            int itemId,
+            byte itemCount,
+            byte itemInc,
+            out byte remainInc,
+            ref int __result)
+        {
+            remainInc = itemInc;
+            try
+            {
+                uint targetType = ioTargetTypedId & (uint)EFactoryIOTargetType.TypeMask;
+                if (targetType != (uint)EFactoryIOTargetType.Ejector)
+                {
+                    return true;
+                }
+                int ejectorId = (int)(ioTargetTypedId & (uint)EFactoryIOTargetType.IdMask);
+                if (ejectorId <= 0 || __instance == null || __instance.factorySystem == null || __instance.factorySystem.ejectorPool == null)
+                {
+                    return true;
+                }
+                FactorySystem fs = __instance.factorySystem;
+                if (ejectorId >= fs.ejectorCursor || fs.ejectorPool[ejectorId].id != ejectorId)
+                {
+                    return true;
+                }
+                int entityId = fs.ejectorPool[ejectorId].entityId;
+                int accepted;
+                if (!MassDriverCore.TryInsert(__instance, entityId, itemId, itemCount, itemInc, out remainInc, out accepted))
+                {
+                    return true;
+                }
+                __result = accepted;
+                return false;
+            }
+            catch (Exception ex)
+            {
+                MassDriverCore.LogErrorThrottled(0, "InsertIntoTypedPrefix", ex);
+                return true;
+            }
+        }
+
+        private static void SetInserterInsertTargetPostfix(FactorySystem __instance, int inserterId, int insertTarget)
+        {
+            try
+            {
+                if (__instance == null || insertTarget <= 0 || inserterId <= 0)
+                {
+                    return;
+                }
+                PlanetFactory factory = __instance.factory;
+                if (factory == null || factory.entityPool == null || insertTarget >= factory.entityCursor)
+                {
+                    return;
+                }
+                if (factory.entityPool[insertTarget].protoId != (short)MassDriverConsts.DriverItemId)
+                {
+                    return;
+                }
+                if (__instance.inserterPool == null || inserterId >= __instance.inserterCursor)
+                {
+                    return;
+                }
+                if (__instance.inserterPool[inserterId].id != inserterId)
+                {
+                    return;
+                }
+                if (__instance.inserterPool[inserterId].careNeeds)
+                {
+                    __instance.inserterPool[inserterId].careNeeds = false;
+                    Plugin.Log.LogInfo(
+                        "[MassDriver] 分拣器 " + inserterId + " 目标改为 2706：关闭 needs 过滤（允许输入帆与任意货物，具体收什么由质量驱动器决定）");
+                }
+            }
+            catch (Exception ex)
+            {
+                MassDriverCore.LogErrorThrottled(0, "SetInserterInsertTargetPostfix", ex);
+            }
+        }
+
+        private static void LogicFramePostfix()
+        {
+            MassDriverCore.OnLogicFrame();
+        }
+
+        private static void FixedUpdatePostfix()
+        {
+            MassDriverCore.OnFixedUpdate();
+        }
+    }
+}

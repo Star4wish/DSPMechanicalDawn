@@ -1,0 +1,91 @@
+using System.IO;
+using System.Runtime.CompilerServices;
+using UnityEngine;
+
+public struct PowerConsumerComponent
+{
+	public int id;
+
+	public int entityId;
+
+	public int networkId;
+
+	public Vector3 plugPos;
+
+	public float plugAlt;
+
+	public long requiredEnergy;
+
+	public long workEnergyPerTick;
+
+	public long idleEnergyPerTick;
+
+	public void SetEmpty()
+	{
+		id = 0;
+		entityId = 0;
+		networkId = 0;
+		plugPos = Vector3.zero;
+		plugAlt = 0f;
+		requiredEnergy = 0L;
+		workEnergyPerTick = 0L;
+		idleEnergyPerTick = 0L;
+	}
+
+	public void Export(BinaryWriter w)
+	{
+		w.Write(1);
+		w.Write(id);
+		w.Write(entityId);
+		w.Write(networkId);
+		w.Write(plugPos.x);
+		w.Write(plugPos.y);
+		w.Write(plugPos.z);
+		w.Write(plugAlt);
+		w.Write(requiredEnergy);
+		w.Write(0L);
+		w.Write(workEnergyPerTick);
+		w.Write(idleEnergyPerTick);
+	}
+
+	public void Import(BinaryReader r)
+	{
+		int num = r.ReadInt32();
+		id = r.ReadInt32();
+		entityId = r.ReadInt32();
+		networkId = r.ReadInt32();
+		plugPos.x = r.ReadSingle();
+		plugPos.y = r.ReadSingle();
+		plugPos.z = r.ReadSingle();
+		if (num >= 1)
+		{
+			plugAlt = r.ReadSingle();
+		}
+		else
+		{
+			plugAlt = plugPos.magnitude;
+		}
+		requiredEnergy = r.ReadInt64();
+		r.ReadInt64();
+		workEnergyPerTick = r.ReadInt64();
+		idleEnergyPerTick = r.ReadInt64();
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public void SetRequiredEnergy(bool working)
+	{
+		requiredEnergy = (working ? workEnergyPerTick : idleEnergyPerTick);
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public void SetRequiredEnergy(double ratio)
+	{
+		requiredEnergy = (long)((double)workEnergyPerTick * ratio + (double)idleEnergyPerTick * (1.0 - ratio));
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public void SetRequiredEnergy(bool working, int permillage)
+	{
+		requiredEnergy = (working ? (workEnergyPerTick * permillage / 1000) : idleEnergyPerTick);
+	}
+}

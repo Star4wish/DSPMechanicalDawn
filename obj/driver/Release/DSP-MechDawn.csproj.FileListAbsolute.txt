@@ -1,0 +1,8 @@
+C:\XCM\DSP MOD\DSP-MechDawn\obj\driver\Release\DSP-MechDawn.csproj.AssemblyReference.cache
+C:\XCM\DSP MOD\DSP-MechDawn\obj\driver\Release\PluginInfo.cs
+C:\XCM\DSP MOD\DSP-MechDawn\obj\driver\Release\DSP-MechDawn.GeneratedMSBuildEditorConfig.editorconfig
+C:\XCM\DSP MOD\DSP-MechDawn\obj\driver\Release\DSP-MechDawn.AssemblyInfoInputs.cache
+C:\XCM\DSP MOD\DSP-MechDawn\obj\driver\Release\DSP-MechDawn.AssemblyInfo.cs
+C:\XCM\DSP MOD\DSP-MechDawn\obj\driver\Release\DSP-MechDawn.csproj.CoreCompileInputs.cache
+C:\XCM\DSP MOD\DSP-MechDawn\bin\driver\DSP-MechDawn.dll
+C:\XCM\DSP MOD\DSP-MechDawn\obj\driver\Release\DSP-MechDawn.dll

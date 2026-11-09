@@ -1,0 +1,1282 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using HarmonyLib;
+using BepInEx.Configuration;
+using DSPMechDawn.Data;
+using UnityEngine;
+
+namespace DSPMechDawn
+{
+    /// <summary>
+    /// 开发期命令通道（默认开启，仅本地开发用；发布前可关）。
+    /// 工作方式：MOD 每秒轮询 C:\XCM\DSP MOD\_analysis\devcmd.txt，逐行执行命令，
+    /// 结果追加到 _analysis\devout.txt 并删除命令文件。这样没有鼠标/键盘也能实机验证：
+    /// 截图、给物品、解锁科技、放置建筑、导出 LDB 内容、打印电网出力等。
+    /// 命令（每行一条，参数用空格分隔）：
+    ///   shot [绝对路径]
+    ///   pos
+    ///   dump [绝对路径]
+    ///   give &lt;itemId&gt; &lt;count&gt;
+    ///   unlockall
+    ///   unlocktech &lt;techId&gt;
+    ///   place &lt;itemId&gt; [朝向偏移角度]
+    ///   placepre &lt;itemId&gt;            （放置但保留为预建造，用来验证建造链路）
+    ///   item &lt;itemId&gt;
+    ///   recipe &lt;recipeId&gt;
+    ///   tech &lt;techId&gt;
+    ///   power
+    ///   entities [数量]
+    /// </summary>
+    internal static class DevConsole
+    {
+        internal const string CommandPath = @"C:\XCM\DSP MOD\_analysis\devcmd.txt";
+        internal const string OutputPath = @"C:\XCM\DSP MOD\_analysis\devout.txt";
+
+        private static ConfigEntry<bool> enabledEntry;
+        private static float nextPoll;
+
+        /// <summary>诊断用：FactorySystem.GameTick(long,bool) 的 Postfix 触发计数。</summary>
+        private static long _gameTickPostfixCount;
+
+        [HarmonyPatch(typeof(FactorySystem), "GameTick", new Type[] { typeof(long), typeof(bool) })]
+        private static class DebugGameTickProbe
+        {
+            [HarmonyPostfix]
+            private static void Postfix(long time)
+            {
+                System.Threading.Interlocked.Increment(ref _gameTickPostfixCount);
+            }
+        }
+
+        internal static void Init(ConfigFile config)
+        {
+            enabledEntry = config.Bind("Dev", "EnableDevConsole", true,
+                "开发期命令通道：读取 _analysis\\devcmd.txt 执行调试命令。仅开发自测用。");
+
+            ConfigEntry<bool> backgroundEntry = config.Bind("Dev", "RunInBackground", true,
+                "开发期：强制 Application.runInBackground=true，窗口失焦时游戏主循环仍然推进（无人值守自动化测试必需）。");
+            if (backgroundEntry.Value)
+            {
+                UnityEngine.Application.runInBackground = true;
+                Plugin.Log.LogInfo("[Dev] 已开启后台运行（Application.runInBackground=true），失焦不暂停。");
+            }
+        }
+
+        internal static void Tick()
+        {
+            if (enabledEntry == null || !enabledEntry.Value)
+            {
+                return;
+            }
+            float now = Time.realtimeSinceStartup;
+            if (now < nextPoll)
+            {
+                return;
+            }
+            nextPoll = now + 1f;
+            if (!File.Exists(CommandPath))
+            {
+                return;
+            }
+
+            string[] lines;
+            try
+            {
+                lines = File.ReadAllLines(CommandPath, Encoding.UTF8);
+                File.Delete(CommandPath);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[Dev] 读取命令文件失败：" + ex.Message);
+                return;
+            }
+
+            StringBuilder output = new StringBuilder();
+            output.AppendLine("===== " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " =====");
+            foreach (string raw in lines)
+            {
+                string line = (raw ?? string.Empty).Trim();
+                if (line.Length == 0 || line.StartsWith("#"))
+                {
+                    continue;
+                }
+                output.AppendLine("> " + line);
+                try
+                {
+                    Execute(line, output);
+                }
+                catch (Exception ex)
+                {
+                    output.AppendLine("  [异常] " + ex.GetType().Name + ": " + ex.Message);
+                }
+            }
+            output.AppendLine();
+            try
+            {
+                File.AppendAllText(OutputPath, output.ToString(), new UTF8Encoding(false));
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[Dev] 写结果失败：" + ex.Message);
+            }
+        }
+
+        private static void Execute(string line, StringBuilder output)
+        {
+            string[] parts = line.Split(new char[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            string command = parts[0].ToLowerInvariant();
+            string rest = line.Substring(line.IndexOf(command, StringComparison.OrdinalIgnoreCase) + command.Length).Trim().Trim('"');
+            switch (command)
+            {
+                case "shot":
+                    Shot(rest, output);
+                    break;
+                case "pos":
+                    DumpPosition(output);
+                    break;
+                case "dump":
+                    DumpLdb(string.IsNullOrEmpty(rest) ? null : rest, output);
+                    break;
+                case "give":
+                    Give(parts, output);
+                    break;
+                case "unlockall":
+                    UnlockAll(output);
+                    break;
+                case "unlocktech":
+                    UnlockTech(parts, output);
+                    break;
+                case "place":
+                    Place(parts, output, false);
+                    break;
+                case "placepre":
+                    Place(parts, output, true);
+                    break;
+                case "build":
+                    BuildAtPlayer(parts, output);
+                    break;
+                case "gen":
+                    DumpGenerators(output);
+                    break;
+                case "fuel":
+                    FuelEntity(parts, output);
+                    break;
+                case "insert":
+                    InsertIntoEntity(parts, output);
+                    break;
+                case "setrecipe":
+                    SetEntityRecipe(parts, output);
+                    break;
+                case "assembler":
+                    DumpEntityAssembler(parts, output);
+                    break;
+                case "reformer":
+                    DumpReformer(parts, output);
+                    break;
+                case "pick":
+                    PickFromEntity(parts, output);
+                    break;
+                case "ejector":
+                    DumpEntityEjector(parts, output);
+                    break;
+                case "ejectorbit":
+                    SetEjectorOrbit(parts, output);
+                    break;
+                case "item":
+                    DumpItemArg(parts, output);
+                    break;
+                case "recipe":
+                    DumpRecipeArg(parts, output);
+                    break;
+                case "tech":
+                    DumpTechArg(parts, output);
+                    break;
+                case "power":
+                    DumpPower(output);
+                    break;
+                case "entities":
+                    DumpEntities(parts, output);
+                    break;
+                case "stations":
+                    DumpStations(parts, output);
+                    break;
+                case "stationslot":
+                    SetStationSlot(parts, output);
+                    break;
+                case "drivers":
+                    DumpDrivers(output);
+                    break;
+                case "gamestate":
+                    DumpGameState(output);
+                    break;
+                case "newgame":
+                    StartNewGame(parts, output);
+                    break;
+                case "loadplanet":
+                    LoadPlanetFactory(parts, output);
+                    break;
+                case "tickdebug":
+                    output.AppendLine(string.Format(
+                        "  GameTick(long,bool) 后缀触发次数={0}，GameMain.gameTick={1}",
+                        System.Threading.Interlocked.Read(ref _gameTickPostfixCount), GameMain.gameTick));
+                    break;
+                default:
+                    output.AppendLine("  [未知命令] " + command);
+                    break;
+            }
+        }
+
+        private static void Shot(string rest, StringBuilder output)
+        {
+            string path = !string.IsNullOrEmpty(rest)
+                ? rest
+                : Path.Combine(@"C:\XCM\DSP MOD\_analysis", "shot_" + DateTime.Now.ToString("HHmmss") + ".png");
+            ScreenCapture.CaptureScreenshot(path);
+            output.AppendLine("  截图：" + path);
+            Plugin.Log.LogInfo("[Dev] 截图：" + path);
+        }
+
+        private static void DumpPosition(StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null)
+            {
+                output.AppendLine("  当前没有所在星球（可能在主菜单）。");
+                return;
+            }
+            Player player = GameMain.mainPlayer;
+            output.AppendLine("  planet id=" + planet.id + " radius=" + planet.radius + " type=" + planet.type);
+            if (player != null)
+            {
+                output.AppendLine("  player.position=" + player.position + " |position|=" + player.position.magnitude);
+            }
+            output.AppendLine("  factory.entityCount=" + (planet.factory != null ? planet.factory.entityCount : 0));
+        }
+
+        private static void DumpLdb(string path, StringBuilder output)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                path = Path.Combine(@"C:\XCM\DSP MOD\_analysis", "ldb_dump.txt");
+            }
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("items=" + LDB.items.dataArray.Length + " recipes=" + LDB.recipes.dataArray.Length
+                + " techs=" + LDB.techs.dataArray.Length + " models=" + LDB.models.dataArray.Length);
+            sb.AppendLine();
+            sb.AppendLine("[材料/物品 6100-6197]");
+            for (int id = 6100; id <= 6197; id++)
+            {
+                ItemProto proto = LDB.items.Select(id);
+                if (proto == null)
+                {
+                    continue;
+                }
+                sb.AppendLine(string.Format("{0} | {1} | {2} | fluid={3} stack={4} type={5} grid={6} icon={7}",
+                    id, proto.Name, proto.name, proto.IsFluid, proto.StackSize, proto.Type, proto.GridIndex, proto.IconPath));
+            }
+            sb.AppendLine();
+            sb.AppendLine("[建筑 2701-2713]");
+            foreach (int id in new int[] { 2701, 2702, 2703, 2704, 2705, 2706, 2710, 2711, 2713 })
+            {
+                ItemProto proto = LDB.items.Select(id);
+                if (proto == null)
+                {
+                    sb.AppendLine(id + " | 缺失");
+                    continue;
+                }
+                PrefabDesc desc = proto.prefabDesc;
+                sb.AppendLine(string.Format(
+                    "{0} | {1} | model={2} buildIndex={3} preTech={4} isEntity={5} isAssembler={6} recipeType={7} isPowerGen={8} workEnergy/tick={9} heat={10}",
+                    id, proto.Name, proto.ModelIndex, proto.BuildIndex, proto.PreTechOverride, proto.IsEntity,
+                    desc != null && desc.isAssembler, desc != null ? desc.assemblerRecipeType.ToString() : "null",
+                    desc != null && desc.isPowerGen, desc != null ? desc.workEnergyPerTick : 0, proto.HeatValue));
+            }
+            sb.AppendLine();
+            sb.AppendLine("[配方 46xxx 与编辑]");
+            for (int i = 0; i < LDB.recipes.dataArray.Length; i++)
+            {
+                RecipeProto recipe = LDB.recipes.dataArray[i];
+                if (recipe == null || (recipe.ID < 46000 && recipe.ID > 200))
+                {
+                    continue;
+                }
+                sb.AppendLine(string.Format("{0} | {1} | type={2} time={3} hand={4} grid={5} in={6} out={7}",
+                    recipe.ID, recipe.Name, recipe.Type, recipe.TimeSpend, recipe.Handcraft, recipe.GridIndex,
+                    JoinIds(recipe.Items, recipe.ItemCounts), JoinIds(recipe.Results, recipe.ResultCounts)));
+            }
+            sb.AppendLine();
+            sb.AppendLine("[科技 19xx]");
+            foreach (TechDef def in GeneratedTechs.All)
+            {
+                TechProto tech = LDB.techs.Select(def.Id);
+                if (tech == null)
+                {
+                    sb.AppendLine(def.Id + " | 缺失");
+                    continue;
+                }
+                sb.AppendLine(string.Format("{0} | {1} | hash={2} pre=[{3}] unlock={4} hidden={5} labTech={6} pos=({7},{8})",
+                    def.Id, tech.Name, tech.HashNeeded, JoinInts(tech.PreTechs), tech.UnlockRecipes != null ? tech.UnlockRecipes.Length : 0,
+                    tech.IsHiddenTech, tech.IsLabTech, tech.Position.x, tech.Position.y));
+            }
+            File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
+            output.AppendLine("  已导出 LDB 摘要：" + path);
+        }
+
+        private static void Give(string[] parts, StringBuilder output)
+        {
+            if (parts.Length < 3)
+            {
+                output.AppendLine("  用法：give <itemId> <count>");
+                return;
+            }
+            int itemId = int.Parse(parts[1]);
+            int count = int.Parse(parts[2]);
+            Player player = GameMain.mainPlayer;
+            int added = player.TryAddItemToPackage(itemId, count, 0, true);
+            output.AppendLine(string.Format("  give {0} x{1} -> added={2}", itemId, count, added));
+        }
+
+        private static void UnlockAll(StringBuilder output)
+        {
+            int ok = 0;
+            foreach (TechDef def in GeneratedTechs.All)
+            {
+                try
+                {
+                    GameMain.history.UnlockTech(def.Id);
+                    ok++;
+                }
+                catch (Exception ex)
+                {
+                    output.AppendLine("  unlocktech " + def.Id + " 失败：" + ex.Message);
+                }
+            }
+            output.AppendLine("  unlockall：解锁 " + ok + "/" + GeneratedTechs.All.Length + " 项机械黎明科技");
+        }
+
+        private static void UnlockTech(string[] parts, StringBuilder output)
+        {
+            int techId = int.Parse(parts[1]);
+            GameMain.history.UnlockTech(techId);
+            output.AppendLine("  unlocktech " + techId + " 完成");
+        }
+
+        private static void Place(string[] parts, StringBuilder output, bool prebuildOnly)
+        {
+            int itemId = int.Parse(parts[1]);
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上，无法放置。");
+                return;
+            }
+            ItemProto proto = LDB.items.Select(itemId);
+            if (proto == null)
+            {
+                output.AppendLine("  物品不存在：" + itemId);
+                return;
+            }
+            PlanetFactory factory = planet.factory;
+            Player player = GameMain.mainPlayer;
+
+            // 以玩家当前位置的法线方向取星球表面一点；尽量用地图高度修正。
+            Vector3 dir = player.position.normalized;
+            float height = planet.radius;
+            try
+            {
+                float modified = planet.data.QueryModifiedHeight(dir * planet.radius);
+                if (modified > 1f && modified < planet.radius * 3f)
+                {
+                    height = modified;
+                }
+            }
+            catch
+            {
+            }
+            Vector3 pos = dir * (height + 0.3f);
+            Quaternion rot = Quaternion.LookRotation(Vector3.forward, dir);
+
+            output.AppendLine(string.Format("  放置 {0}（{1}）pos={2} |pos|={3} radius={4}", itemId, proto.Name, pos, pos.magnitude, planet.radius));
+
+            if (!prebuildOnly)
+            {
+                EntityData entity = default;
+                entity.protoId = (short)itemId;
+                entity.modelIndex = (short)proto.ModelIndex;
+                entity.pos = pos;
+                entity.rot = rot;
+                entity.alt = pos.magnitude;
+                entity.tilt = 0;
+                entity.localized = true;
+                int eid = factory.AddEntityDataWithComponents(entity, 0);
+                output.AppendLine("  AddEntityDataWithComponents -> entityId=" + eid
+                    + (eid > 0 ? " protoId=" + factory.entityPool[eid].protoId + " modelIndex=" + factory.entityPool[eid].modelIndex : string.Empty));
+                return;
+            }
+
+            PrebuildData prebuild = default;
+            prebuild.protoId = (short)itemId;
+            prebuild.modelIndex = (short)proto.ModelIndex;
+            prebuild.pos = pos;
+            prebuild.rot = rot;
+            prebuild.pos2 = pos;
+            prebuild.rot2 = rot;
+            prebuild.itemRequired = 1;
+            prebuild.id = 0;
+            int prebuildId = factory.AddPrebuildDataWithComponents(prebuild);
+            output.AppendLine("  AddPrebuildDataWithComponents -> prebuildId=" + prebuildId);
+        }
+
+        /// <summary>
+        /// 走完整建造链路：预建造 -> PlanetFactory.BuildFinally，才会创建运行期组件（如发电组件）。
+        /// </summary>
+        private static void BuildAtPlayer(string[] parts, StringBuilder output)
+        {
+            int itemId = int.Parse(parts[1]);
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上，无法放置。");
+                return;
+            }
+            ItemProto proto = LDB.items.Select(itemId);
+            if (proto == null)
+            {
+                output.AppendLine("  物品不存在：" + itemId);
+                return;
+            }
+            PlanetFactory factory = planet.factory;
+            Player player = GameMain.mainPlayer;
+
+            Vector3 dir = player.position.normalized;
+            float height = planet.radius;
+            try
+            {
+                float modified = planet.data.QueryModifiedHeight(dir * planet.radius);
+                if (modified > 1f && modified < planet.radius * 3f)
+                {
+                    height = modified;
+                }
+            }
+            catch
+            {
+            }
+            Vector3 pos = dir * (height + 0.3f);
+            Quaternion rot = Quaternion.LookRotation(Vector3.forward, dir);
+            if (parts.Length > 2)
+            {
+                float tilt = float.Parse(parts[2]);
+                rot = rot * Quaternion.Euler(tilt, 0f, 0f);
+                output.AppendLine("  旋转附加仰角=" + tilt + "°");
+            }
+
+            PrebuildData prebuild = default;
+            prebuild.protoId = (short)itemId;
+            prebuild.modelIndex = (short)proto.ModelIndex;
+            prebuild.pos = pos;
+            prebuild.rot = rot;
+            prebuild.pos2 = pos;
+            prebuild.rot2 = rot;
+            prebuild.itemRequired = 1;
+            prebuild.id = 0;
+
+            int beforeCursor = factory.entityCursor;
+            int prebuildId = factory.AddPrebuildDataWithComponents(prebuild);
+            output.AppendLine("  预建造 pos=" + pos + " |pos|=" + pos.magnitude + " -> prebuildId=" + prebuildId);
+            if (prebuildId <= 0)
+            {
+                output.AppendLine("  预建造失败，终止。");
+                return;
+            }
+
+            bool built = false;
+            try
+            {
+                output.AppendLine("  建造前诊断：player=" + (player != null) + " controller=" + (player != null && player.controller != null) + " actionBuild=" + (player != null && player.controller != null && player.controller.actionBuild != null) + " history=" + (GameMain.history != null) + " localPlanet=" + (GameMain.localPlanet != null));
+                bool flatten = parts.Length <= 3 || parts[3] != "nf";
+                factory.BuildFinally(player, prebuildId, true, flatten);
+                built = true;
+            }
+            catch (Exception ex)
+            {
+                output.AppendLine("  BuildFinally 异常：" + ex.GetType().Name + " " + ex.Message);
+                output.AppendLine(ex.ToString());
+                output.AppendLine("  尝试兜底手动建造链路（跳过原版收尾里的场景/统计通知）……");
+                try
+                {
+                    EntityData fallback = default(EntityData);
+                    fallback.protoId = (short)itemId;
+                    fallback.modelIndex = (short)proto.ModelIndex;
+                    fallback.pos = pos;
+                    fallback.rot = rot;
+                    fallback.alt = pos.magnitude;
+                    fallback.tilt = 0f;
+                    fallback.localized = true;
+                    int fallbackId = factory.AddEntityDataWithComponents(fallback, prebuildId);
+                    output.AppendLine("  兜底步骤1 AddEntityDataWithComponents -> eid=" + fallbackId);
+                    if (fallbackId > 0)
+                    {
+                        try
+                        {
+                            player.controller.actionBuild.NotifyBuilt(-prebuildId, fallbackId);
+                            output.AppendLine("  兜底步骤2 NotifyBuilt ok");
+                        }
+                        catch (Exception e2)
+                        {
+                            output.AppendLine("  兜底步骤2 NotifyBuilt 异常：" + e2.GetType().Name + " " + e2.Message);
+                        }
+                        try
+                        {
+                            factory.RemovePrebuildWithComponents(prebuildId);
+                            output.AppendLine("  兜底步骤3 RemovePrebuild ok");
+                        }
+                        catch (Exception e3)
+                        {
+                            output.AppendLine("  兜底步骤3 RemovePrebuild 异常：" + e3.GetType().Name + " " + e3.Message);
+                        }
+                        try
+                        {
+                            GameMain.history.MarkItemBuilt(itemId);
+                            output.AppendLine("  兜底步骤4 MarkItemBuilt ok");
+                        }
+                        catch (Exception e4)
+                        {
+                            output.AppendLine("  兜底步骤4 MarkItemBuilt 异常：" + e4.GetType().Name + " " + e4.Message);
+                        }
+                    }
+                    output.AppendLine("  兜底建造完成：entityCursor " + beforeCursor + " -> " + factory.entityCursor);
+                }
+                catch (Exception e5)
+                {
+                    output.AppendLine("  兜底链路异常：" + e5);
+                    return;
+                }
+            }
+            if (built)
+            {
+                output.AppendLine("  BuildFinally 完成：entityCursor " + beforeCursor + " -> " + factory.entityCursor);
+            }
+            for (int i = beforeCursor; i < factory.entityCursor; i++)
+            {
+                EntityData entity = factory.entityPool[i];
+                if (entity.id != i)
+                {
+                    continue;
+                }
+                output.AppendLine(string.Format(
+                    "  eid={0} protoId={1} model={2} assembler={3} powerGen={4} ejector={5} inserter={6} miner={7}",
+                    entity.id, entity.protoId, entity.modelIndex, entity.assemblerId, entity.powerGenId,
+                    entity.ejectorId, entity.inserterId, entity.minerId));
+            }
+        }
+
+        private static void FuelEntity(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null || planet.factory.powerSystem == null)
+            {
+                output.AppendLine("  当前星球没有电网。");
+                return;
+            }
+            int entityId = int.Parse(parts[1]);
+            int itemId = int.Parse(parts[2]);
+            int count = parts.Length > 3 ? int.Parse(parts[3]) : 10;
+            PlanetFactory factory = planet.factory;
+            if (entityId <= 0 || entityId >= factory.entityCursor || factory.entityPool[entityId].id != entityId)
+            {
+                output.AppendLine("  实体不存在：" + entityId);
+                return;
+            }
+            int genId = factory.entityPool[entityId].powerGenId;
+            if (genId <= 0)
+            {
+                output.AppendLine("  该实体不是发电机（powerGenId=0）。");
+                return;
+            }
+            PowerSystem system = factory.powerSystem;
+            system.genPool[genId].SetNewFuel(itemId, (short)count, 0);
+            output.AppendLine(string.Format("  已注入燃料 gen[{0}] fuelId={1} fuelCount={2} capacity={3}",
+                genId, system.genPool[genId].fuelId, system.genPool[genId].fuelCount,
+                system.currentGeneratorCapacities[genId]));
+        }
+
+        private static void InsertIntoEntity(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上，无法操作。");
+                return;
+            }
+            int entityId = int.Parse(parts[1]);
+            int itemId = int.Parse(parts[2]);
+            int count = parts.Length > 3 ? int.Parse(parts[3]) : 1;
+            PlanetFactory factory = planet.factory;
+            if (entityId <= 0 || entityId >= factory.entityCursor || factory.entityPool[entityId].id != entityId)
+            {
+                output.AppendLine("  实体不存在：" + entityId);
+                return;
+            }
+            byte remainInc;
+            int inserted = factory.InsertInto(entityId, 0, itemId, (byte)count, 1, out remainInc);
+            output.AppendLine(string.Format("  InsertInto eid={0} item={1} x{2} -> 插入={3} remainInc={4}",
+                entityId, itemId, count, inserted, remainInc));
+        }
+
+        private static void SetEntityRecipe(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上，无法操作。");
+                return;
+            }
+            int entityId = int.Parse(parts[1]);
+            int recipeId = int.Parse(parts[2]);
+            PlanetFactory factory = planet.factory;
+            if (entityId <= 0 || entityId >= factory.entityCursor || factory.entityPool[entityId].id != entityId)
+            {
+                output.AppendLine("  实体不存在：" + entityId);
+                return;
+            }
+            int assemblerId = factory.entityPool[entityId].assemblerId;
+            if (assemblerId <= 0)
+            {
+                output.AppendLine("  该实体不是装配器（assemblerId=0）。");
+                return;
+            }
+            RecipeProto recipe = LDB.recipes.Select(recipeId);
+            if (recipe == null)
+            {
+                output.AppendLine("  配方不存在：" + recipeId);
+                return;
+            }
+            ref AssemblerComponent assembler = ref factory.factorySystem.assemblerPool[assemblerId];
+            assembler.SetRecipe(recipeId, factory.entitySignPool);
+            output.AppendLine(string.Format("  SetRecipe eid={0} assembler={1} recipe={2}({3}) type={4} time={5} -> recipeId={6}",
+                entityId, assemblerId, recipeId, recipe.name, recipe.Type, recipe.TimeSpend, assembler.recipeId));
+        }
+
+        private static void DumpEntityAssembler(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上，无法操作。");
+                return;
+            }
+            int entityId = int.Parse(parts[1]);
+            PlanetFactory factory = planet.factory;
+            if (entityId <= 0 || entityId >= factory.entityCursor || factory.entityPool[entityId].id != entityId)
+            {
+                output.AppendLine("  实体不存在：" + entityId);
+                return;
+            }
+            int assemblerId = factory.entityPool[entityId].assemblerId;
+            if (assemblerId <= 0)
+            {
+                output.AppendLine("  该实体不是装配器（assemblerId=0）。");
+                return;
+            }
+            ref AssemblerComponent assembler = ref factory.factorySystem.assemblerPool[assemblerId];
+            RecipeProto recipe = assembler.recipeId > 0 ? LDB.recipes.Select(assembler.recipeId) : null;
+            output.AppendLine(string.Format(
+                "  诊断：assembler.entityId={0} assembler.id={1} poolSlotAssemblerId={2} pcId={3} gameTick={4} planetId={5} factoryEntityCursor={6}",
+                assembler.entityId, assembler.id, factory.entityPool[entityId].assemblerId, assembler.pcId,
+                GameMain.gameTick, planet.id, factory.entityCursor));
+            output.AppendLine(string.Format(
+                "  assembler[{0}] eid={1} recipeId={2}({3}) speed={4} extraSpeed={5} time={6} extraTime={7} cycleCount={8} extraCycleCount={9}",
+                assemblerId, entityId, assembler.recipeId, recipe != null ? recipe.name : "-",
+                assembler.speed, assembler.extraSpeed, assembler.time, assembler.extraTime,
+                assembler.cycleCount, assembler.extraCycleCount));
+            output.AppendLine("  needs=[" + JoinInts(assembler.needs) + "] served=[" + JoinInts(assembler.served)
+                + "] produced=[" + JoinInts(assembler.produced) + "]");
+        }
+
+        private static void DumpReformer(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上，无法操作。");
+                return;
+            }
+            int entityId = int.Parse(parts[1]);
+            PlanetFactory factory = planet.factory;
+            if (entityId <= 0 || entityId >= factory.entityCursor || factory.entityPool[entityId].id != entityId)
+            {
+                output.AppendLine("  实体不存在：" + entityId);
+                return;
+            }
+            if (factory.entityPool[entityId].protoId != 2705)
+            {
+                output.AppendLine("  该实体不是 2705 物质重组炉（protoId=" + factory.entityPool[entityId].protoId + "）。");
+                return;
+            }
+            DSPMechDawn.Features.MaterialReformer.ReformerState state;
+            if (!DSPMechDawn.Features.MaterialReformer.MaterialReformerStateStore.TryGet(factory.factorySystem, entityId, out state))
+            {
+                output.AppendLine("  2705 实体暂无状态（未投过料/未 tick）。");
+                return;
+            }
+            output.AppendLine(string.Format(
+                "  reformer eid={0} status={1} 输入={2} 核心={3} 输出={4} 进度={5}/{6} 累计={7:F1} 上次输入={8} 上次输出={9}",
+                entityId, state.Status, state.InputTotal, state.CoreCount, state.OutputTotal,
+                state.Progress, DSPMechDawn.Features.MaterialReformer.MaterialReformerConfig.CorePerBatch,
+                state.Accumulator, state.LastInputId, state.LastOutputId));
+            StringBuilder input = new StringBuilder();
+            foreach (KeyValuePair<int, int> kv in state.Input)
+            {
+                input.Append(kv.Key + "x" + kv.Value + " ");
+            }
+            StringBuilder outp = new StringBuilder();
+            foreach (KeyValuePair<int, int> kv in state.Output)
+            {
+                outp.Append(kv.Key + "x" + kv.Value + " ");
+            }
+            output.AppendLine("  输入缓冲：" + input);
+            output.AppendLine("  输出缓冲：" + outp);
+        }
+
+        private static void PickFromEntity(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上，无法操作。");
+                return;
+            }
+            int entityId = int.Parse(parts[1]);
+            int count = parts.Length > 2 ? int.Parse(parts[2]) : 1;
+            PlanetFactory factory = planet.factory;
+            if (entityId <= 0 || entityId >= factory.entityCursor || factory.entityPool[entityId].id != entityId)
+            {
+                output.AppendLine("  实体不存在：" + entityId);
+                return;
+            }
+            int total = 0;
+            for (int i = 0; i < count; i++)
+            {
+                byte stack;
+                byte inc;
+                int itemId = factory.PickFrom(entityId, 0, 0, null, out stack, out inc);
+                if (itemId <= 0)
+                {
+                    break;
+                }
+                total++;
+                ItemProto proto = LDB.items.Select(itemId);
+                output.AppendLine("  取出：" + itemId + "(" + (proto != null ? proto.name : "?") + ")x" + stack);
+            }
+            output.AppendLine("  取出合计：" + total + "/" + count);
+        }
+
+        private static void DumpEntityEjector(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上，无法操作。");
+                return;
+            }
+            int entityId = int.Parse(parts[1]);
+            PlanetFactory factory = planet.factory;
+            if (entityId <= 0 || entityId >= factory.entityCursor || factory.entityPool[entityId].id != entityId)
+            {
+                output.AppendLine("  实体不存在：" + entityId);
+                return;
+            }
+            ref EntityData ent = ref factory.entityPool[entityId];
+            int ejectorId = ent.ejectorId;
+            if (ejectorId <= 0)
+            {
+                output.AppendLine("  该实体不是弹射器（ejectorId=0）。");
+                return;
+            }
+            ref EjectorComponent ej = ref factory.factorySystem.ejectorPool[ejectorId];
+            output.AppendLine(string.Format(
+                "  ejector[{0}] eid={1} pcId={2} direction={3} time={4} chargeSpend={5} coldSpend={6} bulletId={7} bulletCount={8} bulletInc={9}",
+                ejectorId, entityId, ej.pcId, ej.direction, ej.time, ej.chargeSpend, ej.coldSpend,
+                ej.bulletId, ej.bulletCount, ej.bulletInc));
+            output.AppendLine(string.Format(
+                "  orbitId={0} findingOrbitId={1} runtimeOrbitId={2} fired={3} autoOrbit={4} targetState={5} localDir={6}",
+                ej.orbitId, ej.findingOrbitId, ej.runtimeOrbitId, ej.fired, ej.autoOrbit, ej.targetState, ej.localDir.ToString("F3")));
+            PowerConsumerComponent pc = default(PowerConsumerComponent);
+            if (ej.pcId > 0 && ej.pcId < factory.powerSystem.consumerCursor)
+            {
+                pc = factory.powerSystem.consumerPool[ej.pcId];
+            }
+            output.AppendLine(string.Format(
+                "  power: pcId={0} networkId={1} requiredEnergy={2} workEnergyPerTick={3} idleEnergyPerTick={4}",
+                pc.id, pc.networkId, pc.requiredEnergy, pc.workEnergyPerTick, pc.idleEnergyPerTick));
+            if (GameMain.data != null && GameMain.data.dysonSpheres != null && planet.star != null)
+            {
+                DysonSphere sphere = GameMain.data.dysonSpheres[planet.star.index];
+                if (sphere == null)
+                {
+                    output.AppendLine("  dysonSphere=null（没有戴森云轨道，弹射器无法找轨道）");
+                }
+                else
+                {
+                    output.AppendLine("  dysonSphere=存在 star=" + sphere.starData.name
+                        + " defOrbitRadius=" + sphere.defOrbitRadius.ToString("F0")
+                        + " minOrbitRadius=" + sphere.minOrbitRadius.ToString("F0")
+                        + " maxOrbitRadius=" + sphere.maxOrbitRadius.ToString("F0"));
+                    DysonSwarm swarm = sphere.swarm;
+                    if (swarm != null)
+                    {
+                        output.AppendLine("  swarm.orbitCursor=" + swarm.orbitCursor + " orbitCapacity=" + swarm.orbitCapacity);
+                        int limit = Math.Min(swarm.orbitCursor, swarm.orbits != null ? swarm.orbits.Length : 0);
+                        for (int i = 1; i < limit; i++)
+                        {
+                            SailOrbit orbit = swarm.orbits[i];
+                            output.AppendLine("    orbit[" + i + "] id=" + orbit.id + " enabled=" + orbit.enabled
+                                + " radius=" + orbit.radius.ToString("F0"));
+                        }
+                    }
+                }
+            }
+        }
+
+        private static void SetEjectorOrbit(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上，无法操作。");
+                return;
+            }
+            if (parts.Length < 2)
+            {
+                output.AppendLine("  用法：ejectorbit <entityId> [orbitId]（0 = 恢复 autoOrbit）");
+                return;
+            }
+            int entityId = int.Parse(parts[1]);
+            int orbitId = parts.Length > 2 ? int.Parse(parts[2]) : 0;
+            PlanetFactory factory = planet.factory;
+            if (entityId <= 0 || entityId >= factory.entityCursor || factory.entityPool[entityId].id != entityId)
+            {
+                output.AppendLine("  实体不存在：" + entityId);
+                return;
+            }
+            int ejectorId = factory.entityPool[entityId].ejectorId;
+            if (ejectorId <= 0)
+            {
+                output.AppendLine("  该实体不是弹射器（ejectorId=0）。");
+                return;
+            }
+            ref EjectorComponent ej = ref factory.factorySystem.ejectorPool[ejectorId];
+            // SetOrbit 是原版公开入口（EjectorComponent.SetOrbit），会同时写 orbitId/findingOrbitId/runtimeOrbitId 并处理正在充能的状态；
+            // needFindNextOrbit 是 private 字段，直接赋值会 FieldAccessException。
+            ej.autoOrbit = orbitId == 0;
+            ej.SetOrbit(orbitId);
+            output.AppendLine("  已设置 ejector[" + ejectorId + "] orbitId=" + ej.orbitId
+                + " runtimeOrbitId=" + ej.runtimeOrbitId + " autoOrbit=" + ej.autoOrbit);
+        }
+
+        private static void DumpDrivers(StringBuilder output)
+        {
+            output.AppendLine("  gameTick=" + (GameMain.gameTick) + " planet=" + (GameMain.localPlanet != null ? GameMain.localPlanet.id : 0));
+            Type core = typeof(DSPMechDawn.Features.MassDriver.MassDriverCore);
+            FieldInfo statesField = core.GetField("States", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+            if (statesField == null)
+            {
+                output.AppendLine("  找不到 MassDriverCore.States 字段");
+                return;
+            }
+            System.Collections.IDictionary states = statesField.GetValue(null) as System.Collections.IDictionary;
+            if (states == null)
+            {
+                output.AppendLine("  States 为空");
+                return;
+            }
+            output.AppendLine("  driver 状态数=" + states.Count);
+            int shown = 0;
+            foreach (System.Collections.DictionaryEntry entry in states)
+            {
+                if (shown >= 10)
+                {
+                    break;
+                }
+                shown++;
+                object st = entry.Value;
+                output.AppendLine(string.Format(
+                    "  key={0} eid={1} planet={2} ejector={3} cargo={4}x{5} sail={6} readyTick={7} pending={8} status={9} launchTick={10}",
+                    entry.Key, FieldValue(st, "EntityId"), FieldValue(st, "PlanetId"), FieldValue(st, "EjectorId"),
+                    FieldValue(st, "CargoItemId"), FieldValue(st, "CargoCount"), FieldValue(st, "SailCount"),
+                    FieldValue(st, "ReadyTick"), FieldValue(st, "LaunchPending"), FieldValue(st, "Status"),
+                    FieldValue(st, "LaunchTick")));
+            }
+        }
+
+        private static object FieldValue(object target, string name)
+        {
+            if (target == null)
+            {
+                return "-";
+            }
+            FieldInfo field = target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+            return field == null ? "-" : field.GetValue(target);
+        }
+
+        private static void DumpGameState(StringBuilder output)
+        {
+            output.AppendLine("  isMenuDemo=" + DSPGame.IsMenuDemo + " GameMain.isNull=" + GameMain.isNull);
+            output.AppendLine("  GameMain.data=" + (GameMain.data != null) + " gameTick=" + GameMain.gameTick);
+            output.AppendLine("  isRunning=" + GameMain.isRunning + " isPaused=" + GameMain.isPaused
+                + " isFullscreenPaused=" + GameMain.isFullscreenPaused
+                + " timeScale=" + UnityEngine.Time.timeScale.ToString("F2")
+                + " loadErrored=" + GameMain.loadErrored + " isLoading=" + GameMain.isLoading);
+            if (GameMain.data != null)
+            {
+                output.AppendLine("  data.factoryCount=" + GameMain.data.factoryCount
+                    + " localLoadedPlanetFactory=" + (GameMain.data.localLoadedPlanetFactory != null)
+                    + " factories[0]=" + (GameMain.data.factories != null && GameMain.data.factories.Length > 0 && GameMain.data.factories[0] != null));
+            }
+            output.AppendLine("  localStar=" + (GameMain.localStar != null ? GameMain.localStar.id.ToString() : "null")
+                + " localPlanet=" + (GameMain.localPlanet != null ? GameMain.localPlanet.id.ToString() : "null"));
+            if (GameMain.data != null)
+            {
+                output.AppendLine("  galaxy=" + (GameMain.data.galaxy != null ? GameMain.data.galaxy.starCount.ToString() + " stars" : "null"));
+                output.AppendLine("  mainPlayer=" + (GameMain.mainPlayer != null));
+                if (GameMain.mainPlayer != null)
+                {
+                    output.AppendLine("  player.position=" + GameMain.mainPlayer.position.ToString("F2")
+                        + " planetId=" + GameMain.mainPlayer.planetId);
+                }
+            }
+            if (GameMain.localPlanet != null)
+            {
+                PlanetData planet = GameMain.localPlanet;
+                output.AppendLine("  planet.factoryLoaded=" + planet.factoryLoaded + " factory=" + (planet.factory != null));
+            }
+            UIRoot root = UIRoot.instance;
+            if (root != null)
+            {
+                output.AppendLine("  UIRoot.uiMainMenu.active=" + (root.uiMainMenu != null && root.uiMainMenu.active)
+                    + " uiGame=" + (root.uiGame != null));
+            }
+        }
+
+        /// <summary>
+        /// 开新档（用于验证世界生成/遗迹等「只影响新宇宙」的特性）。
+        /// 与 UIGalaxySelect 的流程一致：GameDesc.SetForNewGame(UniverseGen.algoVersion, seed, starCount, 1, 1f)
+        /// → DSPGame.StartGameSkipPrologue(desc)（跳过开场演出，直接进 GameLoader）。
+        /// </summary>
+        private static void StartNewGame(string[] parts, StringBuilder output)
+        {
+            if (GameMain.instance == null)
+            {
+                output.AppendLine("  游戏实例未就绪，无法开新档。");
+                return;
+            }
+            int seed = parts.Length > 1 ? int.Parse(parts[1]) : 12345678;
+            int starCount = parts.Length > 2 ? int.Parse(parts[2]) : 64;
+            float resourceMultiplier = parts.Length > 3 ? float.Parse(parts[3]) : 1f;
+            GameDesc desc = new GameDesc();
+            desc.SetForNewGame(UniverseGen.algoVersion, seed, starCount, 1, resourceMultiplier);
+            output.AppendLine(string.Format(
+                "  开新档：seed={0} starCount={1} resourceMultiplier={2}x（algo={3}）→ StartGameSkipPrologue",
+                seed, starCount, resourceMultiplier, UniverseGen.algoVersion));
+            DSPGame.StartGameSkipPrologue(desc);
+        }
+
+        /// <summary>
+        /// 开发期：强制载入某个星球的工厂（异步），用于在不飞过去的前提下验证
+        /// 「工厂首次加载」触发的特性（§19 遗迹注入 / 矿脉相关补丁）。
+        /// </summary>
+        private static void LoadPlanetFactory(string[] parts, StringBuilder output)
+        {
+            if (GameMain.data == null || GameMain.data.galaxy == null)
+            {
+                output.AppendLine("  银河系未就绪（先开一局）。");
+                return;
+            }
+            if (parts.Length < 2)
+            {
+                output.AppendLine("  用法：loadplanet <planetId>");
+                return;
+            }
+            int planetId;
+            if (!int.TryParse(parts[1], out planetId))
+            {
+                output.AppendLine("  星球 id 不是整数：" + parts[1]);
+                return;
+            }
+            PlanetData planet = GameMain.data.galaxy.PlanetById(planetId);
+            if (planet == null)
+            {
+                output.AppendLine("  星球不存在：" + planetId);
+                return;
+            }
+            output.AppendLine(string.Format(
+                "  目标星球：id={0} name={1} type={2} star={3} orbitIndex={4} theme={5} loaded={6} factoryLoaded={7}",
+                planet.id, planet.displayName, planet.type, planet.star == null ? -1 : planet.star.id,
+                planet.orbitIndex, planet.theme, planet.loaded, planet.factoryLoaded));
+            try
+            {
+                if (!planet.loaded)
+                {
+                    planet.Load();
+                }
+                if (!planet.factoryLoaded)
+                {
+                    planet.LoadFactory();
+                }
+                output.AppendLine("  已请求载入 planet + factory（异步）；加载完成后会触发 NotifyFactoryLoaded。");
+                Plugin.Log.LogInfo(string.Format("[Dev] 请求载入星球 {0}（id={1}）的工厂。", planet.displayName, planet.id));
+            }
+            catch (Exception ex)
+            {
+                output.AppendLine("  [异常] " + ex.Message);
+                Plugin.Log.LogWarning("[Dev] 载入星球工厂失败：" + ex);
+            }
+        }
+
+        private static void DumpStations(string[] parts, StringBuilder output)
+        {            int limit = parts.Length > 1 ? int.Parse(parts[1]) : 12;
+            GalacticTransport transport = GameMain.data != null ? GameMain.data.galacticTransport : null;
+            if (transport == null || transport.stationPool == null)
+            {
+                output.AppendLine("  星际物流系统未初始化。");
+                return;
+            }
+            int shown = 0;
+            for (int i = 1; i < transport.stationCursor && shown < limit; i++)
+            {
+                StationComponent station = transport.stationPool[i];
+                if (station == null || station.id != i)
+                {
+                    continue;
+                }
+                shown++;
+                output.AppendLine(string.Format(
+                    "  station[{0}] eid={1} planet={2} stellar={3} collector={4} storage={5}",
+                    i, station.entityId, station.planetId, station.isStellar, station.isCollector,
+                    station.storage != null ? station.storage.Length : 0));
+                if (station.storage == null)
+                {
+                    continue;
+                }
+                int slotLimit = Math.Min(station.storage.Length, 6);
+                for (int s = 0; s < slotLimit; s++)
+                {
+                    StationStore store = station.storage[s];
+                    if (store.itemId == 0 && store.max == 0)
+                    {
+                        continue;
+                    }
+                    ItemProto item = store.itemId > 0 ? LDB.items.Select(store.itemId) : null;
+                    output.AppendLine(string.Format("    slot[{0}] item={1}({2}) count={3} max={4} lo={5} ro={6}",
+                        s, store.itemId, item != null ? item.name : "-", store.count, store.max,
+                        store.localOrder, store.remoteOrder));
+                }
+            }
+            output.AppendLine("  共显示 " + shown + " 座（stationCursor=" + transport.stationCursor + "）");
+        }
+
+        private static void SetStationSlot(string[] parts, StringBuilder output)
+        {
+            GalacticTransport transport = GameMain.data != null ? GameMain.data.galacticTransport : null;
+            if (transport == null || transport.stationPool == null)
+            {
+                output.AppendLine("  星际物流系统未初始化。");
+                return;
+            }
+            int stationId = int.Parse(parts[1]);
+            int slot = int.Parse(parts[2]);
+            int itemId = int.Parse(parts[3]);
+            int max = parts.Length > 4 ? int.Parse(parts[4]) : 1000;
+            int count = parts.Length > 5 ? int.Parse(parts[5]) : 0;
+            StationComponent station = transport.stationPool[stationId];
+            if (station == null || station.id != stationId)
+            {
+                output.AppendLine("  物流塔不存在：" + stationId);
+                return;
+            }
+            if (station.storage == null || slot < 0 || slot >= station.storage.Length)
+            {
+                output.AppendLine("  槽位越界：slot=" + slot);
+                return;
+            }
+            StationStore store = station.storage[slot];
+            store.itemId = itemId;
+            store.count = count;
+            store.inc = 0;
+            store.localOrder = 0;
+            store.remoteOrder = 0;
+            store.max = max;
+            station.storage[slot] = store;
+            ItemProto proto = itemId > 0 ? LDB.items.Select(itemId) : null;
+            output.AppendLine(string.Format("  已设置 station[{0}] slot[{1}] item={2}({3}) count={4} max={5}",
+                stationId, slot, itemId, proto != null ? proto.name : "-", count, max));
+        }
+
+        private static void DumpGenerators(StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null || planet.factory.powerSystem == null)
+            {
+                output.AppendLine("  当前星球没有电网。");
+                return;
+            }
+            PowerSystem system = planet.factory.powerSystem;
+            output.AppendLine("  genCursor=" + system.genCursor + " genPoolLen=" + system.genPool.Length);
+            int shown = 0;
+            for (int i = 1; i < system.genCursor && shown < 40; i++)
+            {
+                PowerGeneratorComponent generator = system.genPool[i];
+                if (generator.id != i)
+                {
+                    continue;
+                }
+                EntityData entity = planet.factory.entityPool[generator.entityId];
+                ItemProto proto = LDB.items.Select(entity.protoId);
+                output.AppendLine(string.Format(
+                    "  gen[{0}] eid={1} protoId={2}({3}) fuelId={4} fuelCount={5} fuelMask={6} genEnergyPerTick={7} capacity={8}",
+                    i, generator.entityId, entity.protoId, proto != null ? proto.name : "?",
+                    generator.fuelId, generator.fuelCount, generator.fuelMask,
+                    generator.genEnergyPerTick, system.currentGeneratorCapacities[i]));
+                shown++;
+            }
+        }
+
+        private static void DumpItemArg(string[] parts, StringBuilder output)
+        {
+            int id = int.Parse(parts[1]);
+            ItemProto proto = LDB.items.Select(id);
+            if (proto == null)
+            {
+                output.AppendLine("  物品不存在：" + id);
+                return;
+            }
+            PrefabDesc desc = proto.prefabDesc;
+            output.AppendLine(string.Format(
+                "  {0} | Name={1} name={2} desc={3} type={4} stack={5} grid={6} icon={7} isEntity={8} model={9} buildIndex={10} heat={11}",
+                id, proto.Name, proto.name, proto.Description, proto.Type, proto.StackSize, proto.GridIndex, proto.IconPath,
+                proto.IsEntity, proto.ModelIndex, proto.BuildIndex, proto.HeatValue));
+            if (desc != null)
+            {
+                output.AppendLine(string.Format(
+                    "  prefabDesc: isAssembler={0} recipeType={1} isPowerGen={2} workEnergyPerTick={3} maxExcEnergy={4} isBelt={5} isInserter={6} isSplitter={7}",
+                    desc.isAssembler, desc.assemblerRecipeType, desc.isPowerGen, desc.workEnergyPerTick, desc.maxExcEnergy,
+                    desc.isBelt, desc.isInserter, desc.isSplitter));
+                output.AppendLine(string.Format(
+                    "  power: genEnergyPerTick={0} fuelMask={1} useFuelPerTick={2} idleEnergyPerTick={3} multiLevel={4}",
+                    desc.genEnergyPerTick, desc.fuelMask, desc.useFuelPerTick, desc.idleEnergyPerTick, desc.multiLevel));
+            }
+        }
+
+        private static void DumpRecipeArg(string[] parts, StringBuilder output)
+        {
+            int id = int.Parse(parts[1]);
+            RecipeProto recipe = LDB.recipes.Select(id);
+            if (recipe == null)
+            {
+                output.AppendLine("  配方不存在：" + id);
+                return;
+            }
+            output.AppendLine(string.Format("  {0} | {1} type={2} time={3} hand={4} nonProductive={5} grid={6}",
+                id, recipe.Name, recipe.Type, recipe.TimeSpend, recipe.Handcraft, recipe.NonProductive, recipe.GridIndex));
+            output.AppendLine("  in: " + JoinIds(recipe.Items, recipe.ItemCounts));
+            output.AppendLine("  out: " + JoinIds(recipe.Results, recipe.ResultCounts));
+        }
+
+        private static void DumpTechArg(string[] parts, StringBuilder output)
+        {
+            int id = int.Parse(parts[1]);
+            TechProto tech = LDB.techs.Select(id);
+            if (tech == null)
+            {
+                output.AppendLine("  科技不存在：" + id);
+                return;
+            }
+            output.AppendLine(string.Format("  {0} | {1} | {2} | hash={3} pre=[{4}] unlock=[{5}] pos=({6},{7}) hidden={8}",
+                id, tech.Name, tech.Desc, tech.HashNeeded, JoinInts(tech.PreTechs), JoinInts(tech.UnlockRecipes),
+                tech.Position.x, tech.Position.y, tech.IsHiddenTech));
+        }
+
+        private static void DumpPower(StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null || planet.factory.powerSystem == null)
+            {
+                output.AppendLine("  当前星球没有电网。");
+                return;
+            }
+            PowerSystem power = planet.factory.powerSystem;
+            output.AppendLine(string.Format("  genPool={0} netPool={1} networkServes/Generates 数组长度={2}/{3}",
+                power.genPool.Length, power.netPool.Length, power.networkServes.Length, power.networkGenerates.Length));
+            try
+            {
+                int netCount = Math.Min(power.netPool.Length, 8);
+                for (int i = 1; i < netCount; i++)
+                {
+                    PowerNetwork net = power.netPool[i];
+                    if (net == null)
+                    {
+                        continue;
+                    }
+                    output.AppendLine(string.Format("  net#{0}: capacity={1} required={2} served={3} consumerRatio={4:F3} generatorRatio={5:F3}",
+                        i, net.energyCapacity, net.energyRequired, net.energyServed, net.consumerRatio, net.generaterRatio));
+                }
+            }
+            catch (Exception ex)
+            {
+                output.AppendLine("  读取电网详情失败：" + ex.Message);
+            }
+        }
+
+        private static void DumpEntities(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上。");
+                return;
+            }
+            PlanetFactory factory = planet.factory;
+            int limit = parts.Length > 1 ? int.Parse(parts[1]) : 30;
+            int printed = 0;
+            for (int i = 1; i < factory.entityPool.Length && printed < limit; i++)
+            {
+                EntityData entity = factory.entityPool[i];
+                if (entity.id != i)
+                {
+                    continue;
+                }
+                output.AppendLine(string.Format("  eid={0} protoId={1}({2}) model={3} pos={4} |pos|={5}",
+                    i, entity.protoId, LDB.items.Select(entity.protoId)?.Name, entity.modelIndex, entity.pos, entity.pos.magnitude));
+                printed++;
+            }
+            output.AppendLine("  entityCount=" + factory.entityCount);
+        }
+
+        private static string JoinIds(int[] ids, int[] counts)
+        {
+            if (ids == null)
+            {
+                return "-";
+            }
+            List<string> parts = new List<string>();
+            for (int i = 0; i < ids.Length; i++)
+            {
+                int count = counts != null && i < counts.Length ? counts[i] : 1;
+                parts.Add(ids[i] + "x" + count);
+            }
+            return string.Join(",", parts.ToArray());
+        }
+
+        private static string JoinInts(int[] values)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return string.Empty;
+            }
+            return string.Join(",", Array.ConvertAll(values, v => v.ToString()));
+        }
+    }
+}

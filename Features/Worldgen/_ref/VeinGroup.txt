@@ -1,0 +1,64 @@
+using System.IO;
+using UnityEngine;
+
+public struct VeinGroup
+{
+	public EVeinType type;
+
+	public Vector3 pos;
+
+	public int count;
+
+	public long amount;
+
+	public bool isNull => type == EVeinType.None;
+
+	public bool isEmpty
+	{
+		get
+		{
+			if (type != EVeinType.None && count != 0)
+			{
+				return amount == 0;
+			}
+			return true;
+		}
+	}
+
+	public void SetNull()
+	{
+		type = EVeinType.None;
+		pos.x = 0f;
+		pos.y = 0f;
+		pos.z = 0f;
+		count = 0;
+		amount = 0L;
+	}
+
+	public override string ToString()
+	{
+		return $"[{type}] {amount:N0} | {count}   @ {pos}";
+	}
+
+	public void Export(BinaryWriter w)
+	{
+		w.Write(0);
+		w.Write((int)type);
+		w.Write(pos.x);
+		w.Write(pos.y);
+		w.Write(pos.z);
+		w.Write(count);
+		w.Write(amount);
+	}
+
+	public void Import(BinaryReader r)
+	{
+		r.ReadInt32();
+		type = (EVeinType)r.ReadInt32();
+		pos.x = r.ReadSingle();
+		pos.y = r.ReadSingle();
+		pos.z = r.ReadSingle();
+		count = r.ReadInt32();
+		amount = r.ReadInt64();
+	}
+}

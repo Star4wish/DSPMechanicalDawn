@@ -1,0 +1,76 @@
+using System;
+using UnityEngine;
+
+[Serializable]
+public class VeinProto : Proto
+{
+	public string IconPath;
+
+	public string IconTag;
+
+	public string Description;
+
+	public int ModelIndex;
+
+	public int ModelCount;
+
+	public float CircleRadius;
+
+	public int MiningItem;
+
+	public int MiningTime;
+
+	public int MiningAudio;
+
+	public int MiningEffect;
+
+	public int MinerBaseModelIndex;
+
+	public int MinerCircleModelIndex;
+
+	public string iconTagString;
+
+	public string iconNameTagString;
+
+	private Sprite _iconSprite;
+
+	private Sprite _iconSprite80px;
+
+	public PrefabDesc prefabDesc;
+
+	public string description { get; set; }
+
+	public Sprite iconSprite => _iconSprite;
+
+	public Sprite iconSprite80px => _iconSprite80px;
+
+	public void RefreshTranslation()
+	{
+		name = Name.Translate();
+		description = Description.Translate();
+	}
+
+	public void Preload()
+	{
+		name = Name.Translate();
+		description = Description.Translate();
+		iconTagString = "\\" + IconTag + ";";
+		iconNameTagString = "\\" + IconTag + "-;";
+		_iconSprite = Resources.Load<Sprite>(IconPath);
+		_iconSprite80px = Resources.Load<Sprite>(IconPath + "-80px");
+		ModelProto modelProto = LDB.models.modelArray[ModelIndex];
+		if (modelProto != null && modelProto.iconSprite == null && iconSprite != null)
+		{
+			modelProto.OverrideIconSprite(iconSprite);
+		}
+		ModelProto modelProto2 = LDB.models.modelArray[ModelIndex];
+		if (modelProto2 != null)
+		{
+			prefabDesc = modelProto2.prefabDesc;
+		}
+		else
+		{
+			prefabDesc = PrefabDesc.none;
+		}
+	}
+}

@@ -1,0 +1,2402 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using PowerNetworkStructures;
+using UnityEngine;
+
+public class PowerSystem
+{
+	public const float kOffPower = 0.1f;
+
+	public PlanetData planet;
+
+	public PlanetFactory factory;
+
+	public PowerGeneratorComponent[] genPool;
+
+	public int genCursor = 1;
+
+	private int genCapacity;
+
+	private int[] genRecycle;
+
+	private int genRecycleCursor;
+
+	public PowerNodeComponent[] nodePool;
+
+	public int nodeCursor = 1;
+
+	private int nodeCapacity;
+
+	private int[] nodeRecycle;
+
+	private int nodeRecycleCursor;
+
+	public PowerConsumerComponent[] consumerPool;
+
+	public int consumerCursor = 1;
+
+	private int consumerCapacity;
+
+	private int[] consumerRecycle;
+
+	private int consumerRecycleCursor;
+
+	public PowerAccumulatorComponent[] accPool;
+
+	public int accCursor = 1;
+
+	private int accCapacity;
+
+	private int[] accRecycle;
+
+	private int accRecycleCursor;
+
+	public PowerExchangerComponent[] excPool;
+
+	public int excCursor = 1;
+
+	private int excCapacity;
+
+	private int[] excRecycle;
+
+	private int excRecycleCursor;
+
+	public PowerNetwork[] netPool;
+
+	public int netCursor = 1;
+
+	private int netCapacity;
+
+	private int[] netRecycle;
+
+	private int netRecycleCursor;
+
+	public float[] networkServes;
+
+	public float[] networkGenerates;
+
+	public long[] currentGeneratorCapacities;
+
+	public static Vector3[] gthDetectionPos = new Vector3[10]
+	{
+		new Vector3(0f, 0f, -1f),
+		new Vector3(0f, 0f, 1f),
+		new Vector3(2f, 0f, 0f),
+		new Vector3(-2f, 0f, 0f),
+		new Vector3(0f, 0f, -2f),
+		new Vector3(0f, 0f, 2f),
+		new Vector3(1.414f, 0f, 1.414f),
+		new Vector3(1.414f, 0f, -1.414f),
+		new Vector3(-1.414f, 0f, 1.414f),
+		new Vector3(-1.414f, 0f, -1.414f)
+	};
+
+	private List<int> _tmp_ints = new List<int>();
+
+	private List<Node> _tmp_nodes = new List<Node>();
+
+	private int[] tmp_state;
+
+	private HighStopwatch stopwatch = new HighStopwatch();
+
+	public Vector3 multithreadPlayerPos = Vector3.zero;
+
+	private int totalPowerSystemWeight;
+
+	public int nodeCount => nodeCursor - nodeRecycleCursor - 1;
+
+	public int consumerCount => consumerCursor - consumerRecycleCursor - 1;
+
+	public PowerSystem(PlanetData _planet)
+	{
+		planet = _planet;
+		factory = planet.factory;
+		SetGeneratorCapacity(8);
+		SetNodeCapacity(8);
+		SetConsumerCapacity(8);
+		SetAccumulatorCapacity(8);
+		SetExchangerCapacity(8);
+		SetNetworkCapacity(8);
+		netPool[0] = new PowerNetwork();
+		netPool[0].Reset(0);
+		currentGeneratorCapacities = new long[256];
+	}
+
+	public PowerSystem(PlanetData _planet, bool import)
+	{
+		planet = _planet;
+		factory = planet.factory;
+		currentGeneratorCapacities = new long[256];
+	}
+
+	public void Free()
+	{
+		genPool = null;
+		genCursor = 1;
+		genCapacity = 0;
+		genRecycle = null;
+		genRecycleCursor = 0;
+		nodePool = null;
+		nodeCursor = 1;
+		nodeCapacity = 0;
+		nodeRecycle = null;
+		nodeRecycleCursor = 0;
+		consumerPool = null;
+		consumerCursor = 1;
+		consumerCapacity = 0;
+		consumerRecycle = null;
+		consumerRecycleCursor = 0;
+		accPool = null;
+		accCursor = 1;
+		accCapacity = 0;
+		accRecycle = null;
+		accRecycleCursor = 0;
+		excPool = null;
+		excCursor = 1;
+		excCapacity = 0;
+		excRecycle = null;
+		excRecycleCursor = 0;
+		for (int i = 0; i < netPool.Length; i++)
+		{
+			if (netPool[i] != null)
+			{
+				netPool[i].Free();
+				netPool[i] = null;
+			}
+		}
+		netPool = null;
+		netCursor = 1;
+		netCapacity = 0;
+		netRecycle = null;
+		netRecycleCursor = 0;
+	}
+
+	public void Export(BinaryWriter w)
+	{
+		w.Write(0);
+		w.Write(genCapacity);
+		w.Write(genCursor);
+		w.Write(genRecycleCursor);
+		for (int i = 1; i < genCursor; i++)
+		{
+			genPool[i].Export(w);
+		}
+		for (int j = 0; j < genRecycleCursor; j++)
+		{
+			w.Write(genRecycle[j]);
+		}
+		w.Write(nodeCapacity);
+		w.Write(nodeCursor);
+		w.Write(nodeRecycleCursor);
+		for (int k = 1; k < nodeCursor; k++)
+		{
+			nodePool[k].Export(w);
+		}
+		for (int l = 0; l < nodeRecycleCursor; l++)
+		{
+			w.Write(nodeRecycle[l]);
+		}
+		w.Write(consumerCapacity);
+		w.Write(consumerCursor);
+		w.Write(consumerRecycleCursor);
+		for (int m = 1; m < consumerCursor; m++)
+		{
+			consumerPool[m].Export(w);
+		}
+		for (int n = 0; n < consumerRecycleCursor; n++)
+		{
+			w.Write(consumerRecycle[n]);
+		}
+		w.Write(accCapacity);
+		w.Write(accCursor);
+		w.Write(accRecycleCursor);
+		for (int num = 1; num < accCursor; num++)
+		{
+			accPool[num].Export(w);
+		}
+		for (int num2 = 0; num2 < accRecycleCursor; num2++)
+		{
+			w.Write(accRecycle[num2]);
+		}
+		w.Write(excCapacity);
+		w.Write(excCursor);
+		w.Write(excRecycleCursor);
+		for (int num3 = 1; num3 < excCursor; num3++)
+		{
+			excPool[num3].Export(w);
+		}
+		for (int num4 = 0; num4 < excRecycleCursor; num4++)
+		{
+			w.Write(excRecycle[num4]);
+		}
+		w.Write(netCapacity);
+		w.Write(netCursor);
+		w.Write(netRecycleCursor);
+		for (int num5 = 0; num5 < netCursor; num5++)
+		{
+			if (netPool[num5] != null)
+			{
+				w.Write(1);
+				netPool[num5].Export(w);
+			}
+			else
+			{
+				w.Write(0);
+			}
+		}
+		for (int num6 = 0; num6 < netRecycleCursor; num6++)
+		{
+			w.Write(netRecycle[num6]);
+		}
+	}
+
+	public void Import(BinaryReader r)
+	{
+		ItemProtoSet items = LDB.items;
+		EntityData[] entityPool = factory.entityPool;
+		ItemProto[] itemProtoById = ItemProto.itemProtoById;
+		r.ReadInt32();
+		int num = 0;
+		num = r.ReadInt32();
+		SetGeneratorCapacity(num);
+		genCursor = r.ReadInt32();
+		genRecycleCursor = r.ReadInt32();
+		for (int i = 1; i < genCursor; i++)
+		{
+			genPool[i].Import(r);
+			if (genPool[i].fuelMask == 2)
+			{
+				int entityId = genPool[i].entityId;
+				if (entityId > 0)
+				{
+					PrefabDesc prefabDesc = PlanetFactory.PrefabDescByModelIndex[entityPool[entityId].modelIndex];
+					if (prefabDesc != null)
+					{
+						genPool[i].genEnergyPerTick = prefabDesc.genEnergyPerTick;
+						genPool[i].useFuelPerTick = prefabDesc.useFuelPerTick;
+					}
+				}
+			}
+			else if (genPool[i].geothermal)
+			{
+				int entityId2 = genPool[i].entityId;
+				if (entityId2 > 0)
+				{
+					PrefabDesc prefabDesc2 = PlanetFactory.PrefabDescByModelIndex[entityPool[entityId2].modelIndex];
+					if (prefabDesc2 != null)
+					{
+						genPool[i].genEnergyPerTick = prefabDesc2.genEnergyPerTick;
+					}
+					genPool[i].warmupSpeed = 0.0027777778f;
+				}
+			}
+			if (genPool[i].fuelId > 0 && !genPool[i].gamma && !genPool[i].photovoltaic && !genPool[i].wind)
+			{
+				genPool[i].SetNewFuel(genPool[i].fuelId, genPool[i].fuelCount, genPool[i].fuelInc);
+			}
+			if (genPool[i].subId == 0)
+			{
+				int protoId = entityPool[genPool[i].entityId].protoId;
+				if (itemProtoById[protoId] != null)
+				{
+					genPool[i].subId = itemProtoById[protoId].SubID;
+				}
+			}
+		}
+		for (int j = 0; j < genRecycleCursor; j++)
+		{
+			genRecycle[j] = r.ReadInt32();
+		}
+		int num2 = 0;
+		if (GameMain.history.TechUnlocked(1153))
+		{
+			num2 = 4;
+		}
+		else if (GameMain.history.TechUnlocked(1152))
+		{
+			num2 = 2;
+		}
+		else if (GameMain.history.TechUnlocked(1151))
+		{
+			num2 = 1;
+		}
+		for (int k = 1; k < genCursor; k++)
+		{
+			if (genPool[k].gamma)
+			{
+				if (genPool[k].catalystIncPoint < 0)
+				{
+					genPool[k].catalystIncPoint = 0;
+				}
+				else if (genPool[k].catalystIncPoint > genPool[k].catalystPoint * num2)
+				{
+					genPool[k].catalystIncPoint = genPool[k].catalystPoint * num2;
+				}
+				if (genPool[k].catalystInc > genPool[k].catalystCount * 4)
+				{
+					genPool[k].catalystInc = (short)(genPool[k].catalystCount * 4);
+				}
+			}
+		}
+		num = r.ReadInt32();
+		SetNodeCapacity(num);
+		nodeCursor = r.ReadInt32();
+		nodeRecycleCursor = r.ReadInt32();
+		for (int l = 1; l < nodeCursor; l++)
+		{
+			nodePool[l].Import(r);
+		}
+		for (int m = 0; m < nodeRecycleCursor; m++)
+		{
+			nodeRecycle[m] = r.ReadInt32();
+		}
+		num = r.ReadInt32();
+		SetConsumerCapacity(num);
+		consumerCursor = r.ReadInt32();
+		consumerRecycleCursor = r.ReadInt32();
+		for (int n = 1; n < consumerCursor; n++)
+		{
+			consumerPool[n].Import(r);
+		}
+		if (factory.gameData.patch < 1)
+		{
+			for (int num3 = 1; num3 < consumerCursor; num3++)
+			{
+				int entityId3 = consumerPool[num3].entityId;
+				if (entityId3 > 0)
+				{
+					ItemProto itemProto = items.Select(entityPool[entityId3].protoId);
+					if (itemProto != null && itemProto.prefabDesc != null && (itemProto.prefabDesc.isInserter || itemProto.prefabDesc.isAssembler))
+					{
+						consumerPool[num3].idleEnergyPerTick = itemProto.prefabDesc.idleEnergyPerTick;
+						consumerPool[num3].workEnergyPerTick = itemProto.prefabDesc.workEnergyPerTick;
+					}
+				}
+			}
+		}
+		if (factory.gameData.patch < 6)
+		{
+			for (int num4 = 1; num4 < consumerCursor; num4++)
+			{
+				int entityId4 = consumerPool[num4].entityId;
+				if (entityId4 > 0)
+				{
+					ItemProto itemProto2 = items.Select(entityPool[entityId4].protoId);
+					if (itemProto2 != null && itemProto2.prefabDesc != null && itemProto2.prefabDesc.veinMiner && itemProto2.prefabDesc.isVeinCollector)
+					{
+						consumerPool[num4].idleEnergyPerTick = itemProto2.prefabDesc.idleEnergyPerTick;
+						consumerPool[num4].workEnergyPerTick = itemProto2.prefabDesc.workEnergyPerTick;
+					}
+				}
+			}
+		}
+		for (int num5 = 0; num5 < consumerRecycleCursor; num5++)
+		{
+			consumerRecycle[num5] = r.ReadInt32();
+		}
+		num = r.ReadInt32();
+		SetAccumulatorCapacity(num);
+		accCursor = r.ReadInt32();
+		accRecycleCursor = r.ReadInt32();
+		for (int num6 = 1; num6 < accCursor; num6++)
+		{
+			accPool[num6].Import(r);
+			ItemProto itemProto3 = items.Select(entityPool[accPool[num6].entityId].protoId);
+			if (itemProto3 != null)
+			{
+				accPool[num6].inputEnergyPerTick = itemProto3.prefabDesc.inputEnergyPerTick;
+				accPool[num6].outputEnergyPerTick = itemProto3.prefabDesc.outputEnergyPerTick;
+				accPool[num6].maxEnergy = itemProto3.prefabDesc.maxAcuEnergy;
+			}
+			if (accPool[num6].subId == 0)
+			{
+				int protoId2 = entityPool[accPool[num6].entityId].protoId;
+				if (itemProtoById[protoId2] != null)
+				{
+					accPool[num6].subId = itemProtoById[protoId2].SubID;
+				}
+			}
+		}
+		for (int num7 = 0; num7 < accRecycleCursor; num7++)
+		{
+			accRecycle[num7] = r.ReadInt32();
+		}
+		num = r.ReadInt32();
+		SetExchangerCapacity(num);
+		excCursor = r.ReadInt32();
+		excRecycleCursor = r.ReadInt32();
+		for (int num8 = 1; num8 < excCursor; num8++)
+		{
+			excPool[num8].Import(r);
+			int protoId3 = entityPool[excPool[num8].entityId].protoId;
+			ItemProto itemProto4 = itemProtoById[protoId3];
+			if (itemProto4 != null)
+			{
+				excPool[num8].maxPoolEnergy = itemProto4.prefabDesc.maxExcEnergy;
+				excPool[num8].energyPerTick = itemProto4.prefabDesc.exchangeEnergyPerTick;
+				excPool[num8].subId = itemProto4.SubID;
+			}
+		}
+		for (int num9 = 0; num9 < excRecycleCursor; num9++)
+		{
+			excRecycle[num9] = r.ReadInt32();
+		}
+		num = r.ReadInt32();
+		SetNetworkCapacity(num);
+		netCursor = r.ReadInt32();
+		netRecycleCursor = r.ReadInt32();
+		for (int num10 = 0; num10 < netCursor; num10++)
+		{
+			if (r.ReadInt32() == 1)
+			{
+				netPool[num10] = new PowerNetwork();
+				netPool[num10].Reset(0);
+				netPool[num10].Import(r);
+			}
+			else
+			{
+				netPool[num10] = null;
+			}
+		}
+		for (int num11 = 0; num11 < netRecycleCursor; num11++)
+		{
+			netRecycle[num11] = r.ReadInt32();
+		}
+	}
+
+	private void SetGeneratorCapacity(int newCapacity)
+	{
+		PowerGeneratorComponent[] array = genPool;
+		genPool = new PowerGeneratorComponent[newCapacity];
+		genRecycle = new int[newCapacity];
+		if (array != null)
+		{
+			Array.Copy(array, genPool, (newCapacity > genCapacity) ? genCapacity : newCapacity);
+		}
+		genCapacity = newCapacity;
+	}
+
+	public int NewGeneratorComponent(int entityId, PrefabDesc desc)
+	{
+		int num = 0;
+		if (genRecycleCursor > 0)
+		{
+			num = genRecycle[--genRecycleCursor];
+		}
+		else
+		{
+			num = genCursor++;
+			if (num == genCapacity)
+			{
+				SetGeneratorCapacity(genCapacity * 2);
+			}
+		}
+		genPool[num].id = num;
+		genPool[num].entityId = entityId;
+		genPool[num].subId = desc.subId;
+		genPool[num].photovoltaic = desc.photovoltaic;
+		genPool[num].wind = desc.windForcedPower;
+		genPool[num].gamma = desc.gammaRayReceiver;
+		genPool[num].geothermal = desc.geothermal;
+		genPool[num].genEnergyPerTick = desc.genEnergyPerTick;
+		genPool[num].useFuelPerTick = desc.useFuelPerTick;
+		genPool[num].fuelMask = (short)desc.fuelMask;
+		genPool[num].catalystMask = (short)desc.powerCatalystMask;
+		genPool[num].catalystId = desc.powerCatalystId;
+		genPool[num].catalystPoint = 0;
+		genPool[num].productId = 0;
+		genPool[num].productCount = 0f;
+		genPool[num].productHeat = desc.powerProductHeat;
+		genPool[num].warmup = 0f;
+		genPool[num].warmupSpeed = 0f;
+		float num2 = planet.realRadius + planet.ionHeight * 0.6f;
+		float realRadius = planet.realRadius;
+		genPool[num].ionEnhance = Mathf.Sqrt(num2 * num2 - realRadius * realRadius) / num2;
+		genPool[num].gthStrength = 0f;
+		genPool[num].gthAffectStrength = (desc.geothermal ? 1 : 0);
+		Vector3 pos = factory.entityPool[entityId].pos;
+		Quaternion rot = factory.entityPool[entityId].rot;
+		if (desc.geothermal)
+		{
+			genPool[num].gthStrength = CalculateGeothermalStrength(pos, rot, 0);
+			genPool[num].warmupSpeed = 0.0027777778f;
+		}
+		Vector3 normalized = pos.normalized;
+		genPool[num].x = normalized.x;
+		genPool[num].y = normalized.y;
+		genPool[num].z = normalized.z;
+		factory.entityPool[entityId].powerGenId = num;
+		return num;
+	}
+
+	public void RemoveGeneratorComponent(int id)
+	{
+		if (genPool[id].id != 0)
+		{
+			genPool[id].id = 0;
+			genPool[id].entityId = 0;
+			genPool[id].SetEmpty();
+			genRecycle[genRecycleCursor++] = id;
+		}
+	}
+
+	private void SetNodeCapacity(int newCapacity)
+	{
+		PowerNodeComponent[] array = nodePool;
+		nodePool = new PowerNodeComponent[newCapacity];
+		nodeRecycle = new int[newCapacity];
+		if (array != null)
+		{
+			Array.Copy(array, nodePool, (newCapacity > nodeCapacity) ? nodeCapacity : newCapacity);
+		}
+		nodeCapacity = newCapacity;
+	}
+
+	public int NewNodeComponent(int entityId, float conn, float cover)
+	{
+		int num = 0;
+		if (nodeRecycleCursor > 0)
+		{
+			num = nodeRecycle[--nodeRecycleCursor];
+		}
+		else
+		{
+			num = nodeCursor++;
+			if (num == nodeCapacity)
+			{
+				SetNodeCapacity(nodeCapacity * 2);
+			}
+		}
+		nodePool[num].id = num;
+		nodePool[num].entityId = entityId;
+		nodePool[num].connectDistance = conn;
+		nodePool[num].coverRadius = cover;
+		Vector3 vector = Vector3.up;
+		ItemProto itemProto = LDB.items.Select(factory.entityPool[entityId].protoId);
+		if (itemProto != null)
+		{
+			vector = itemProto.prefabDesc.powerPoint;
+		}
+		nodePool[num].powerPoint = factory.entityPool[entityId].pos + factory.entityPool[entityId].rot * vector;
+		nodePool[num].isCharger = itemProto.prefabDesc.isPowerCharger;
+		nodePool[num].workEnergyPerTick = (int)itemProto.prefabDesc.workEnergyPerTick;
+		nodePool[num].idleEnergyPerTick = (int)itemProto.prefabDesc.idleEnergyPerTick;
+		factory.entityPool[entityId].powerNodeId = num;
+		OnNodeAdded(num);
+		if (factory.planet.factoryLoaded && planet.factoryModel != null)
+		{
+			factory.planet.factoryModel.RefreshPowerNodes();
+		}
+		return num;
+	}
+
+	public void RemoveNodeComponent(int id)
+	{
+		if (nodePool[id].id != 0)
+		{
+			OnNodeRemoving(id);
+			nodePool[id].id = 0;
+			nodePool[id].entityId = 0;
+			nodePool[id].SetEmpty();
+			nodeRecycle[nodeRecycleCursor++] = id;
+			if (factory.planet.factoryLoaded && planet.factoryModel != null)
+			{
+				factory.planet.factoryModel.RefreshPowerNodes();
+			}
+		}
+	}
+
+	private void SetConsumerCapacity(int newCapacity)
+	{
+		PowerConsumerComponent[] array = consumerPool;
+		consumerPool = new PowerConsumerComponent[newCapacity];
+		consumerRecycle = new int[newCapacity];
+		if (array != null)
+		{
+			Array.Copy(array, consumerPool, (newCapacity > consumerCapacity) ? consumerCapacity : newCapacity);
+		}
+		consumerCapacity = newCapacity;
+	}
+
+	public int NewConsumerComponent(int entityId, long work, long idle)
+	{
+		int num = 0;
+		if (consumerRecycleCursor > 0)
+		{
+			num = consumerRecycle[--consumerRecycleCursor];
+		}
+		else
+		{
+			num = consumerCursor++;
+			if (num == consumerCapacity)
+			{
+				SetConsumerCapacity(consumerCapacity * 2);
+			}
+		}
+		consumerPool[num].id = num;
+		consumerPool[num].entityId = entityId;
+		consumerPool[num].plugPos = factory.entityPool[entityId].pos;
+		consumerPool[num].workEnergyPerTick = work;
+		consumerPool[num].idleEnergyPerTick = idle;
+		int objId = entityId;
+		int num2 = 0;
+		if (ObjectCanAddonMultiLevel(objId))
+		{
+			factory.ReadObjectConn(objId, 0, out var isOutput, out var otherObjId, out var otherSlot);
+			if (otherObjId != 0 && otherSlot == 13 && !isOutput)
+			{
+				objId = otherObjId;
+				consumerPool[num].plugPos = GetObjectPosition(objId);
+				while (ObjectCanMultiLevel(objId))
+				{
+					factory.ReadObjectConn(objId, 14, out isOutput, out otherObjId, out otherSlot);
+					if (otherObjId != 0 && otherSlot == 15 && !isOutput)
+					{
+						objId = otherObjId;
+						consumerPool[num].plugPos = GetObjectPosition(objId);
+						if (num2++ == 256)
+						{
+							Assert.CannotBeReached();
+							break;
+						}
+						continue;
+					}
+					objId = 0;
+					break;
+				}
+			}
+			else
+			{
+				objId = 0;
+			}
+		}
+		else
+		{
+			while (ObjectCanMultiLevel(objId))
+			{
+				factory.ReadObjectConn(objId, 14, out var isOutput2, out var otherObjId2, out var otherSlot2);
+				if (otherObjId2 != 0 && otherSlot2 == 15 && !isOutput2)
+				{
+					objId = otherObjId2;
+					consumerPool[num].plugPos = GetObjectPosition(objId);
+					if (num2++ == 256)
+					{
+						Assert.CannotBeReached();
+						break;
+					}
+					continue;
+				}
+				objId = 0;
+				break;
+			}
+		}
+		consumerPool[num].plugAlt = consumerPool[num].plugPos.magnitude;
+		factory.entityPool[entityId].powerConId = num;
+		OnConsumerAdded(num);
+		return num;
+	}
+
+	public void RemoveConsumerComponent(int id)
+	{
+		if (consumerPool[id].id != 0)
+		{
+			OnConsumerRemoving(id);
+			consumerPool[id].id = 0;
+			consumerPool[id].entityId = 0;
+			consumerPool[id].SetEmpty();
+			consumerRecycle[consumerRecycleCursor++] = id;
+			if (factory.planet.factoryLoaded)
+			{
+				factory.planet.factoryModel.RefreshPowerConsumers();
+			}
+		}
+	}
+
+	private bool ObjectCanMultiLevel(int objId)
+	{
+		if (objId == 0)
+		{
+			return false;
+		}
+		if (objId > 0)
+		{
+			return LDB.items.Select(factory.entityPool[objId].protoId)?.prefabDesc.multiLevel ?? false;
+		}
+		return LDB.items.Select(factory.prebuildPool[-objId].protoId)?.prefabDesc.multiLevel ?? false;
+	}
+
+	private bool ObjectCanAddonMultiLevel(int objId)
+	{
+		if (objId == 0)
+		{
+			return false;
+		}
+		if (objId > 0)
+		{
+			ItemProto itemProto = LDB.items.Select(factory.entityPool[objId].protoId);
+			if (itemProto == null)
+			{
+				return false;
+			}
+			return itemProto.prefabDesc.addonType == EAddonType.Storage;
+		}
+		ItemProto itemProto2 = LDB.items.Select(factory.prebuildPool[-objId].protoId);
+		if (itemProto2 == null)
+		{
+			return false;
+		}
+		return itemProto2.prefabDesc.addonType == EAddonType.Storage;
+	}
+
+	private Vector3 GetObjectPosition(int objId)
+	{
+		if (objId == 0)
+		{
+			return Vector3.zero;
+		}
+		if (objId > 0)
+		{
+			return factory.entityPool[objId].pos;
+		}
+		return factory.prebuildPool[-objId].pos;
+	}
+
+	private void SetAccumulatorCapacity(int newCapacity)
+	{
+		PowerAccumulatorComponent[] array = accPool;
+		accPool = new PowerAccumulatorComponent[newCapacity];
+		accRecycle = new int[newCapacity];
+		if (array != null)
+		{
+			Array.Copy(array, accPool, (newCapacity > accCapacity) ? accCapacity : newCapacity);
+		}
+		accCapacity = newCapacity;
+	}
+
+	public int NewAccumulatorComponent(int entityId, PrefabDesc desc)
+	{
+		int num = 0;
+		if (accRecycleCursor > 0)
+		{
+			num = accRecycle[--accRecycleCursor];
+		}
+		else
+		{
+			num = accCursor++;
+			if (num == accCapacity)
+			{
+				SetAccumulatorCapacity(accCapacity * 2);
+			}
+		}
+		accPool[num].id = num;
+		accPool[num].entityId = entityId;
+		accPool[num].subId = desc.subId;
+		accPool[num].inputEnergyPerTick = desc.inputEnergyPerTick;
+		accPool[num].outputEnergyPerTick = desc.outputEnergyPerTick;
+		accPool[num].curEnergy = 0L;
+		accPool[num].maxEnergy = desc.maxAcuEnergy;
+		factory.entityPool[entityId].powerAccId = num;
+		return num;
+	}
+
+	public void RemoveAccumulatorComponent(int id)
+	{
+		if (accPool[id].id != 0)
+		{
+			accPool[id].id = 0;
+			accPool[id].entityId = 0;
+			accPool[id].SetEmpty();
+			accRecycle[accRecycleCursor++] = id;
+		}
+	}
+
+	private void SetExchangerCapacity(int newCapacity)
+	{
+		PowerExchangerComponent[] array = excPool;
+		excPool = new PowerExchangerComponent[newCapacity];
+		excRecycle = new int[newCapacity];
+		if (array != null)
+		{
+			Array.Copy(array, excPool, (newCapacity > excCapacity) ? excCapacity : newCapacity);
+		}
+		excCapacity = newCapacity;
+	}
+
+	public int NewExchangerComponent(int entityId, PrefabDesc desc)
+	{
+		int num = 0;
+		if (excRecycleCursor > 0)
+		{
+			num = excRecycle[--excRecycleCursor];
+		}
+		else
+		{
+			num = excCursor++;
+			if (num == excCapacity)
+			{
+				SetExchangerCapacity(excCapacity * 2);
+			}
+		}
+		excPool[num].id = num;
+		excPool[num].entityId = entityId;
+		excPool[num].subId = desc.subId;
+		excPool[num].energyPerTick = desc.exchangeEnergyPerTick;
+		excPool[num].currPoolEnergy = 0L;
+		excPool[num].maxPoolEnergy = desc.maxExcEnergy;
+		excPool[num].emptyId = desc.emptyId;
+		excPool[num].fullId = desc.fullId;
+		excPool[num].targetState = 0f;
+		excPool[num].state = 0f;
+		factory.entityPool[entityId].powerExcId = num;
+		return num;
+	}
+
+	public void RemoveExchangerComponent(int id)
+	{
+		if (excPool[id].id != 0)
+		{
+			excPool[id].id = 0;
+			excPool[id].entityId = 0;
+			excPool[id].SetEmpty();
+			excRecycle[excRecycleCursor++] = id;
+		}
+	}
+
+	private void SetNetworkCapacity(int newCapacity)
+	{
+		PowerNetwork[] array = netPool;
+		netPool = new PowerNetwork[newCapacity];
+		netRecycle = new int[newCapacity];
+		if (array != null)
+		{
+			Array.Copy(array, netPool, (newCapacity > netCapacity) ? netCapacity : newCapacity);
+		}
+		netCapacity = newCapacity;
+		networkServes = new float[newCapacity];
+		networkGenerates = new float[newCapacity];
+	}
+
+	public int NewNetwork()
+	{
+		int num = 0;
+		if (netRecycleCursor > 0)
+		{
+			num = netRecycle[--netRecycleCursor];
+		}
+		else
+		{
+			num = netCursor++;
+			if (num == netCapacity)
+			{
+				SetNetworkCapacity(netCapacity * 2);
+			}
+		}
+		if (netPool[num] == null)
+		{
+			netPool[num] = new PowerNetwork();
+		}
+		netPool[num].Reset(num);
+		return num;
+	}
+
+	public void RemoveNetwork(int id)
+	{
+		if (netPool[id] != null && netPool[id].id != 0)
+		{
+			netPool[id].Reset(0);
+			netRecycle[netRecycleCursor++] = id;
+		}
+	}
+
+	public void OnNodeAdded(int nodeId)
+	{
+		EntityData[] entityPool = factory.entityPool;
+		PowerNodeComponent powerNodeComponent = nodePool[nodeId];
+		int entityId = powerNodeComponent.entityId;
+		Assert.True(entityPool[entityId].id == entityId);
+		Vector3 pos = entityPool[entityId].pos;
+		float num = factory.planet.realRadius + 0.2f;
+		float num2 = entityPool[entityId].alt / num;
+		Node node = new Node(nodeId);
+		node.x = pos.x / num2;
+		node.y = pos.y / num2;
+		node.z = pos.z / num2;
+		node.connDistance2 = powerNodeComponent.connectDistance * powerNodeComponent.connectDistance;
+		node.coverRadius2 = powerNodeComponent.coverRadius * powerNodeComponent.coverRadius;
+		node.genId = entityPool[entityId].powerGenId;
+		node.accId = entityPool[entityId].powerAccId;
+		node.excId = entityPool[entityId].powerExcId;
+		for (int i = 1; i < netCursor; i++)
+		{
+			if (netPool[i] == null || netPool[i].id == 0)
+			{
+				continue;
+			}
+			List<Node> nodes = netPool[i].nodes;
+			int count = nodes.Count;
+			for (int j = 0; j < count; j++)
+			{
+				Node node2 = nodes[j];
+				float num3 = node.x - node2.x;
+				float num4 = node.y - node2.y;
+				float num5 = node.z - node2.z;
+				float num6 = num3 * num3 + num4 * num4 + num5 * num5;
+				float connDistance = node.connDistance2;
+				if (connDistance < node2.connDistance2)
+				{
+					connDistance = node2.connDistance2;
+				}
+				if (num6 <= connDistance)
+				{
+					list_sorted_add(node.conns, node2);
+					list_sorted_add(node2.conns, node);
+				}
+			}
+		}
+		foreach (int consumer in netPool[0].consumers)
+		{
+			Vector3 plugPos = consumerPool[consumer].plugPos;
+			float num7 = consumerPool[consumer].plugAlt / num;
+			float num8 = node.x - plugPos.x / num7;
+			float num9 = node.y - plugPos.y / num7;
+			float num10 = node.z - plugPos.z / num7;
+			float num11 = num8 * num8 + num9 * num9 + num10 * num10;
+			float coverRadius = node.coverRadius2;
+			if (num11 <= coverRadius)
+			{
+				list_sorted_add(node.consumers, consumer);
+			}
+		}
+		foreach (int consumer2 in node.consumers)
+		{
+			netPool[0].consumers.Remove(consumer2);
+		}
+		foreach (Node conn in node.conns)
+		{
+			foreach (int consumer3 in conn.consumers)
+			{
+				Vector3 plugPos2 = consumerPool[consumer3].plugPos;
+				float num12 = consumerPool[consumer3].plugAlt / num;
+				float num13 = node.x - plugPos2.x / num12;
+				float num14 = node.y - plugPos2.y / num12;
+				float num15 = node.z - plugPos2.z / num12;
+				float num16 = num13 * num13 + num14 * num14 + num15 * num15;
+				float coverRadius2 = node.coverRadius2;
+				if (num16 <= coverRadius2)
+				{
+					list_sorted_add(node.consumers, consumer3);
+				}
+			}
+		}
+		int num17 = ((node.conns.Count > 0) ? nodePool[node.conns[0].id].networkId : 0);
+		if (num17 == 0)
+		{
+			num17 = NewNetwork();
+		}
+		PowerNetwork powerNetwork = netPool[num17];
+		list_sorted_add(powerNetwork.nodes, node);
+		nodePool[nodeId].networkId = num17;
+		list_sorted_merge(powerNetwork.consumers, node.consumers);
+		foreach (int consumer4 in node.consumers)
+		{
+			consumerPool[consumer4].networkId = num17;
+		}
+		if (node.genId > 0)
+		{
+			list_sorted_add(powerNetwork.generators, node.genId);
+			genPool[node.genId].networkId = num17;
+		}
+		if (node.accId > 0)
+		{
+			list_sorted_add(powerNetwork.accumulators, node.accId);
+			accPool[node.accId].networkId = num17;
+		}
+		if (node.excId > 0)
+		{
+			list_sorted_add(powerNetwork.exchangers, node.excId);
+			excPool[node.excId].networkId = num17;
+		}
+		_tmp_ints.Clear();
+		for (int k = 0; k < node.conns.Count; k++)
+		{
+			int networkId = nodePool[node.conns[k].id].networkId;
+			Assert.Positive(networkId);
+			if (networkId > 0 && networkId != num17)
+			{
+				list_sorted_add(_tmp_ints, networkId);
+			}
+		}
+		for (int l = 0; l < _tmp_ints.Count; l++)
+		{
+			int num18 = _tmp_ints[l];
+			PowerNetwork powerNetwork2 = netPool[num18];
+			if (powerNetwork2 == null || powerNetwork2.id != num18)
+			{
+				Assert.CannotBeReached();
+				continue;
+			}
+			foreach (Node node3 in powerNetwork2.nodes)
+			{
+				nodePool[node3.id].networkId = num17;
+			}
+			foreach (int consumer5 in powerNetwork2.consumers)
+			{
+				consumerPool[consumer5].networkId = num17;
+			}
+			foreach (int generator in powerNetwork2.generators)
+			{
+				genPool[generator].networkId = num17;
+			}
+			foreach (int accumulator in powerNetwork2.accumulators)
+			{
+				accPool[accumulator].networkId = num17;
+			}
+			foreach (int exchanger in powerNetwork2.exchangers)
+			{
+				excPool[exchanger].networkId = num17;
+			}
+			list_sorted_merge(powerNetwork.nodes, powerNetwork2.nodes);
+			list_sorted_merge(powerNetwork.consumers, powerNetwork2.consumers);
+			list_sorted_merge(powerNetwork.generators, powerNetwork2.generators);
+			list_sorted_merge(powerNetwork.accumulators, powerNetwork2.accumulators);
+			list_sorted_merge(powerNetwork.exchangers, powerNetwork2.exchangers);
+		}
+		for (int m = 0; m < _tmp_ints.Count; m++)
+		{
+			RemoveNetwork(_tmp_ints[m]);
+		}
+		_tmp_ints.Clear();
+		line_arragement_for_add_node(node);
+	}
+
+	public void OnConsumerAdded(int consumerId)
+	{
+		_ = ref consumerPool[consumerId];
+		Vector3 plugPos = consumerPool[consumerId].plugPos;
+		float num = consumerPool[consumerId].plugAlt / (factory.planet.realRadius + 0.2f);
+		plugPos.x /= num;
+		plugPos.y /= num;
+		plugPos.z /= num;
+		int num2 = 0;
+		for (int i = 1; i < netCursor; i++)
+		{
+			if (netPool[i] == null || netPool[i].id == 0)
+			{
+				continue;
+			}
+			List<Node> nodes = netPool[i].nodes;
+			int count = nodes.Count;
+			for (int j = 0; j < count; j++)
+			{
+				Node node = nodes[j];
+				float num3 = plugPos.x - node.x;
+				float num4 = plugPos.y - node.y;
+				float num5 = plugPos.z - node.z;
+				if (num3 * num3 + num4 * num4 + num5 * num5 <= node.coverRadius2)
+				{
+					num2 = i;
+					list_sorted_add(node.consumers, consumerId);
+				}
+			}
+			if (num2 != 0)
+			{
+				break;
+			}
+		}
+		PowerNetwork powerNetwork = netPool[num2];
+		Assert.True(powerNetwork.id == num2);
+		list_sorted_add(powerNetwork.consumers, consumerId);
+		consumerPool[consumerId].networkId = num2;
+	}
+
+	public void OnNodeRemoving(int nodeId)
+	{
+		PowerNodeComponent powerNodeComponent = nodePool[nodeId];
+		EntityData[] entityPool = factory.entityPool;
+		int entityId = powerNodeComponent.entityId;
+		int powerGenId = entityPool[entityId].powerGenId;
+		int powerAccId = entityPool[entityId].powerAccId;
+		int powerExcId = entityPool[entityId].powerExcId;
+		int networkId = powerNodeComponent.networkId;
+		PowerNetwork powerNetwork = netPool[networkId];
+		Assert.NotNull(powerNetwork);
+		if (powerNetwork == null)
+		{
+			return;
+		}
+		Assert.True(powerNetwork.id == networkId);
+		if (powerGenId > 0)
+		{
+			powerNetwork.generators.Remove(powerGenId);
+		}
+		if (powerAccId > 0)
+		{
+			powerNetwork.accumulators.Remove(powerAccId);
+		}
+		if (powerExcId > 0)
+		{
+			powerNetwork.exchangers.Remove(powerExcId);
+		}
+		List<Node> nodes = powerNetwork.nodes;
+		int count = nodes.Count;
+		Node node = null;
+		int index = -1;
+		for (int i = 0; i < count; i++)
+		{
+			if (nodes[i].id == nodeId)
+			{
+				index = i;
+				node = nodes[i];
+				break;
+			}
+		}
+		Assert.NotNull(node);
+		if (node != null)
+		{
+			line_arragement_for_remove_node(node);
+			_tmp_ints.Clear();
+			foreach (Node conn in node.conns)
+			{
+				conn.conns.Remove(node);
+				_tmp_ints.AddRange(conn.consumers);
+			}
+			foreach (int consumer in node.consumers)
+			{
+				if (!_tmp_ints.Contains(consumer))
+				{
+					consumerPool[consumer].networkId = 0;
+					powerNetwork.consumers.Remove(consumer);
+					list_sorted_add(netPool[0].consumers, consumer);
+				}
+			}
+			_tmp_ints.Clear();
+			powerNetwork.nodes.RemoveAt(index);
+			int count2 = node.conns.Count;
+			if (count2 == 0)
+			{
+				Assert.Zero(powerNetwork.nodes.Count);
+			}
+			if (powerNetwork.nodes.Count == 0)
+			{
+				RemoveNetwork(networkId);
+				return;
+			}
+			switch (count2)
+			{
+			case 1:
+				return;
+			case 2:
+				if (node.conns[0].conns.Contains(node.conns[1]))
+				{
+					return;
+				}
+				break;
+			}
+		}
+		PowerNetwork powerNetwork2 = powerNetwork;
+		int num = 0;
+		do
+		{
+			List<Node> nodes2 = powerNetwork2.nodes;
+			_tmp_nodes.Clear();
+			node_iterator(nodes2);
+			_tmp_nodes.Clear();
+			for (int j = 0; j < nodes2.Count; j++)
+			{
+				Node node2 = nodes2[j];
+				if (node2.flag)
+				{
+					continue;
+				}
+				_tmp_nodes.Add(node2);
+				foreach (int consumer2 in node2.consumers)
+				{
+					powerNetwork2.consumers.Remove(consumer2);
+				}
+				if (node2.genId > 0)
+				{
+					powerNetwork2.generators.Remove(node2.genId);
+				}
+				if (node2.accId > 0)
+				{
+					powerNetwork2.accumulators.Remove(node2.accId);
+				}
+				if (node2.excId > 0)
+				{
+					powerNetwork2.exchangers.Remove(node2.excId);
+				}
+				nodes2.RemoveAt(j);
+				j--;
+			}
+			clear_node_flags(nodes2);
+			if (_tmp_nodes.Count == 0)
+			{
+				break;
+			}
+			int num2 = NewNetwork();
+			PowerNetwork powerNetwork3 = netPool[num2];
+			list_sorted_merge(powerNetwork3.nodes, _tmp_nodes);
+			for (int k = 0; k < _tmp_nodes.Count; k++)
+			{
+				Node node3 = _tmp_nodes[k];
+				nodePool[node3.id].networkId = num2;
+				list_sorted_merge(powerNetwork3.consumers, node3.consumers);
+				foreach (int consumer3 in node3.consumers)
+				{
+					consumerPool[consumer3].networkId = num2;
+				}
+				if (node3.genId > 0)
+				{
+					list_sorted_add(powerNetwork3.generators, node3.genId);
+					genPool[node3.genId].networkId = num2;
+				}
+				if (node3.accId > 0)
+				{
+					list_sorted_add(powerNetwork3.accumulators, node3.accId);
+					accPool[node3.accId].networkId = num2;
+				}
+				if (node3.excId > 0)
+				{
+					list_sorted_add(powerNetwork3.exchangers, node3.excId);
+					excPool[node3.excId].networkId = num2;
+				}
+			}
+			powerNetwork2 = powerNetwork3;
+		}
+		while (num++ < 1024);
+		Assert.True(num <= 1020);
+		_tmp_nodes.Clear();
+	}
+
+	public void OnConsumerRemoving(int consumerId)
+	{
+		int networkId = consumerPool[consumerId].networkId;
+		PowerNetwork powerNetwork = netPool[networkId];
+		Assert.NotNull(powerNetwork);
+		if (powerNetwork != null)
+		{
+			Assert.True(powerNetwork.id == networkId);
+			List<Node> nodes = powerNetwork.nodes;
+			int count = nodes.Count;
+			for (int i = 0; i < count; i++)
+			{
+				nodes[i].consumers.Remove(consumerId);
+			}
+			powerNetwork.consumers.Remove(consumerId);
+		}
+	}
+
+	public void line_arragement_for_add_node(Node node)
+	{
+		if (tmp_state == null)
+		{
+			tmp_state = new int[2048];
+		}
+		Array.Clear(tmp_state, 0, tmp_state.Length);
+		Vector3 powerPoint = nodePool[node.id].powerPoint;
+		for (int i = 0; i < node.conns.Count; i++)
+		{
+			Node node2 = node.conns[i];
+			Vector3 powerPoint2 = nodePool[node2.id].powerPoint;
+			for (int j = i + 1; j < node.conns.Count; j++)
+			{
+				Node node3 = node.conns[j];
+				Vector3 powerPoint3 = nodePool[node3.id].powerPoint;
+				bool flag = false;
+				for (int k = 0; k < node2.conns.Count; k++)
+				{
+					if (node2.conns[k] == node3)
+					{
+						flag = true;
+						break;
+					}
+				}
+				if (!flag)
+				{
+					continue;
+				}
+				float num = (powerPoint2.x - powerPoint.x) * (powerPoint2.x - powerPoint.x) + (powerPoint2.y - powerPoint.y) * (powerPoint2.y - powerPoint.y) + (powerPoint2.z - powerPoint.z) * (powerPoint2.z - powerPoint.z);
+				float num2 = (powerPoint3.x - powerPoint.x) * (powerPoint3.x - powerPoint.x) + (powerPoint3.y - powerPoint.y) * (powerPoint3.y - powerPoint.y) + (powerPoint3.z - powerPoint.z) * (powerPoint3.z - powerPoint.z);
+				float num3 = (powerPoint2.x - powerPoint3.x) * (powerPoint2.x - powerPoint3.x) + (powerPoint2.y - powerPoint3.y) * (powerPoint2.y - powerPoint3.y) + (powerPoint2.z - powerPoint3.z) * (powerPoint2.z - powerPoint3.z);
+				float num4;
+				if (num > num2)
+				{
+					num4 = ((num > num3) ? num : num3);
+				}
+				else
+				{
+					num4 = ((num2 > num3) ? num2 : num3);
+				}
+				float num5;
+				if (num < num2)
+				{
+					num5 = ((num < num3) ? num : num3);
+				}
+				else
+				{
+					num5 = ((num2 < num3) ? num2 : num3);
+				}
+				float num6 = (num + num2 + num3 - num4 - num5) * 1.001f;
+				num5 *= 1.05f;
+				if (num <= num6 || num <= num5)
+				{
+					if (tmp_state[i] == 0)
+					{
+						list_sorted_add(node.lines, node2);
+						list_sorted_add(node2.lines, node);
+						tmp_state[i] = 1;
+					}
+				}
+				else
+				{
+					tmp_state[i] = -1;
+					node.lines.Remove(node2);
+					node2.lines.Remove(node);
+				}
+				if (num2 <= num6 || num2 <= num5)
+				{
+					if (tmp_state[j] == 0)
+					{
+						list_sorted_add(node.lines, node3);
+						list_sorted_add(node3.lines, node);
+						tmp_state[j] = 1;
+					}
+				}
+				else
+				{
+					tmp_state[j] = -1;
+					node.lines.Remove(node3);
+					node3.lines.Remove(node);
+				}
+				if (num3 > num6 && num3 > num5)
+				{
+					node2.lines.Remove(node3);
+					node3.lines.Remove(node2);
+				}
+			}
+			if (tmp_state[i] == 0)
+			{
+				list_sorted_add(node.lines, node2);
+				list_sorted_add(node2.lines, node);
+				tmp_state[i] = 1;
+			}
+		}
+		Array.Clear(tmp_state, 0, tmp_state.Length);
+	}
+
+	public void line_arragement_for_remove_node(Node node)
+	{
+		_tmp_nodes.Clear();
+		for (int i = 0; i < node.conns.Count; i++)
+		{
+			_tmp_nodes.Add(node.conns[i]);
+		}
+		Vector3 powerPoint = nodePool[node.id].powerPoint;
+		nodePool[node.id].powerPoint = Vector3.zero;
+		for (int j = 0; j < _tmp_nodes.Count; j++)
+		{
+			line_arragement_for_add_node(_tmp_nodes[j]);
+		}
+		for (int k = 0; k < node.lines.Count; k++)
+		{
+			node.lines[k].lines.Remove(node);
+		}
+		node.lines.Clear();
+		nodePool[node.id].powerPoint = powerPoint;
+		_tmp_nodes.Clear();
+	}
+
+	private void node_iterator(List<Node> iterNodes)
+	{
+		iterNodes[0].flag = true;
+		_tmp_nodes.Add(iterNodes[0]);
+		while (_tmp_nodes.Count > 0)
+		{
+			int index = _tmp_nodes.Count - 1;
+			Node node = _tmp_nodes[index];
+			_tmp_nodes.RemoveAt(index);
+			int count = node.conns.Count;
+			for (int i = 0; i < count; i++)
+			{
+				if (!node.conns[i].flag)
+				{
+					node.conns[i].flag = true;
+					_tmp_nodes.Add(node.conns[i]);
+				}
+			}
+		}
+	}
+
+	private void clear_node_flags(List<Node> l)
+	{
+		foreach (Node item in l)
+		{
+			item.flag = false;
+		}
+	}
+
+	private void list_sorted_merge(List<int> a, List<int> b)
+	{
+		int count = b.Count;
+		int i = 0;
+		for (int j = 0; j < count; j++)
+		{
+			int count2 = a.Count;
+			int num = b[j];
+			bool flag = false;
+			for (; i < count2; i++)
+			{
+				if (a[i] == num)
+				{
+					flag = true;
+					break;
+				}
+				if (a[i] > num)
+				{
+					a.Insert(i, num);
+					flag = true;
+					break;
+				}
+			}
+			if (!flag)
+			{
+				a.Add(num);
+				i = a.Count;
+			}
+		}
+	}
+
+	private void list_sorted_merge(List<Node> a, List<Node> b)
+	{
+		int count = b.Count;
+		int i = 0;
+		for (int j = 0; j < count; j++)
+		{
+			Node node = b[j];
+			int count2 = a.Count;
+			bool flag = false;
+			for (; i < count2; i++)
+			{
+				if (a[i].id == node.id)
+				{
+					flag = true;
+					break;
+				}
+				if (a[i].id > node.id)
+				{
+					a.Insert(i, node);
+					flag = true;
+					break;
+				}
+			}
+			if (!flag)
+			{
+				a.Add(node);
+				i = a.Count;
+			}
+		}
+	}
+
+	private void list_sorted_add(List<int> l, int n)
+	{
+		int count = l.Count;
+		bool flag = false;
+		for (int i = 0; i < count; i++)
+		{
+			if (l[i] == n)
+			{
+				flag = true;
+				break;
+			}
+			if (l[i] > n)
+			{
+				l.Insert(i, n);
+				flag = true;
+				break;
+			}
+		}
+		if (!flag)
+		{
+			l.Add(n);
+		}
+	}
+
+	private void list_sorted_add(List<Node> l, Node n)
+	{
+		int count = l.Count;
+		bool flag = false;
+		for (int i = 0; i < count; i++)
+		{
+			if (l[i].id == n.id)
+			{
+				flag = true;
+				break;
+			}
+			if (l[i].id > n.id)
+			{
+				l.Insert(i, n);
+				flag = true;
+				break;
+			}
+		}
+		if (!flag)
+		{
+			l.Add(n);
+		}
+	}
+
+	public void RequestDysonSpherePower()
+	{
+		DysonSphere dysonSphere = factory.dysonSphere;
+		float eta = 1f - GameMain.history.solarEnergyLossRate;
+		float increase = ((dysonSphere != null) ? ((float)((double)dysonSphere.grossRadius / ((double)planet.sunDistance * 40000.0))) : 0f);
+		Vector3 normalized = planet.runtimeLocalSunDirection.normalized;
+		long num = 0L;
+		for (int i = 1; i < genCursor; i++)
+		{
+			if (genPool[i].gamma)
+			{
+				num += genPool[i].EnergyCap_Gamma_Req(normalized.x, normalized.y, normalized.z, increase, eta);
+			}
+		}
+		if (dysonSphere != null)
+		{
+			dysonSphere.energyReqCurrentTick += num;
+		}
+	}
+
+	public void GameTick(long time, bool isActive, bool multithreaded, int threadOrdinal)
+	{
+		stopwatch.Begin();
+		float num = 1f / 60f;
+		FactoryProductionStat factoryProductionStat = GameMain.statistics.production.factoryStatPool[factory.index];
+		int[] productRegister = factoryProductionStat.productRegister;
+		int[] consumeRegister = factoryProductionStat.consumeRegister;
+		long num2 = 0L;
+		long num3 = 0L;
+		long num4 = 0L;
+		long num5 = 0L;
+		long num6 = 0L;
+		long num7 = 0L;
+		PlanetData planetData = factory.planet;
+		float windStrength = planetData.windStrength;
+		float luminosity = planetData.luminosity;
+		float response = factory.dysonSphere?.energyRespCoef ?? 0f;
+		Vector3 normalized = planetData.runtimeLocalSunDirection.normalized;
+		EntityData[] entityPool = factory.entityPool;
+		AnimData[] entityAnimPool = factory.entityAnimPool;
+		SignData[] entitySignPool = factory.entitySignPool;
+		if (networkServes == null || networkServes.Length != netPool.Length)
+		{
+			networkServes = new float[netPool.Length];
+		}
+		if (networkGenerates == null || networkGenerates.Length != netPool.Length)
+		{
+			networkGenerates = new float[netPool.Length];
+		}
+		bool flag = false;
+		float num8 = 0f;
+		Vector3 vector = Vector3.zero;
+		Player mainPlayer = factory.gameData.mainPlayer;
+		Mecha mecha = mainPlayer.mecha;
+		if (isActive)
+		{
+			Vector3 zero = Vector3.zero;
+			flag = mecha.coreEnergyCap - mecha.coreEnergy > 0.0 && mainPlayer.isAlive;
+			if (flag)
+			{
+				float num9 = factory.planet.realRadius + 0.2f;
+				zero = (multithreaded ? multithreadPlayerPos : mainPlayer.position);
+				float magnitude = zero.magnitude;
+				if (magnitude > 0f)
+				{
+					vector = zero * (num9 / magnitude);
+				}
+				flag = magnitude > num9 - 30f && magnitude < num9 + 50f;
+			}
+			lock (mecha)
+			{
+				num8 = Mathf.Pow(Mathf.Clamp01((float)(1.0 - mecha.coreEnergy / mecha.coreEnergyCap) * 10f), 0.75f);
+			}
+		}
+		int num10 = (int)((float)Math.Min(Math.Abs(factory.planet.rotationPeriod), Math.Abs(factory.planet.orbitalPeriod)) * 60f / 2160f);
+		if (num10 < 1)
+		{
+			num10 = 1;
+		}
+		else if (num10 > 60)
+		{
+			num10 = 60;
+		}
+		if (factory.planet.singularity == EPlanetSingularity.TidalLocked)
+		{
+			num10 = 60;
+		}
+		bool flag2 = time % num10 == 0L || GameMain.onceGameTick <= 2;
+		int num11 = (int)(time % 90);
+		bool useIonLayer = GameMain.history.useIonLayer;
+		bool useCata = time % 10 == 0;
+		Array.Clear(currentGeneratorCapacities, 0, currentGeneratorCapacities.Length);
+		for (int i = 1; i < netCursor; i++)
+		{
+			PowerNetwork powerNetwork = netPool[i];
+			if (powerNetwork == null || powerNetwork.id != i)
+			{
+				continue;
+			}
+			List<int> consumers = powerNetwork.consumers;
+			int count = consumers.Count;
+			long num12 = 0L;
+			if (count > 0)
+			{
+				DeepProfiler.BeginSample(DPEntry.PowerConsumer, threadOrdinal, count);
+				for (int j = 0; j < count; j++)
+				{
+					long requiredEnergy = consumerPool[consumers[j]].requiredEnergy;
+					num12 += requiredEnergy;
+					num3 += requiredEnergy;
+				}
+				DeepProfiler.EndSample(threadOrdinal, -2L);
+			}
+			int count2 = powerNetwork.nodes.Count;
+			if (count2 > 0)
+			{
+				DeepProfiler.BeginSample(DPEntry.PowerNode, threadOrdinal, count2);
+				foreach (Node node in powerNetwork.nodes)
+				{
+					int id = node.id;
+					ref PowerNodeComponent reference = ref nodePool[id];
+					if (reference.id != id || !reference.isCharger)
+					{
+						continue;
+					}
+					if (reference.coverRadius <= 20f)
+					{
+						double num13 = 0.0;
+						if (flag)
+						{
+							float num14 = reference.powerPoint.x * 0.988f - vector.x;
+							float num15 = reference.powerPoint.y * 0.988f - vector.y;
+							float num16 = reference.powerPoint.z * 0.988f - vector.z;
+							float num17 = reference.coverRadius;
+							if (num17 < 9f)
+							{
+								num17 += 2.01f;
+							}
+							else if (num17 > 20f)
+							{
+								num17 += 0.5f;
+							}
+							float num18 = num14 * num14 + num15 * num15 + num16 * num16;
+							float num19 = num17 * num17;
+							if (num18 <= num19)
+							{
+								double consumerRatio = powerNetwork.consumerRatio;
+								float num20 = (num19 - num18) / (3f * num17);
+								if (num20 > 1f)
+								{
+									num20 = 1f;
+								}
+								num13 = (double)num8 * consumerRatio * consumerRatio * (double)num20;
+							}
+						}
+						double num21 = (double)reference.idleEnergyPerTick * (1.0 - num13) + (double)reference.workEnergyPerTick * num13;
+						if (reference.requiredEnergy < reference.idleEnergyPerTick)
+						{
+							reference.requiredEnergy = reference.idleEnergyPerTick;
+						}
+						if ((double)reference.requiredEnergy < num21 - 0.01)
+						{
+							num21 = num21 * 0.02 + (double)reference.requiredEnergy * 0.98;
+							reference.requiredEnergy = (int)(num21 + 0.9999);
+						}
+						else if ((double)reference.requiredEnergy > num21 + 0.01)
+						{
+							num21 = num21 * 0.2 + (double)reference.requiredEnergy * 0.8;
+							reference.requiredEnergy = (int)num21;
+						}
+					}
+					else
+					{
+						reference.requiredEnergy = reference.idleEnergyPerTick;
+					}
+					long num22 = reference.requiredEnergy;
+					num12 += num22;
+					num3 += num22;
+				}
+				DeepProfiler.EndSample(threadOrdinal, -2L);
+			}
+			long num23 = 0L;
+			List<int> exchangers = powerNetwork.exchangers;
+			int count3 = exchangers.Count;
+			long num24 = 0L;
+			long num25 = 0L;
+			int num26 = 0;
+			long num27 = 0L;
+			long num28 = 0L;
+			bool flag3 = false;
+			bool flag4 = false;
+			if (count3 > 0)
+			{
+				DeepProfiler.BeginSample(DPEntry.PowerExchanger, threadOrdinal, count3);
+				for (int k = 0; k < count3; k++)
+				{
+					num26 = exchangers[k];
+					excPool[num26].StateUpdate();
+					excPool[num26].BeltUpdate(factory);
+					flag3 = excPool[num26].state >= 1f;
+					flag4 = excPool[num26].state <= -1f;
+					if (!flag3 && !flag4)
+					{
+						excPool[num26].capsCurrentTick = 0L;
+						excPool[num26].currEnergyPerTick = 0L;
+					}
+					int entityId = excPool[num26].entityId;
+					float num29 = (excPool[num26].state + 1f) * entityAnimPool[entityId].working_length * 0.5f;
+					if (num29 >= 3.99f)
+					{
+						num29 = 3.99f;
+					}
+					entityAnimPool[entityId].time = num29;
+					entityAnimPool[entityId].state = 0u;
+					entityAnimPool[entityId].power = (float)excPool[num26].currPoolEnergy / (float)excPool[num26].maxPoolEnergy;
+					if (flag4)
+					{
+						long num30 = excPool[num26].OutputCaps();
+						num27 += num30;
+						num23 = num27;
+						currentGeneratorCapacities[excPool[num26].subId] += num30;
+					}
+					else if (flag3)
+					{
+						num28 += excPool[num26].InputCaps();
+					}
+				}
+				DeepProfiler.EndSample(threadOrdinal, -2L);
+			}
+			List<int> generators = powerNetwork.generators;
+			int count4 = generators.Count;
+			int num31 = 0;
+			long num32 = 0L;
+			if (count4 > 0)
+			{
+				DeepProfiler.BeginSample(DPEntry.PowerGenerator, threadOrdinal, count4);
+				for (int l = 0; l < count4; l++)
+				{
+					num31 = generators[l];
+					ref PowerGeneratorComponent reference2 = ref genPool[num31];
+					if (reference2.wind)
+					{
+						num32 = reference2.EnergyCap_Wind(windStrength);
+						num23 += num32;
+					}
+					else if (reference2.photovoltaic)
+					{
+						if (flag2)
+						{
+							num32 = reference2.EnergyCap_PV(normalized.x, normalized.y, normalized.z, luminosity);
+							num23 += num32;
+						}
+						else
+						{
+							num32 = reference2.capacityCurrentTick;
+							num23 += num32;
+						}
+					}
+					else if (reference2.gamma)
+					{
+						num32 = reference2.EnergyCap_Gamma(response);
+						num23 += num32;
+					}
+					else if (reference2.geothermal)
+					{
+						num32 = reference2.EnergyCap_GTH();
+						num23 += num32;
+					}
+					else
+					{
+						num32 = reference2.EnergyCap_Fuel();
+						num23 += num32;
+						entitySignPool[reference2.entityId].signType = ((num32 <= 30) ? 8u : 0u);
+					}
+					currentGeneratorCapacities[reference2.subId] += num32;
+				}
+				DeepProfiler.EndSample(threadOrdinal, -2L);
+			}
+			num2 += num23 - num27;
+			long num33 = num23 - num12;
+			long num34 = 0L;
+			if (num33 > 0 && powerNetwork.exportDemandRatio > 0.0)
+			{
+				if (powerNetwork.exportDemandRatio > 1.0)
+				{
+					powerNetwork.exportDemandRatio = 1.0;
+				}
+				num34 = (long)((double)num33 * powerNetwork.exportDemandRatio + 0.5);
+				num33 -= num34;
+				num12 += num34;
+			}
+			powerNetwork.exportDemandRatio = 0.0;
+			num7 += num34;
+			powerNetwork.energyStored = 0L;
+			List<int> accumulators = powerNetwork.accumulators;
+			int count5 = accumulators.Count;
+			long num35 = 0L;
+			long num36 = 0L;
+			int num37 = 0;
+			if (count5 > 0)
+			{
+				DeepProfiler.BeginSample(DPEntry.PowerAccumulator, threadOrdinal, count5);
+				if (num33 >= 0)
+				{
+					for (int m = 0; m < count5; m++)
+					{
+						num37 = accumulators[m];
+						accPool[num37].curPower = 0L;
+						long num38 = accPool[num37].InputCap();
+						if (num38 > 0)
+						{
+							num38 = ((num38 < num33) ? num38 : num33);
+							accPool[num37].curEnergy += num38;
+							accPool[num37].curPower = num38;
+							num33 -= num38;
+							num35 += num38;
+							num5 += num38;
+						}
+						powerNetwork.energyStored += accPool[num37].curEnergy;
+						int entityId2 = accPool[num37].entityId;
+						entityAnimPool[entityId2].state = ((accPool[num37].curEnergy > 0) ? 1u : 0u);
+						entityAnimPool[entityId2].power = (float)((double)accPool[num37].curEnergy / (double)accPool[num37].maxEnergy);
+					}
+				}
+				else
+				{
+					long num39 = -num33;
+					for (int n = 0; n < count5; n++)
+					{
+						num37 = accumulators[n];
+						accPool[num37].curPower = 0L;
+						long num40 = accPool[num37].OutputCap();
+						if (num40 > 0)
+						{
+							num40 = ((num40 < num39) ? num40 : num39);
+							accPool[num37].curEnergy -= num40;
+							accPool[num37].curPower = -num40;
+							num39 -= num40;
+							num36 += num40;
+							num4 += num40;
+						}
+						powerNetwork.energyStored += accPool[num37].curEnergy;
+						int entityId3 = accPool[num37].entityId;
+						entityAnimPool[entityId3].state = ((accPool[num37].curEnergy > 0) ? 2u : 0u);
+						entityAnimPool[entityId3].power = (float)((double)accPool[num37].curEnergy / (double)accPool[num37].maxEnergy);
+					}
+				}
+				DeepProfiler.EndSample(threadOrdinal, -2L);
+			}
+			double num41 = ((num33 < num28) ? ((double)num33 / (double)num28) : 1.0);
+			if (count3 > 0)
+			{
+				DeepProfiler.BeginSample(DPEntry.PowerExchanger, threadOrdinal, count3);
+				for (int num42 = 0; num42 < count3; num42++)
+				{
+					num26 = exchangers[num42];
+					if (excPool[num26].state >= 1f && num41 >= 0.0)
+					{
+						long num43 = (long)(num41 * (double)excPool[num26].capsCurrentTick + 0.99999);
+						long remaining = ((num33 < num43) ? num33 : num43);
+						long num44 = excPool[num26].InputUpdate(remaining, entityAnimPool, productRegister, consumeRegister);
+						num33 -= num44;
+						num24 += num44;
+						num5 += num44;
+					}
+					else
+					{
+						excPool[num26].currEnergyPerTick = 0L;
+					}
+				}
+				DeepProfiler.EndSample(threadOrdinal, -2L);
+			}
+			long num45 = ((num23 < num12 + num24) ? (num23 + num35 + num24) : (num12 + num35 + num24));
+			double num46 = ((num45 < num27) ? ((double)num45 / (double)num27) : 1.0);
+			if (count3 > 0)
+			{
+				DeepProfiler.BeginSample(DPEntry.PowerExchanger, threadOrdinal, count3);
+				for (int num47 = 0; num47 < count3; num47++)
+				{
+					num26 = exchangers[num47];
+					if (excPool[num26].state <= -1f)
+					{
+						long num48 = (long)(num46 * (double)excPool[num26].capsCurrentTick + 0.99999);
+						long energyPay = ((num45 < num48) ? num45 : num48);
+						long num49 = excPool[num26].OutputUpdate(energyPay, entityAnimPool, productRegister, consumeRegister);
+						num25 += num49;
+						num4 += num49;
+						num45 -= num49;
+					}
+				}
+				DeepProfiler.EndSample(threadOrdinal, -2L);
+			}
+			powerNetwork.energyCapacity = num23 - num27;
+			powerNetwork.energyRequired = num12 - num34;
+			powerNetwork.energyExport = num34;
+			powerNetwork.energyServed = ((num23 + num36 < num12) ? (num23 + num36) : num12);
+			powerNetwork.energyAccumulated = num35 - num36;
+			powerNetwork.energyExchanged = num24 - num25;
+			powerNetwork.energyExchangedInputTotal = num24;
+			powerNetwork.energyExchangedOutputTotal = num25;
+			if (num34 > 0)
+			{
+				PlanetATField planetATField = factory.planetATField;
+				planetATField.energy += num34;
+				planetATField.atFieldRechargeCurrent += num34 * 60;
+			}
+			num23 += num36;
+			num12 += num35;
+			num6 += ((num23 >= num12) ? (num3 + num34) : num23);
+			long num50 = ((num25 - num12 > 0) ? (num25 - num12) : 0);
+			double num51 = ((num23 >= num12) ? 1.0 : ((double)num23 / (double)num12));
+			num12 += num24 - num50;
+			num23 -= num25;
+			double num52 = ((num23 > num12) ? ((double)num12 / (double)num23) : 1.0);
+			powerNetwork.consumerRatio = num51;
+			powerNetwork.generaterRatio = num52;
+			powerNetwork.energyDischarge = num36 + num25;
+			powerNetwork.energyCharge = num35 + num24;
+			float num53 = ((num23 > 0 || powerNetwork.energyStored > 0 || num25 > 0) ? ((float)num51) : 0f);
+			float num54 = ((num23 > 0 || powerNetwork.energyStored > 0 || num25 > 0) ? ((float)num52) : 0f);
+			networkServes[i] = num53;
+			networkGenerates[i] = num54;
+			if (count4 <= 0)
+			{
+				continue;
+			}
+			DeepProfiler.BeginSample(DPEntry.PowerGenerator, threadOrdinal, count4);
+			float num55 = 0f;
+			for (int num56 = 0; num56 < count4; num56++)
+			{
+				num31 = generators[num56];
+				ref PowerGeneratorComponent reference3 = ref genPool[num31];
+				int entityId4 = reference3.entityId;
+				long num57 = 0L;
+				float speed = 1f;
+				bool flag5 = !reference3.wind && !reference3.photovoltaic && !reference3.gamma && !reference3.geothermal;
+				if (flag5)
+				{
+					reference3.currentStrength = ((num45 > 0 && reference3.capacityCurrentTick > 0) ? 1 : 0);
+				}
+				if (num45 > 0 && reference3.productId == 0)
+				{
+					long num58 = (long)(num52 * (double)reference3.capacityCurrentTick + 0.99999);
+					num57 = ((num45 < num58) ? num45 : num58);
+					if (num57 > 0)
+					{
+						num45 -= num57;
+						if (flag5)
+						{
+							reference3.GenEnergyByFuel(num57, consumeRegister);
+							speed = 2f;
+						}
+					}
+				}
+				reference3.generateCurrentTick = num57;
+				if (reference3.wind)
+				{
+					speed = 0.7f;
+					entityAnimPool[entityId4].Step2((entityAnimPool[entityId4].power > 0.1f || num57 > 0) ? 1u : 0u, num, windStrength, speed);
+				}
+				else if (reference3.gamma)
+				{
+					bool keyFrame = (num31 + num11) % 90 == 0;
+					reference3.GameTick_Gamma(useIonLayer, useCata, keyFrame, factory, productRegister, consumeRegister);
+					entityAnimPool[entityId4].time += num;
+					if (entityAnimPool[entityId4].time > 1f)
+					{
+						entityAnimPool[entityId4].time--;
+					}
+					entityAnimPool[entityId4].power = (float)((double)reference3.capacityCurrentTick / (double)reference3.genEnergyPerTick);
+					entityAnimPool[entityId4].state = (uint)(((reference3.catalystPoint > 0 || reference3.catalystCount > 0) ? 1 : 0) | ((reference3.productId > 0) ? 2 : 0) | ((int)((long)reference3.curCatalystId & 0x3FFFL) << 2));
+					entityAnimPool[entityId4].working_length = entityAnimPool[entityId4].working_length * 0.99f + ((reference3.catalystPoint > 0) ? 0.01f : 0f);
+					if (isActive)
+					{
+						if (reference3.productCount >= 20f)
+						{
+							entitySignPool[entityId4].signType = 6u;
+						}
+						else
+						{
+							entitySignPool[entityId4].signType = 0u;
+						}
+					}
+				}
+				else if (reference3.fuelMask > 1)
+				{
+					num55 = (float)((double)entityAnimPool[entityId4].power * 0.98 + 0.02 * (double)((num57 > 0) ? 1 : 0));
+					if (num57 > 0 && num55 < 0f)
+					{
+						num55 = 0f;
+					}
+					entityAnimPool[entityId4].Step2((entityAnimPool[entityId4].power > 0.1f || num57 > 0) ? 1u : 0u, num, num55, speed);
+				}
+				else if (reference3.geothermal)
+				{
+					float num59 = reference3.warmup + reference3.warmupSpeed;
+					ref float warmup = ref reference3.warmup;
+					float num60;
+					if (num59 > 1f)
+					{
+						num60 = 1f;
+					}
+					else
+					{
+						num60 = ((num59 < 0f) ? 0f : num59);
+					}
+					warmup = num60;
+					entityAnimPool[entityId4].state = ((num57 > 0) ? 1u : 0u);
+					entityAnimPool[entityId4].Step(entityAnimPool[entityId4].state, num, 2f, 0f);
+					entityAnimPool[entityId4].working_length = reference3.warmup;
+					if (num57 > 0)
+					{
+						if (entityAnimPool[entityId4].power < 1f)
+						{
+							entityAnimPool[entityId4].power += num / 6f;
+						}
+					}
+					else if (entityAnimPool[entityId4].power > 0f)
+					{
+						entityAnimPool[entityId4].power -= num / 6f;
+					}
+					entityAnimPool[entityId4].prepare_length += MathF.PI * num / 8f;
+					if (entityAnimPool[entityId4].prepare_length > MathF.PI * 2f)
+					{
+						entityAnimPool[entityId4].prepare_length -= MathF.PI * 2f;
+					}
+				}
+				else
+				{
+					num55 = (float)((double)entityAnimPool[entityId4].power * 0.98 + 0.02 * (double)num57 / (double)reference3.genEnergyPerTick);
+					if (num57 > 0 && num55 < 0.2f)
+					{
+						num55 = 0.2f;
+					}
+					entityAnimPool[entityId4].Step2((entityAnimPool[entityId4].power > 0.1f || num57 > 0) ? 1u : 0u, num, num55, speed);
+				}
+			}
+			DeepProfiler.EndSample(threadOrdinal, -2L);
+		}
+		lock (factoryProductionStat)
+		{
+			factoryProductionStat.powerGenRegister = num2;
+			factoryProductionStat.powerConRegister = num3;
+			factoryProductionStat.powerDisRegister = num4;
+			factoryProductionStat.powerChaRegister = num5;
+			factoryProductionStat.energyConsumption += num6;
+			factoryProductionStat.powerExpRegister = num7;
+		}
+		if (isActive)
+		{
+			DeepProfiler.BeginSample(DPEntry.Warning, threadOrdinal, -1L);
+			for (int num61 = 0; num61 < netCursor; num61++)
+			{
+				PowerNetwork powerNetwork2 = netPool[num61];
+				if (powerNetwork2 == null || powerNetwork2.id != num61)
+				{
+					continue;
+				}
+				List<int> consumers2 = powerNetwork2.consumers;
+				int count6 = consumers2.Count;
+				if (num61 == 0)
+				{
+					for (int num62 = 0; num62 < count6; num62++)
+					{
+						entitySignPool[consumerPool[consumers2[num62]].entityId].signType = 1u;
+					}
+				}
+				else if (powerNetwork2.consumerRatio < 0.10000000149011612)
+				{
+					for (int num63 = 0; num63 < count6; num63++)
+					{
+						entitySignPool[consumerPool[consumers2[num63]].entityId].signType = 2u;
+					}
+				}
+				else if (powerNetwork2.consumerRatio < 0.5)
+				{
+					for (int num64 = 0; num64 < count6; num64++)
+					{
+						entitySignPool[consumerPool[consumers2[num64]].entityId].signType = 3u;
+					}
+				}
+				else
+				{
+					for (int num65 = 0; num65 < count6; num65++)
+					{
+						entitySignPool[consumerPool[consumers2[num65]].entityId].signType = 0u;
+					}
+				}
+			}
+			ObjectPool<MarkerComponent> markers = factory.digitalSystem.markers;
+			for (int num66 = 1; num66 < markers.cursor; num66++)
+			{
+				if (markers[num66] != null && markers[num66].id == num66 && markers[num66].offline)
+				{
+					entitySignPool[markers[num66].entityId].signType = 0u;
+				}
+			}
+			DeepProfiler.EndSample(threadOrdinal, -2L);
+		}
+		if (nodeCount > 0)
+		{
+			DeepProfiler.BeginSample(DPEntry.PowerNode, threadOrdinal, -1L);
+			for (int num67 = 1; num67 < nodeCursor; num67++)
+			{
+				if (nodePool[num67].id != num67)
+				{
+					continue;
+				}
+				int entityId5 = nodePool[num67].entityId;
+				int networkId = nodePool[num67].networkId;
+				if (nodePool[num67].isCharger)
+				{
+					float num68 = networkServes[networkId];
+					int num69 = nodePool[num67].requiredEnergy - nodePool[num67].idleEnergyPerTick;
+					if (nodePool[num67].coverRadius < 20f)
+					{
+						entityAnimPool[entityId5].StepPoweredClamped(num68, num, (num69 <= 0) ? 1u : 2u);
+					}
+					else
+					{
+						entityAnimPool[entityId5].StepPoweredClamped2(num68, num, (num69 <= 0) ? 1u : 2u);
+					}
+					if (num69 <= 0 || entityAnimPool[entityId5].state != 2)
+					{
+						continue;
+					}
+					lock (mecha)
+					{
+						num69 = (int)((float)num69 * num68);
+						mecha.coreEnergy += num69;
+						mecha.MarkEnergyChange(2, num69);
+						mecha.AddChargerDevice(entityId5);
+						if (mecha.coreEnergy > mecha.coreEnergyCap)
+						{
+							mecha.coreEnergy = mecha.coreEnergyCap;
+						}
+					}
+				}
+				else if (entityPool[entityId5].powerGenId == 0 && entityPool[entityId5].powerAccId == 0 && entityPool[entityId5].powerExcId == 0)
+				{
+					float num70 = networkServes[networkId];
+					entityAnimPool[entityId5].Step2((num70 > 0.1f) ? 1u : 0u, num, (float)((double)entityAnimPool[entityId5].power * 0.97 + 0.03 * (double)num70), 0.4f);
+				}
+			}
+			DeepProfiler.EndSample(threadOrdinal, -2L);
+		}
+		long currentCounter = stopwatch.currentCounter;
+		totalPowerSystemWeight = (int)((currentCounter > 10000000) ? 10000000 : currentCounter);
+	}
+
+	public void SetExchangerBelt(int excId, int beltId, int slot, bool isOutput)
+	{
+		if (slot >= 0 && slot <= 3 && excId != 0 && excPool[excId].id == excId && beltId != 0)
+		{
+			excPool[excId].AlterBelt(slot, beltId, isOutput);
+		}
+	}
+
+	public void DisconnectToExchanger(int excId, int removingBeltId)
+	{
+		if (excId != 0 && excPool[excId].id == excId && removingBeltId != 0)
+		{
+			if (excPool[excId].belt0 == removingBeltId)
+			{
+				excPool[excId].AlterBelt(0, 0, isOutput: false);
+			}
+			if (excPool[excId].belt1 == removingBeltId)
+			{
+				excPool[excId].AlterBelt(1, 0, isOutput: false);
+			}
+			if (excPool[excId].belt2 == removingBeltId)
+			{
+				excPool[excId].AlterBelt(2, 0, isOutput: false);
+			}
+			if (excPool[excId].belt3 == removingBeltId)
+			{
+				excPool[excId].AlterBelt(3, 0, isOutput: false);
+			}
+		}
+	}
+
+	public void DebugGUI()
+	{
+		DGUI.Pool("Nodes", nodePool, nodeCapacity, nodeCursor, nodeRecycle, 0, nodeRecycleCursor);
+		DGUI.Pool("Generators", genPool, genCapacity, genCursor, genRecycle, 0, genRecycleCursor);
+		DGUI.Pool("Consumers", consumerPool, consumerCapacity, consumerCursor, consumerRecycle, 0, consumerRecycleCursor);
+		DGUI.Pool("Accumulators", accPool, accCapacity, accCursor, accRecycle, 0, accRecycleCursor);
+		DGUI.Pool("ExChangers", excPool, excCapacity, excCursor, excRecycle, 0, excRecycleCursor);
+		DGUI.Pool("Networks", netPool, netCapacity, netCursor, netRecycle, 0, netRecycleCursor);
+	}
+
+	public void DrawDebugLine()
+	{
+		for (int i = 1; i < netCursor; i++)
+		{
+			PowerNetwork powerNetwork = netPool[i];
+			if (powerNetwork == null || powerNetwork.id != i)
+			{
+				continue;
+			}
+			foreach (Node node in powerNetwork.nodes)
+			{
+				Vector3 start = new Vector3(node.x, node.y, node.z);
+				start *= 1.01f;
+				foreach (Node conn in node.conns)
+				{
+					if (node.id <= conn.id)
+					{
+						Vector3 end = new Vector3(conn.x, conn.y, conn.z);
+						end *= 1.01f;
+						if (node.genId > 0 || conn.genId > 0)
+						{
+							Debug.DrawLine(start, end, Color.green);
+						}
+						else if (node.accId > 0 || conn.accId > 0)
+						{
+							Debug.DrawLine(start, end, Color.yellow);
+						}
+						else
+						{
+							Debug.DrawLine(start, end, Color.cyan);
+						}
+					}
+				}
+				foreach (int consumer in node.consumers)
+				{
+					Vector3 plugPos = consumerPool[consumer].plugPos;
+					plugPos *= 1.005f;
+					Debug.DrawLine(start, plugPos, Color.red);
+				}
+			}
+		}
+	}
+
+	public int GetPowerSystemWeight()
+	{
+		return totalPowerSystemWeight;
+	}
+
+	public int CalculatePowerSystemWeight()
+	{
+		totalPowerSystemWeight = 0;
+		for (int i = 1; i < netCursor; i++)
+		{
+			PowerNetwork powerNetwork = netPool[i];
+			totalPowerSystemWeight += powerNetwork.consumers.Count * 3;
+			totalPowerSystemWeight += powerNetwork.nodes.Count * 4;
+			totalPowerSystemWeight += powerNetwork.exchangers.Count * 5;
+			totalPowerSystemWeight += powerNetwork.generators.Count * 6;
+			totalPowerSystemWeight += powerNetwork.accumulators.Count * 7;
+		}
+		return totalPowerSystemWeight;
+	}
+
+	public float CalculateGeothermalStrength(Vector3 pos, Quaternion rot, int baseRuinId)
+	{
+		float num = 0f;
+		if (planet.waterItemId == -1 && baseRuinId == 0)
+		{
+			PlanetData planetData = null;
+			PlanetRawData data;
+			if (!planet.loaded)
+			{
+				planetData = PlanetData.GetUnloadedCopy(planet);
+				planetData.RegenerateRawDataTerrainOnlyImmediately();
+				data = planetData.data;
+			}
+			else
+			{
+				data = planet.data;
+			}
+			for (int i = 0; i < gthDetectionPos.Length; i++)
+			{
+				float num2 = 196f - data.QueryModifiedHeight(pos);
+				if (i < 2)
+				{
+					num += Mathf.Clamp(num2 * ((num2 > 0f) ? 0.8f : 0.9f), -0.9f, 0.3f) * 0.1f;
+					continue;
+				}
+				num2 = 196f - data.QueryModifiedHeight(pos + rot * gthDetectionPos[i]);
+				num += Mathf.Clamp(num2 * ((num2 > 0f) ? 0.8f : 0.9f), -0.9f, 0.3f) * 0.08f;
+				num2 = 196f - data.QueryModifiedHeight(pos + rot * gthDetectionPos[i] * 2f);
+				num += Mathf.Clamp(num2 * ((num2 > 0f) ? 0.8f : 0.9f), -0.9f, 0.3f) * 0.02f;
+			}
+			num++;
+			PlanetData.ReleaseCopy(planetData);
+		}
+		else
+		{
+			int num3 = -factory.GetRuinData(baseRuinId).lifeTime - 1;
+			if (num3 < 0)
+			{
+				num3 = 0;
+			}
+			num = 3f + (float)num3 * 0.1f;
+		}
+		return num;
+	}
+
+	public void SetGeothermalAffectStrength(int newEnemyId, int removeEnemyId)
+	{
+		if (planet.waterItemId != -1 || (newEnemyId <= 0 && removeEnemyId <= 0))
+		{
+			return;
+		}
+		bool flag = removeEnemyId > 0;
+		int num = (flag ? removeEnemyId : newEnemyId);
+		float num2 = 64f;
+		ref EnemyData reference = ref factory.enemyPool[num];
+		if (reference.dynamic)
+		{
+			return;
+		}
+		Vector3 vector = reference.pos;
+		short owner = reference.owner;
+		uint mask = SimpleHash.GenerateHashMask(vector.x, vector.y, vector.z);
+		EntityData[] entityPool = factory.entityPool;
+		EnemyData[] enemyPool = factory.enemyPool;
+		int enemyCursor = factory.enemyCursor;
+		for (int i = 1; i < genCursor; i++)
+		{
+			ref PowerGeneratorComponent reference2 = ref genPool[i];
+			if (!reference2.geothermal || reference2.id != i)
+			{
+				continue;
+			}
+			ref EntityData reference3 = ref entityPool[reference2.entityId];
+			if (!reference3.simpleHash.MaskPass(mask) || (reference3.pos - vector).sqrMagnitude > num2)
+			{
+				continue;
+			}
+			float num3 = 1f;
+			for (int j = 1; j < enemyCursor; j++)
+			{
+				ref EnemyData reference4 = ref enemyPool[j];
+				if (!reference4.dynamic && reference4.owner == owner && (!flag || j != num))
+				{
+					float sqrMagnitude = (reference3.pos - (Vector3)reference4.pos).sqrMagnitude;
+					if (sqrMagnitude <= 4f)
+					{
+						num3 = 0f;
+						break;
+					}
+					if (sqrMagnitude <= num2)
+					{
+						float num4 = (Mathf.Sqrt(sqrMagnitude) - 2f) / 6f;
+						num3 *= num4 * num4;
+					}
+				}
+			}
+			reference2.gthAffectStrength = num3;
+		}
+	}
+}

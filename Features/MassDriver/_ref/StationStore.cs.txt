@@ -1,0 +1,98 @@
+using System;
+using System.IO;
+
+[Serializable]
+public struct StationStore
+{
+	public int itemId;
+
+	public int count;
+
+	public int inc;
+
+	public int localOrder;
+
+	public int remoteOrder;
+
+	public int max;
+
+	public int keepMode;
+
+	public float keepIncRatio;
+
+	public ELogisticStorage localLogic;
+
+	public ELogisticStorage remoteLogic;
+
+	public int totalOrdered => localOrder + remoteOrder;
+
+	public int localSupplyCount => count + localOrder;
+
+	public int localDemandCount => max - (count + localOrder);
+
+	public int remoteSupplyCount => count + remoteOrder;
+
+	public int remoteDemandCount => max - (count + remoteOrder);
+
+	public int totalSupplyCount => count + localOrder + remoteOrder;
+
+	public int totalDemandCount => max - (count + localOrder + remoteOrder);
+
+	public StationStore(int _id, int _count, int _inc, int _localOrder, int _remoteOrder, int _max, ELogisticStorage _localLogic, ELogisticStorage _remoteLogic)
+	{
+		itemId = _id;
+		count = _count;
+		inc = _inc;
+		localOrder = _localOrder;
+		remoteOrder = _remoteOrder;
+		max = _max;
+		keepMode = 0;
+		keepIncRatio = 0f;
+		localLogic = _localLogic;
+		remoteLogic = _remoteLogic;
+	}
+
+	public void Export(BinaryWriter w)
+	{
+		w.Write(2);
+		w.Write(itemId);
+		w.Write(count);
+		w.Write(inc);
+		w.Write(localOrder);
+		w.Write(remoteOrder);
+		w.Write(max + ((keepMode > 0) ? (keepMode * 100000000) : 0));
+		w.Write(keepIncRatio);
+		w.Write((int)localLogic);
+		w.Write((int)remoteLogic);
+	}
+
+	public void Import(BinaryReader r)
+	{
+		int num = r.ReadInt32();
+		itemId = r.ReadInt32();
+		count = r.ReadInt32();
+		if (num >= 1)
+		{
+			inc = r.ReadInt32();
+		}
+		else
+		{
+			inc = 0;
+		}
+		localOrder = r.ReadInt32();
+		remoteOrder = r.ReadInt32();
+		max = r.ReadInt32();
+		if (max < 0)
+		{
+			max = 0;
+		}
+		else if (max >= 100000000)
+		{
+			keepMode = max / 100000000;
+			max %= 100000000;
+		}
+		keepIncRatio = ((num >= 2) ? r.ReadSingle() : 0f);
+		localLogic = (ELogisticStorage)r.ReadInt32();
+		remoteLogic = (ELogisticStorage)r.ReadInt32();
+	}
+}

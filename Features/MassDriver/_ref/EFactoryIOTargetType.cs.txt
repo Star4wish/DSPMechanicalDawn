@@ -1,0 +1,14 @@
+public enum EFactoryIOTargetType : uint
+{
+	None = 0u,
+	Belt = 16777216u,
+	Assembler = 33554432u,
+	Ejector = 50331648u,
+	Silo = 67108864u,
+	Storage = 83886080u,
+	Station = 100663296u,
+	Lab = 117440512u,
+	PowerGen = 134217728u,
+	TypeMask = 4278190080u,
+	IdMask = 16777215u
+}

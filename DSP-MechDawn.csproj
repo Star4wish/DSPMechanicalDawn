@@ -1,0 +1,56 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <AssemblyName>DSP-MechDawn</AssemblyName>
+    <RootNamespace>DSPMechDawn</RootNamespace>
+
+    <Version>0.1.0</Version>
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion>
+    <InformationalVersion>0.1.0</InformationalVersion>
+
+    <Company>DSP-MechDawn</Company>
+    <Product>DSP-MechDawn</Product>
+    <AssemblyTitle>DSP-MechDawn</AssemblyTitle>
+    <Description>机械黎明 — 从矿石到终极电站的全产业科技树扩展（135 配方 / 65 物品 / 41 科技 / 9 建筑）</Description>
+
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <DebugType>none</DebugType>
+    <Optimize>true</Optimize>
+    <Deterministic>true</Deterministic>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <DSPGameDir Condition="'$(DSPGameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Dyson Sphere Program</DSPGameDir>
+    <DSPManagedDir>$(DSPGameDir)\DSPGAME_Data\Managed</DSPManagedDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 各特性目录里的反编译参考/临时文件不参与编译（_ref 用 .txt，_scratch 一律排除）。 -->
+    <Compile Remove="Features\**\_scratch\**\*.cs" />
+    <Compile Remove="Features\**\_ref\**\*.cs" />
+    <Compile Remove="obj\**\*.cs" />
+    <Compile Remove="bin\**\*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BepInEx.Analyzers" Version="1.0.8" PrivateAssets="all" />
+    <PackageReference Include="BepInEx.Core" Version="5.4.21" />
+    <PackageReference Include="BepInEx.PluginInfoProps" Version="1.1.0" PrivateAssets="all" />
+    <PackageReference Include="DysonSphereProgram.GameLibs" Version="0.10.35.29088-r.0" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="DysonSphereProgram.Modding.CommonAPI" Version="1.6.5" ExcludeAssets="runtime" />
+    <PackageReference Include="HarmonyX" Version="2.7.0" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.2" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup Condition="Exists('$(DSPManagedDir)')">
+    <Reference Include="$(DSPManagedDir)\UnityEngine*.dll" Exclude="$(DSPManagedDir)\UnityEngine.UI.dll" Private="false" />
+  </ItemGroup>
+
+</Project>

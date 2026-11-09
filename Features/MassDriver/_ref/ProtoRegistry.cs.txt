@@ -1,0 +1,902 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CommonAPI.Patches;
+using CommonAPI.Systems.ModLocalization;
+using HarmonyLib;
+using UnityEngine;
+using xiaoye97;
+
+namespace CommonAPI.Systems;
+
+public class ProtoRegistry : BaseSubmodule
+{
+	public const string UNKNOWN_MOD = "Unknown";
+
+	internal static string currentMod = "";
+
+	internal static Dictionary<int, ItemProto> items = new Dictionary<int, ItemProto>();
+
+	internal static Dictionary<int, IconDesc> itemIconDescs = new Dictionary<int, IconDesc>();
+
+	internal static Dictionary<int, int> itemUpgradeList = new Dictionary<int, int>();
+
+	internal static Dictionary<int, RecipeProto> recipes = new Dictionary<int, RecipeProto>();
+
+	internal static Dictionary<int, RecipeProto> recipeReplace = new Dictionary<int, RecipeProto>();
+
+	internal static Dictionary<int, TechProto> techs = new Dictionary<int, TechProto>();
+
+	internal static Dictionary<int, List<TechProto>> techUpdateList = new Dictionary<int, List<TechProto>>();
+
+	internal static Dictionary<int, ModelProto> models = new Dictionary<int, ModelProto>();
+
+	internal static Dictionary<string, LodMaterials> modelMats = new Dictionary<string, LodMaterials>();
+
+	internal static Dictionary<int, AudioProto> audios = new Dictionary<int, AudioProto>();
+
+	internal static Dictionary<int, MIDIProto> midiProtos = new Dictionary<int, MIDIProto>();
+
+	internal static Dictionary<int, SignalProto> signals = new Dictionary<int, SignalProto>();
+
+	internal static List<ResourceData> modResources = new List<ResourceData>();
+
+	internal static int[] textureNames;
+
+	internal static string[] spriteFileExtensions;
+
+	internal static string[] audioClipFileExtensions;
+
+	internal static ProtoRegistry Instance => CommonAPIPlugin.GetModuleInstance<ProtoRegistry>();
+
+	internal override Type[] Dependencies => new Type[2]
+	{
+		typeof(PickerExtensionsSystem),
+		typeof(LocalizationModule)
+	};
+
+	public static event Action onLoadingFinished;
+
+	internal override void SetHooks()
+	{
+		CommonAPIPlugin.harmony.PatchAll(typeof(ResourcesPatch));
+		CommonAPIPlugin.harmony.PatchAll(typeof(StorageComponentPatch));
+		CommonAPIPlugin.harmony.PatchAll(typeof(UIBuildMenuPatch));
+		CommonAPIPlugin.harmony.PatchAll(typeof(VertaBufferPatch));
+		CommonAPIPlugin.harmony.PatchAll(typeof(IconSetPatch));
+		CommonAPIPlugin.harmony.PatchAll(typeof(GameMain_Patch));
+		CommonAPIPlugin.harmony.PatchAll(typeof(ProtoSet_Patch));
+	}
+
+	internal override void Load()
+	{
+		int num = Shader.PropertyToID("_MainTex");
+		int num2 = Shader.PropertyToID("_NormalTex");
+		int num3 = Shader.PropertyToID("_MS_Tex");
+		int num4 = Shader.PropertyToID("_EmissionTex");
+		int num5 = Shader.PropertyToID("_EmissionJitterTex");
+		textureNames = new int[5] { num, num2, num3, num4, num5 };
+		spriteFileExtensions = new string[3] { ".jpg", ".png", ".tif" };
+		audioClipFileExtensions = new string[4] { ".mp3", ".ogg", ".waw", ".aif" };
+		LDBTool.PostAddDataAction = (Action)Delegate.Combine(LDBTool.PostAddDataAction, new Action(OnPostAdd));
+		LDBTool.EditDataAction = (Action<Proto>)Delegate.Combine(LDBTool.EditDataAction, new Action<Proto>(EditProto));
+	}
+
+	internal override void PostLoad()
+	{
+		LocalizationModule.RegisterTranslation("ModItemMissingWarnTitle", "Missing mod machines");
+		LocalizationModule.RegisterTranslation("ModItemMissingWarnDesc", "Following mods had missing machines that were removed from your save:");
+	}
+
+	public static void AddResource(ResourceData resource)
+	{
+		Instance.ThrowIfNotLoaded();
+		modResources.Add(resource);
+	}
+
+	public static IDisposable StartModLoad(string modGUID)
+	{
+		Instance.ThrowIfNotLoaded();
+		if (currentMod.Equals(""))
+		{
+			currentMod = modGUID;
+			return new ModLoadState(modGUID);
+		}
+		throw new ArgumentException("Invalid request! Mod " + modGUID + " is trying to start it's loading phase, while " + currentMod + " is still loading. Please report this to " + modGUID + " author!");
+	}
+
+	private static void OnPostAdd()
+	{
+		try
+		{
+			foreach (KeyValuePair<int, ModelProto> model in models)
+			{
+				model.Value.Preload();
+				PrefabDesc prefabDesc = model.Value.prefabDesc;
+				if (((Proto)model.Value).ID > LDB.models.modelArray.Length)
+				{
+					Array.Resize(ref LDB.models.modelArray, ((Proto)model.Value).ID + 64);
+				}
+				if (!modelMats.ContainsKey(model.Value.PrefabPath))
+				{
+					LDB.models.modelArray[((Proto)model.Value).ID] = model.Value;
+					continue;
+				}
+				LodMaterials lodMaterials = modelMats[model.Value.PrefabPath];
+				for (int i = 0; i < prefabDesc.lodCount; i++)
+				{
+					for (int j = 0; j < prefabDesc.lodMaterials[i].Length; j++)
+					{
+						if (lodMaterials.HasLod(i))
+						{
+							prefabDesc.lodMaterials[i][j] = lodMaterials[i][j];
+						}
+					}
+				}
+				LDB.models.modelArray[((Proto)model.Value).ID] = model.Value;
+			}
+			foreach (KeyValuePair<int, ItemProto> item in items)
+			{
+				item.Value.Preload(item.Value.index);
+			}
+			foreach (KeyValuePair<int, RecipeProto> recipe in recipes)
+			{
+				recipe.Value.Preload(recipe.Value.index);
+			}
+			foreach (KeyValuePair<int, TechProto> tech in techs)
+			{
+				tech.Value.Preload();
+				tech.Value.Preload2();
+			}
+			foreach (KeyValuePair<int, List<TechProto>> techUpdate in techUpdateList)
+			{
+				TechProto val = ((ProtoSet<TechProto>)(object)LDB.techs).Select(techUpdate.Key);
+				val.postTechArray = CollectionExtensions.AddRangeToArray<TechProto>(val.postTechArray, techUpdate.Value.ToArray());
+			}
+			foreach (KeyValuePair<int, AudioProto> audio in audios)
+			{
+				audio.Value.Preload();
+				int value = ((ProtoSet<AudioProto>)(object)LDB.audios).dataIndices[((Proto)audio.Value).ID];
+				LDB.audios.nameIndices.Add(((Proto)audio.Value).Name, value);
+			}
+			foreach (KeyValuePair<int, MIDIProto> midiProto in midiProtos)
+			{
+				midiProto.Value.Preload();
+			}
+			foreach (KeyValuePair<int, SignalProto> signal in signals)
+			{
+				signal.Value.Preload();
+				signal.Value.description = Localization.Translate(signal.Value.description);
+			}
+			CommonAPIPlugin.logger.LogInfo("Reinit cached data!");
+			ItemProto.InitFuelNeeds();
+			ItemProto.InitFluids();
+			ItemProto.InitItemIds();
+			ItemProto.InitItemIndices();
+			SpaceSector.PrefabDescByModelIndex = null;
+			SpaceSector.InitPrefabDescArray();
+			PlanetFactory.PrefabDescByModelIndex = null;
+			PlanetFactory.InitPrefabDescArray();
+			onLoadingFinished?.Invoke();
+			CommonAPIPlugin.logger.LogInfo("Post loading is complete!");
+		}
+		catch (Exception ex)
+		{
+			CommonAPIPlugin.logger.LogError("Error initializing proto data!\n" + ex.Message + ", stacktrace:\n" + ex.StackTrace);
+		}
+	}
+
+	private static void EditProto(Proto proto)
+	{
+		ItemProto val = (ItemProto)(object)((proto is ItemProto) ? proto : null);
+		if (val != null)
+		{
+			if (itemUpgradeList.ContainsKey(((Proto)val).ID))
+			{
+				val.Grade = itemUpgradeList[((Proto)val).ID];
+				CommonAPIPlugin.logger.LogDebug($"Changing grade of {((Proto)val).name} to {val.Grade}");
+			}
+			if (val.Grade == 0 || items.ContainsKey(((Proto)val).ID))
+			{
+				return;
+			}
+			{
+				foreach (KeyValuePair<int, ItemProto> item in items)
+				{
+					if (item.Value.Grade != 0 && item.Value.Upgrades != null && val.Grade <= item.Value.Upgrades.Length && item.Value.Upgrades[val.Grade - 1] == ((Proto)val).ID)
+					{
+						val.Upgrades = item.Value.Upgrades;
+						CommonAPIPlugin.logger.LogDebug("Updating upgrade list of " + ((Proto)val).name + " to " + GeneralExtensions.Join<int>((IEnumerable<int>)val.Upgrades, (Func<int, string>)null, ", "));
+					}
+				}
+				return;
+			}
+		}
+		RecipeProto destination = (RecipeProto)(object)((proto is RecipeProto) ? proto : null);
+		if (destination != null && recipeReplace.ContainsKey(((Proto)destination).ID))
+		{
+			RecipeProto source = recipeReplace[((Proto)destination).ID];
+			source.CopyPropsTo<RecipeProto, RecipeProto>(ref destination);
+			destination.Preload(destination.index);
+		}
+	}
+
+	public static Material CreateMaterial(string shaderName, string materialName, string color, string[] textures, string[] keywords)
+	{
+		return CreateMaterial(shaderName, materialName, color, textures, keywords, null);
+	}
+
+	public static Material CreateMaterial(string shaderName, string materialName, string color, string[] textures)
+	{
+		return CreateMaterial(shaderName, materialName, color, textures, null, null);
+	}
+
+	public static Material CreateMaterial(string shaderName, string materialName, string color)
+	{
+		return CreateMaterial(shaderName, materialName, color, null, null, null);
+	}
+
+	public static Material CreateMaterial(string shaderName, string materialName, string color, string[] textures, string[] keywords, int[] textureIDs)
+	{
+		//IL_000b: Unknown result type (might be due to invalid IL or missing references)
+		Color color2 = default;
+		ColorUtility.TryParseHtmlString(color, ref color2);
+		return CreateMaterial(shaderName, materialName, color2, textures, keywords, textureIDs);
+	}
+
+	public static Material CreateMaterial(string shaderName, string materialName, Color color, string[] textures, string[] keywords)
+	{
+		//IL_0002: Unknown result type (might be due to invalid IL or missing references)
+		return CreateMaterial(shaderName, materialName, color, textures, keywords, null);
+	}
+
+	public static Material CreateMaterial(string shaderName, string materialName, Color color, string[] textures)
+	{
+		//IL_0002: Unknown result type (might be due to invalid IL or missing references)
+		return CreateMaterial(shaderName, materialName, color, textures, null, null);
+	}
+
+	public static Material CreateMaterial(string shaderName, string materialName, Color color)
+	{
+		//IL_0002: Unknown result type (might be due to invalid IL or missing references)
+		return CreateMaterial(shaderName, materialName, color, null, null, null);
+	}
+
+	public static Material CreateMaterial(string shaderName, string materialName, Color color, string[] textures, string[] keywords, int[] textureIDs)
+	{
+		//IL_0010: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0016: Expected Obj, but got Unknown
+		//IL_0031: Unknown result type (might be due to invalid IL or missing references)
+		Instance.ThrowIfNotLoaded();
+		Material val = new Material(Shader.Find(shaderName));
+		val.shaderKeywords = keywords ?? new string[1] { "_ENABLE_VFINST" };
+		val.color = color;
+		((Object)val).name = materialName;
+		Material val2 = val;
+		if (textures == null)
+		{
+			return val2;
+		}
+		int[] array = textureIDs ?? textureNames;
+		for (int i = 0; i < textures.Length; i++)
+		{
+			if (i < array.Length && !textures[i].Equals(""))
+			{
+				Texture2D val3 = Resources.Load<Texture2D>(textures[i]);
+				val2.SetTexture(array[i], (Texture)(object)val3);
+			}
+		}
+		return val2;
+	}
+
+	public static int GetGridIndex(int tab, int x, int y)
+	{
+		return tab * 1000 + y * 100 + x;
+	}
+
+	public static ModelProto RegisterModel(int id, string prefabPath, Material[] mats = null, int rendererType = 0)
+	{
+		//IL_000a: Unknown result type (might be due to invalid IL or missing references)
+		//IL_000f: Unknown result type (might be due to invalid IL or missing references)
+		//IL_001c: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0023: Unknown result type (might be due to invalid IL or missing references)
+		//IL_002a: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0032: Expected Obj, but got Unknown
+		Instance.ThrowIfNotLoaded();
+		ModelProto val = new ModelProto
+		{
+			Name = id.ToString(),
+			PrefabPath = prefabPath,
+			ID = id,
+			RendererType = rendererType
+		};
+		LDBTool.PreAddProto((Proto)(object)val);
+		models.Add(((Proto)val).ID, val);
+		if (mats != null)
+		{
+			modelMats.Add(prefabPath, new LodMaterials(mats));
+		}
+		return val;
+	}
+
+	public static ModelProto RegisterModel(int id, ItemProto proto, string prefabPath, Material[] mats, int[] descFields, int buildIndex)
+	{
+		return RegisterModel(id, proto, prefabPath, mats, descFields, buildIndex, 0, new int[0], 0);
+	}
+
+	public static ModelProto RegisterModel(int id, ItemProto proto, string prefabPath, Material[] mats, int[] descFields, int buildIndex, int grade, int[] upgradesIDs)
+	{
+		return RegisterModel(id, proto, prefabPath, mats, descFields, buildIndex, grade, upgradesIDs, 0);
+	}
+
+	public static ModelProto RegisterModel(int id, ItemProto proto, string prefabPath, Material[] mats, int[] descFields, int buildIndex, int grade, int[] upgradesIDs, int rendererType)
+	{
+		//IL_000a: Unknown result type (might be due to invalid IL or missing references)
+		//IL_000f: Unknown result type (might be due to invalid IL or missing references)
+		//IL_001c: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0023: Unknown result type (might be due to invalid IL or missing references)
+		//IL_002a: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0033: Expected Obj, but got Unknown
+		Instance.ThrowIfNotLoaded();
+		ModelProto val = new ModelProto
+		{
+			Name = id.ToString(),
+			PrefabPath = prefabPath,
+			ID = id,
+			RendererType = rendererType
+		};
+		AddModelToItemProto(val, proto, descFields, buildIndex, grade, upgradesIDs);
+		LDBTool.PreAddProto((Proto)(object)val);
+		models.Add(((Proto)val).ID, val);
+		if (mats != null)
+		{
+			modelMats.Add(prefabPath, new LodMaterials(mats));
+		}
+		return val;
+	}
+
+	public static void AddLodMaterials(string prefabPath, int lod, Material[] mats)
+	{
+		Instance.ThrowIfNotLoaded();
+		if (modelMats.ContainsKey(prefabPath))
+		{
+			LodMaterials lodMaterials = modelMats[prefabPath];
+			lodMaterials.AddLod(lod, mats);
+		}
+		else
+		{
+			modelMats.Add(prefabPath, new LodMaterials(lod, mats));
+		}
+	}
+
+	public static void AddModelToItemProto(ModelProto model, ItemProto item, int[] descFields, int buildIndex)
+	{
+		AddModelToItemProto(model, item, descFields, buildIndex, 0, new int[0]);
+	}
+
+	public static void AddModelToItemProto(ModelProto model, ItemProto item, int[] descFields, int buildIndex, int grade, int[] upgradesIDs)
+	{
+		//IL_000c: Unknown result type (might be due to invalid IL or missing references)
+		Instance.ThrowIfNotLoaded();
+		item.Type = (EItemType)6;
+		item.ModelIndex = ((Proto)model).ID;
+		item.ModelCount = 1;
+		item.BuildIndex = buildIndex;
+		item.BuildMode = 1;
+		item.IsEntity = true;
+		item.CanBuild = true;
+		item.DescFields = descFields;
+		if (grade != 0 && upgradesIDs != null)
+		{
+			item.Grade = grade;
+			for (int i = 0; i < upgradesIDs.Length; i++)
+			{
+				int num = upgradesIDs[i];
+				if (num != 0 && !itemUpgradeList.ContainsKey(num))
+				{
+					itemUpgradeList.Add(num, i + 1);
+				}
+			}
+			upgradesIDs[grade - 1] = ((Proto)item).ID;
+			item.Upgrades = upgradesIDs;
+		}
+		else
+		{
+			item.Upgrades = new int[0];
+		}
+		if (currentMod.Equals(""))
+		{
+			ModProtoHistory.AddModMachine("Unknown", ((Proto)item).ID);
+		}
+		else
+		{
+			ModProtoHistory.AddModMachine(currentMod, ((Proto)item).ID);
+		}
+	}
+
+	public static ItemProto RegisterItem(int id, string name, string description, string iconPath, int gridIndex, int stackSize, EItemType type)
+	{
+		//IL_0008: Unknown result type (might be due to invalid IL or missing references)
+		return RegisterItem(id, name, description, iconPath, gridIndex, stackSize, type, null);
+	}
+
+	public static ItemProto RegisterItem(int id, string name, string description, string iconPath, int gridIndex, int stackSize)
+	{
+		return RegisterItem(id, name, description, iconPath, gridIndex, stackSize, (EItemType)2, null);
+	}
+
+	public static ItemProto RegisterItem(int id, string name, string description, string iconPath, int gridIndex)
+	{
+		return RegisterItem(id, name, description, iconPath, gridIndex, 50, (EItemType)2, null);
+	}
+
+	public static ItemProto RegisterItem(int id, string name, string description, string iconPath, int gridIndex, int stackSize, EItemType type, IconDesc beltItemDesc)
+	{
+		//IL_001f: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0025: Expected Obj, but got Unknown
+		//IL_0026: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0028: Unknown result type (might be due to invalid IL or missing references)
+		//IL_000e: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0013: Unknown result type (might be due to invalid IL or missing references)
+		Instance.ThrowIfNotLoaded();
+		if (beltItemDesc == null)
+		{
+			beltItemDesc = GetDefaultIconDesc(Color.gray, Color.gray);
+		}
+		ItemProto val = new ItemProto();
+		val.Type = type;
+		val.StackSize = stackSize;
+		val.FuelType = 0;
+		val.IconPath = iconPath;
+		((Proto)val).Name = name;
+		val.Description = description;
+		val.GridIndex = gridIndex;
+		val.DescFields = new int[1] { 1 };
+		((Proto)val).ID = id;
+		ItemProto val2 = val;
+		LDBTool.PreAddProto((Proto)(object)val2);
+		items.Add(((Proto)val2).ID, val2);
+		itemIconDescs.Add(((Proto)val2).ID, beltItemDesc);
+		return val2;
+	}
+
+	public static IconDesc GetDefaultIconDesc(Color faceColor, Color sideColor)
+	{
+		//IL_0000: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0005: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0006: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0007: Unknown result type (might be due to invalid IL or missing references)
+		//IL_000c: Unknown result type (might be due to invalid IL or missing references)
+		//IL_000d: Unknown result type (might be due to invalid IL or missing references)
+		//IL_000e: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0013: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0014: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0019: Unknown result type (might be due to invalid IL or missing references)
+		//IL_001e: Unknown result type (might be due to invalid IL or missing references)
+		//IL_001f: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0024: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0029: Unknown result type (might be due to invalid IL or missing references)
+		//IL_003e: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0043: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0048: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0053: Unknown result type (might be due to invalid IL or missing references)
+		//IL_005e: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0069: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0075: Expected Obj, but got Unknown
+		return new IconDesc
+		{
+			faceColor = faceColor,
+			sideColor = sideColor,
+			faceEmission = Color.black,
+			sideEmission = Color.black,
+			iconEmission = new Color(0.2f, 0.2f, 0.2f, 1f),
+			metallic = 0.8f,
+			smoothness = 0.5f,
+			solidAlpha = 1f,
+			iconAlpha = 1f
+		};
+	}
+
+	public static IconDesc GetDefaultIconDesc(Color faceColor, Color sideColor, Color faceEmission, Color sideEmission)
+	{
+		//IL_0000: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0001: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0009: Unknown result type (might be due to invalid IL or missing references)
+		//IL_000a: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0010: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0011: Unknown result type (might be due to invalid IL or missing references)
+		IconDesc defaultIconDesc = GetDefaultIconDesc(faceColor, sideColor);
+		defaultIconDesc.faceEmission = faceEmission;
+		defaultIconDesc.sideEmission = sideEmission;
+		return defaultIconDesc;
+	}
+
+	public static RecipeProto RegisterRecipe(int id, int type, int time, int[] input, int[] inCounts, int[] output, int[] outCounts, string description, int techID)
+	{
+		return RegisterRecipe(id, type, time, input, inCounts, output, outCounts, description, techID, 0);
+	}
+
+	public static RecipeProto RegisterRecipe(int id, int type, int time, int[] input, int[] inCounts, int[] output, int[] outCounts, string description)
+	{
+		return RegisterRecipe(id, type, time, input, inCounts, output, outCounts, description, 0, 0);
+	}
+
+	public static RecipeProto RegisterRecipe(int id, int type, int time, int[] input, int[] inCounts, int[] output, int[] outCounts, string description, int techID, int gridIndex)
+	{
+		Instance.ThrowIfNotLoaded();
+		return RegisterRecipe(id, type, time, input, inCounts, output, outCounts, description, techID, gridIndex, "", "");
+	}
+
+	public static RecipeProto RegisterRecipe(int id, int type, int time, int[] input, int[] inCounts, int[] output, int[] outCounts, string description, int techID, int gridIndex, string iconPath)
+	{
+		Instance.ThrowIfNotLoaded();
+		return RegisterRecipe(id, type, time, input, inCounts, output, outCounts, description, techID, gridIndex, "", iconPath);
+	}
+
+	public static RecipeProto RegisterRecipe(int id, int type, int time, int[] input, int[] inCounts, int[] output, int[] outCounts, string description, int techID, int gridIndex, string name, string iconPath)
+	{
+		Instance.ThrowIfNotLoaded();
+		if (AssemblerRecipeSystem.IsRecipeTypeRegistered(type))
+		{
+			RecipeProto val = RegisterRecipe(id, (ERecipeType)20, time, input, inCounts, output, outCounts, description, techID, gridIndex, name, iconPath);
+			AssemblerRecipeSystem.BindRecipeToType(val, type);
+			return val;
+		}
+		throw new ArgumentException($"Recipe Type: {type} is not registered!");
+	}
+
+	public static RecipeProto RegisterRecipe(int id, ERecipeType type, int time, int[] input, int[] inCounts, int[] output, int[] outCounts, string description, int techID)
+	{
+		//IL_0001: Unknown result type (might be due to invalid IL or missing references)
+		return RegisterRecipe(id, type, time, input, inCounts, output, outCounts, description, techID, 0);
+	}
+
+	public static RecipeProto RegisterRecipe(int id, ERecipeType type, int time, int[] input, int[] inCounts, int[] output, int[] outCounts, string description)
+	{
+		//IL_0001: Unknown result type (might be due to invalid IL or missing references)
+		return RegisterRecipe(id, type, time, input, inCounts, output, outCounts, description, 0, 0);
+	}
+
+	public static RecipeProto RegisterRecipe(int id, ERecipeType type, int time, int[] input, int[] inCounts, int[] output, int[] outCounts, string description, int techID, int gridIndex)
+	{
+		//IL_000b: Unknown result type (might be due to invalid IL or missing references)
+		Instance.ThrowIfNotLoaded();
+		RecipeProto val = NewRecipeProto(id, type, time, input, inCounts, output, outCounts, description, techID, gridIndex, "", "");
+		LDBTool.PreAddProto((Proto)(object)val);
+		recipes.Add(id, val);
+		return val;
+	}
+
+	public static RecipeProto RegisterRecipe(int id, ERecipeType type, int time, int[] input, int[] inCounts, int[] output, int[] outCounts, string description, int techID, int gridIndex, string iconPath)
+	{
+		//IL_000b: Unknown result type (might be due to invalid IL or missing references)
+		Instance.ThrowIfNotLoaded();
+		RecipeProto val = NewRecipeProto(id, type, time, input, inCounts, output, outCounts, description, techID, gridIndex, "", iconPath);
+		LDBTool.PreAddProto((Proto)(object)val);
+		recipes.Add(id, val);
+		return val;
+	}
+
+	public static RecipeProto RegisterRecipe(int id, ERecipeType type, int time, int[] input, int[] inCounts, int[] output, int[] outCounts, string description, int techID, int gridIndex, string name, string iconPath)
+	{
+		//IL_000b: Unknown result type (might be due to invalid IL or missing references)
+		Instance.ThrowIfNotLoaded();
+		RecipeProto val = NewRecipeProto(id, type, time, input, inCounts, output, outCounts, description, techID, gridIndex, name, iconPath);
+		LDBTool.PreAddProto((Proto)(object)val);
+		recipes.Add(id, val);
+		return val;
+	}
+
+	private static RecipeProto NewRecipeProto(int id, ERecipeType type, int time, int[] input, int[] inCounts, int[] output, int[] outCounts, string description, int techID, int gridIndex, string name, string iconPath)
+	{
+		//IL_0080: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0085: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0086: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0087: Unknown result type (might be due to invalid IL or missing references)
+		//IL_008c: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0093: Unknown result type (might be due to invalid IL or missing references)
+		//IL_009a: Unknown result type (might be due to invalid IL or missing references)
+		//IL_00a1: Unknown result type (might be due to invalid IL or missing references)
+		//IL_00a9: Unknown result type (might be due to invalid IL or missing references)
+		//IL_00b1: Unknown result type (might be due to invalid IL or missing references)
+		//IL_00b9: Unknown result type (might be due to invalid IL or missing references)
+		//IL_00c1: Unknown result type (might be due to invalid IL or missing references)
+		//IL_00d5: Unknown result type (might be due to invalid IL or missing references)
+		//IL_00f3: Unknown result type (might be due to invalid IL or missing references)
+		//IL_011b: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0122: Unknown result type (might be due to invalid IL or missing references)
+		//IL_012a: Expected Obj, but got Unknown
+		Instance.ThrowIfNotLoaded();
+		if (output.Length != 0)
+		{
+			ItemProto val = null;
+			if (name.Equals("") || iconPath.Equals(""))
+			{
+				val = (items.ContainsKey(output[0]) ? items[output[0]] : ((ProtoSet<ItemProto>)(object)LDB.items).Select(output[0]));
+			}
+			TechProto preTech = null;
+			if (techID != 0 && ((ProtoSet<TechProto>)(object)LDB.techs).Exist(techID))
+			{
+				preTech = ((ProtoSet<TechProto>)(object)LDB.techs).Select(techID);
+			}
+			return new RecipeProto
+			{
+				Type = type,
+				Handcraft = true,
+				TimeSpend = time,
+				Items = input,
+				ItemCounts = inCounts,
+				Results = output,
+				ResultCounts = outCounts,
+				Description = description,
+				GridIndex = ((gridIndex == 0) ? val.GridIndex : gridIndex),
+				IconPath = (iconPath.Equals("") ? val.IconPath : iconPath),
+				Name = (name.Equals("") ? (((Proto)val).Name + "Recipe") : name),
+				preTech = preTech,
+				ID = id
+			};
+		}
+		throw new ArgumentException("Output array must not be empty");
+	}
+
+	public static void EditRecipe(int id, ERecipeType type, int time, int[] input, int[] inCounts, int[] output, int[] outCounts, string description, int techID)
+	{
+		//IL_0001: Unknown result type (might be due to invalid IL or missing references)
+		EditRecipe(id, type, time, input, inCounts, output, outCounts, description, techID, 0);
+	}
+
+	public static void EditRecipe(int id, ERecipeType type, int time, int[] input, int[] inCounts, int[] output, int[] outCounts, string description)
+	{
+		//IL_0001: Unknown result type (might be due to invalid IL or missing references)
+		EditRecipe(id, type, time, input, inCounts, output, outCounts, description, 0, 0);
+	}
+
+	public static void EditRecipe(int id, ERecipeType type, int time, int[] input, int[] inCounts, int[] output, int[] outCounts, string description, int techID, int gridIndex)
+	{
+		//IL_0001: Unknown result type (might be due to invalid IL or missing references)
+		EditRecipe(id, type, time, input, inCounts, output, outCounts, description, techID, gridIndex, "");
+	}
+
+	public static void EditRecipe(int id, ERecipeType type, int time, int[] input, int[] inCounts, int[] output, int[] outCounts, string description, int techID, int gridIndex, string iconPath)
+	{
+		//IL_000b: Unknown result type (might be due to invalid IL or missing references)
+		Instance.ThrowIfNotLoaded();
+		RecipeProto val = NewRecipeProto(id, type, time, input, inCounts, output, outCounts, description, techID, gridIndex, "", iconPath);
+		recipeReplace.Add(((Proto)val).ID, val);
+	}
+
+	public static TechProto RegisterTech(int id, string name, string description, string conclusion, string iconPath, int[] preTechs, int[] jellos, int[] jelloRate, long hashNeeded, int[] unlockRecipes, Vector2 position)
+	{
+		//IL_0031: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0036: Unknown result type (might be due to invalid IL or missing references)
+		//IL_003d: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0044: Unknown result type (might be due to invalid IL or missing references)
+		//IL_004b: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0052: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0059: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0061: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0068: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0070: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0078: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0080: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0088: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0090: Unknown result type (might be due to invalid IL or missing references)
+		//IL_009b: Unknown result type (might be due to invalid IL or missing references)
+		//IL_00a6: Unknown result type (might be due to invalid IL or missing references)
+		//IL_00a7: Unknown result type (might be due to invalid IL or missing references)
+		//IL_00a9: Unknown result type (might be due to invalid IL or missing references)
+		//IL_00ae: Unknown result type (might be due to invalid IL or missing references)
+		//IL_00b9: Unknown result type (might be due to invalid IL or missing references)
+		//IL_00c4: Unknown result type (might be due to invalid IL or missing references)
+		//IL_00cf: Unknown result type (might be due to invalid IL or missing references)
+		//IL_00da: Unknown result type (might be due to invalid IL or missing references)
+		//IL_00e5: Unknown result type (might be due to invalid IL or missing references)
+		//IL_00f0: Unknown result type (might be due to invalid IL or missing references)
+		//IL_00fc: Expected Obj, but got Unknown
+		Instance.ThrowIfNotLoaded();
+		bool isLabTech = jellos.Any((int itemId) => LabComponent.matrixIds.Contains(itemId));
+		TechProto val = new TechProto
+		{
+			ID = id,
+			Name = name,
+			Desc = description,
+			Published = true,
+			Conclusion = conclusion,
+			IconPath = iconPath,
+			IsLabTech = isLabTech,
+			PreTechs = preTechs,
+			Items = jellos,
+			ItemPoints = jelloRate,
+			HashNeeded = hashNeeded,
+			UnlockRecipes = unlockRecipes,
+			AddItems = Array.Empty<int>(),
+			AddItemCounts = Array.Empty<int>(),
+			Position = position,
+			PreItem = Array.Empty<int>(),
+			PreTechsImplicit = Array.Empty<int>(),
+			UnlockFunctions = Array.Empty<int>(),
+			UnlockValues = Array.Empty<double>(),
+			PropertyOverrideItems = Array.Empty<int>(),
+			PropertyItemCounts = Array.Empty<int>(),
+			PropertyOverrideItemArray = Array.Empty<IDCNT>()
+		};
+		foreach (int key in preTechs)
+		{
+			if (techUpdateList.ContainsKey(key))
+			{
+				techUpdateList[key].Add(val);
+				continue;
+			}
+			techUpdateList.Add(key, new List<TechProto>(new TechProto[1] { val }));
+		}
+		LDBTool.PreAddProto((Proto)(object)val);
+		techs.Add(id, val);
+		return val;
+	}
+
+	[Obsolete("Use LocalizationModule.EditTranslation() instead!")]
+	public static void EditString(string key, string enTrans)
+	{
+		EditString(key, enTrans, "", "");
+	}
+
+	[Obsolete("Use LocalizationModule.EditTranslation() instead!")]
+	public static void EditString(string key, string enTrans, string cnTrans)
+	{
+		EditString(key, enTrans, cnTrans, "");
+	}
+
+	[Obsolete("Use LocalizationModule.EditTranslation() instead!")]
+	public static void EditString(string key, string enTrans, string cnTrans, string frTrans)
+	{
+		Instance.ThrowIfNotLoaded();
+		LocalizationModule.EditTranslation(key, enTrans, cnTrans, frTrans);
+	}
+
+	[Obsolete("Use LocalizationModule.RegisterTranslation() instead!")]
+	public static void RegisterString(string key, string enTrans, string cnTrans)
+	{
+		RegisterString(key, enTrans, cnTrans, "");
+	}
+
+	[Obsolete("Use LocalizationModule.RegisterTranslation() instead!")]
+	public static void RegisterString(string key, string enTrans)
+	{
+		RegisterString(key, enTrans, "", "");
+	}
+
+	[Obsolete("Use LocalizationModule.RegisterTranslation() instead!")]
+	public static void RegisterString(string key, string enTrans, string cnTrans, string frTrans)
+	{
+		Instance.ThrowIfNotLoaded();
+		LocalizationModule.RegisterTranslation(key, enTrans, cnTrans, frTrans);
+	}
+
+	public static AudioProto RegisterInstrument(int id, string audioClipPath, int volume, float length, float fadeIn, float fadeOut)
+	{
+		AudioProto val = RegisterAudio(id, audioClipPath, 32, 1f, 1f, 0f, 1f, loop: false, localized: false, bypassEffect: false);
+		AddMIDIInstrument(id, val, volume, length, fadeIn, fadeOut);
+		return val;
+	}
+
+	public static AudioProto RegisterLocalizedAudio(int id, string audioClipPath, float volume)
+	{
+		return RegisterAudio(id, audioClipPath, 1, volume, 1f, 0f, 0f, loop: false, localized: true, bypassEffect: true);
+	}
+
+	public static AudioProto RegisterAudio(int id, string audioClipPath, float volume, float spatialBlend, bool loop)
+	{
+		return RegisterAudio(id, audioClipPath, 1, volume, 1f, 0f, spatialBlend, loop, localized: false, bypassEffect: false);
+	}
+
+	public static AudioProto RegisterAudio(int id, string audioClipPath, int clipCount, float volume, float pitch, float pitchRandomness, float spatialBlend, bool loop, bool localized, bool bypassEffect)
+	{
+		//IL_0026: Unknown result type (might be due to invalid IL or missing references)
+		//IL_002b: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0032: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0039: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0040: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0047: Unknown result type (might be due to invalid IL or missing references)
+		//IL_004f: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0056: Unknown result type (might be due to invalid IL or missing references)
+		//IL_005e: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0066: Unknown result type (might be due to invalid IL or missing references)
+		//IL_006e: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0076: Unknown result type (might be due to invalid IL or missing references)
+		//IL_007f: Expected Obj, but got Unknown
+		Instance.ThrowIfNotLoaded();
+		string name = audioClipPath.Split('/', '\\').Last();
+		AudioProto val = new AudioProto
+		{
+			ID = id,
+			Name = name,
+			ClipPath = audioClipPath,
+			ClipCount = clipCount,
+			Pitch = pitch,
+			Volume = volume,
+			PitchRandomness = pitchRandomness,
+			SpatialBlend = spatialBlend,
+			Loop = loop,
+			Localized = localized,
+			BypassEffect = bypassEffect
+		};
+		LDBTool.PreAddProto((Proto)(object)val);
+		audios.Add(id, val);
+		return val;
+	}
+
+	public static void EditAudio(int id, string newAudioClipPath, float volume, float pitch, float pitchRandomness, float spatialBlend)
+	{
+		Instance.ThrowIfNotLoaded();
+		AudioProto val = ((ProtoSet<AudioProto>)(object)LDB.audios).Select(id);
+		val.ClipPath = newAudioClipPath;
+		val.Volume = volume;
+		val.Pitch = pitch;
+		val.PitchRandomness = pitchRandomness;
+		val.SpatialBlend = spatialBlend;
+	}
+
+	internal static void AddMIDIInstrument(int id, AudioProto audio, int volume, float length, float fadeIn, float fadeOut)
+	{
+		//IL_0020: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0033: Unknown result type (might be due to invalid IL or missing references)
+		//IL_003a: Expected Obj, but got Unknown
+		List<int> list = new List<int>();
+		List<Vector2> list2 = new List<Vector2>();
+		for (int i = 7; i <= 100; i += 3)
+		{
+			list.Add(i);
+			list2.Add(new Vector2((float)(i - 1), (float)(i + 1)));
+		}
+		MIDIProto val = new MIDIProto();
+		((Proto)val).ID = id;
+		val.Instrument = true;
+		val.StandardKey = 58;
+		val.PitchRange = new int[2] { 6, 101 };
+		val.Key = list.ToArray();
+		val.KeyRange = list2.ToArray();
+		val.Volume = volume;
+		val.Length = length;
+		val.FadeInDuration = fadeIn;
+		val.FadeOutDuration = fadeOut;
+		((Proto)val).Name = ((Proto)audio).Name;
+		MIDIProto val2 = val;
+		LDBTool.PreAddProto((Proto)(object)val2);
+		midiProtos.Add(((Proto)val2).ID, val2);
+	}
+
+	public static SignalProto RegisterSignal(int id, string iconPath, int gridIndex, string name, string desc)
+	{
+		//IL_000a: Unknown result type (might be due to invalid IL or missing references)
+		//IL_000f: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0016: Unknown result type (might be due to invalid IL or missing references)
+		//IL_001d: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0024: Unknown result type (might be due to invalid IL or missing references)
+		//IL_002b: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0034: Expected Obj, but got Unknown
+		Instance.ThrowIfNotLoaded();
+		SignalProto val = new SignalProto
+		{
+			ID = id,
+			IconPath = iconPath,
+			Name = name,
+			GridIndex = gridIndex,
+			description = desc
+		};
+		LDBTool.PreAddProto((Proto)(object)val);
+		signals.Add(((Proto)val).ID, val);
+		return val;
+	}
+
+	public static void EditSignal(int id, string iconPath, int gridIndex, string name)
+	{
+		Instance.ThrowIfNotLoaded();
+		SignalProto val = ((ProtoSet<SignalProto>)(object)LDB.signals).Select(id);
+		if (!iconPath.Equals(""))
+		{
+			val.IconPath = iconPath;
+		}
+		val.GridIndex = gridIndex;
+		((Proto)val).Name = name;
+	}
+}

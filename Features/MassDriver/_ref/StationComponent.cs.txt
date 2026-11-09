@@ -1,0 +1,4596 @@
+using System;
+using System.IO;
+using UnityEngine;
+
+public class StationComponent
+{
+	public int id;
+
+	public int gid;
+
+	public int entityId;
+
+	public int planetId;
+
+	public int pcId;
+
+	public int minerId;
+
+	public int gene;
+
+	public Vector3 droneDock;
+
+	public Vector3 shipDockPos;
+
+	public Quaternion shipDockRot;
+
+	public bool isStellar;
+
+	public bool isCollector;
+
+	public bool isVeinCollector;
+
+	public long energy;
+
+	public long energyPerTick;
+
+	public long energyMax;
+
+	public int warperCount;
+
+	public int warperMaxCount;
+
+	public int idleDroneCount;
+
+	public int workDroneCount;
+
+	public DroneData[] workDroneDatas;
+
+	public LocalLogisticOrder[] workDroneOrders;
+
+	public int idleShipCount;
+
+	public int workShipCount;
+
+	public ulong idleShipIndices;
+
+	public ulong workShipIndices;
+
+	public ShipData[] workShipDatas;
+
+	public RemoteLogisticOrder[] workShipOrders;
+
+	public int renderShipCount;
+
+	public ShipRenderingData[] shipRenderers;
+
+	public ShipUIRenderingData[] shipUIRenderers;
+
+	public StationStore[] storage;
+
+	public StationPriorityLock[] priorityLocks;
+
+	public SlotData[] slots;
+
+	public int localPairProcess;
+
+	public int[] remotePairProcesses;
+
+	public int nextShipIndex;
+
+	public int[] collectionIds;
+
+	public float[] collectionPerTick;
+
+	public float[] currentCollections;
+
+	public int collectSpeed;
+
+	public int[] veinCollectionIds;
+
+	private int outSlotOffset;
+
+	public byte[] droneDispatchStatus;
+
+	public int droneStatusCursor;
+
+	public int droneTaskInterval = 20;
+
+	public double tripRangeDrones;
+
+	public double tripRangeShips;
+
+	public bool includeOrbitCollector;
+
+	public double warpEnableDist;
+
+	public bool warperNecessary;
+
+	public int deliveryDrones;
+
+	public int deliveryShips;
+
+	public int pilerCount;
+
+	public bool droneAutoReplenish;
+
+	public bool shipAutoReplenish;
+
+	public long remoteGroupMask;
+
+	public ERemoteRoutePriority routePriority;
+
+	public int[] needs;
+
+	public SupplyDemandPair[] localPairs;
+
+	public int localPairCount;
+
+	public SupplyDemandPair[] remotePairs;
+
+	public int[] remotePairOffsets;
+
+	public Vector3[] shipDiskPos;
+
+	public Quaternion[] shipDiskRot;
+
+	public Mutex station_mx = new Mutex();
+
+	public const int WARPER_ITEMID = 1210;
+
+	private const long shipEnergyPerMeter = 30L;
+
+	private const long shipEnergyPerMaxSpeed = 200000L;
+
+	private const long shipEnergyTakeOff = 6000000L;
+
+	private int _tmp_iter_local;
+
+	private const double TICK_DELTA_TIME = 1.0 / 60.0;
+
+	private int _tmp_iter_remote;
+
+	private bool warperFree;
+
+	private const float liftAlt = 25f;
+
+	public int remotePairTotalCount
+	{
+		get
+		{
+			if (remotePairOffsets != null)
+			{
+				return remotePairOffsets[1];
+			}
+			return 0;
+		}
+	}
+
+	public void Init(int _id, int _entityId, int _pcId, PrefabDesc _desc, EntityData[] _entityPool, int _extraStorage, bool _logisticShipWarpDrive)
+	{
+		id = _id;
+		entityId = _entityId;
+		pcId = _pcId;
+		minerId = 0;
+		if (_desc.isStellarStation)
+		{
+			gene = _id % 60;
+		}
+		else
+		{
+			gene = _id % 20;
+		}
+		droneDock = _entityPool[_entityId].pos + _entityPool[_entityId].rot * _desc.stationDronePos;
+		shipDockPos = _entityPool[_entityId].pos + _entityPool[_entityId].rot * _desc.stationShipPos;
+		shipDockRot = _entityPool[_entityId].rot;
+		isStellar = _desc.isStellarStation;
+		isCollector = _desc.isCollectStation;
+		isVeinCollector = _desc.isVeinCollector;
+		energy = 0L;
+		energyPerTick = _desc.workEnergyPerTick;
+		energyMax = _desc.stationMaxEnergyAcc;
+		warperCount = 0;
+		warperMaxCount = (isStellar ? (_logisticShipWarpDrive ? 50 : 0) : 0);
+		idleDroneCount = 0;
+		workDroneCount = 0;
+		workDroneDatas = new DroneData[_desc.stationMaxDroneCount];
+		workDroneOrders = new LocalLogisticOrder[_desc.stationMaxDroneCount];
+		idleShipCount = 0;
+		workShipCount = 0;
+		idleShipIndices = 0uL;
+		workShipIndices = 0uL;
+		workShipDatas = new ShipData[_desc.stationMaxShipCount];
+		workShipOrders = new RemoteLogisticOrder[_desc.stationMaxShipCount];
+		shipRenderers = new ShipRenderingData[_desc.stationMaxShipCount];
+		shipUIRenderers = new ShipUIRenderingData[_desc.stationMaxShipCount];
+		storage = new StationStore[_desc.stationMaxItemKinds];
+		priorityLocks = new StationPriorityLock[_desc.stationMaxItemKinds];
+		slots = new SlotData[_desc.portPoses.Length];
+		localPairProcess = 0;
+		remotePairProcesses = new int[6];
+		nextShipIndex = 0;
+		needs = new int[6];
+		localPairs = null;
+		localPairCount = 0;
+		remotePairs = null;
+		remotePairOffsets = null;
+		shipDiskPos = new Vector3[_desc.stationMaxShipCount];
+		shipDiskRot = new Quaternion[_desc.stationMaxShipCount];
+		if (isStellar)
+		{
+			int num = workShipDatas.Length;
+			for (int i = 0; i < num; i++)
+			{
+				shipDiskRot[i] = Quaternion.Euler(0f, 360f / (float)num * (float)i, 0f);
+				shipDiskPos[i] = shipDiskRot[i] * new Vector3(0f, 0f, 11.5f);
+			}
+			for (int j = 0; j < num; j++)
+			{
+				shipDiskRot[j] = shipDockRot * shipDiskRot[j];
+				shipDiskPos[j] = shipDockPos + shipDockRot * shipDiskPos[j];
+			}
+		}
+		if (isCollector)
+		{
+			collectSpeed = _desc.stationCollectSpeed;
+			int num2 = collectionIds.Length;
+			currentCollections = new float[num2];
+			for (int k = 0; k < num2 && k <= _desc.stationMaxItemKinds - 1; k++)
+			{
+				storage[k].itemId = collectionIds[k];
+				storage[k].count = 0;
+				storage[k].inc = 0;
+				storage[k].remoteLogic = ELogisticStorage.Supply;
+				storage[k].max = _desc.stationMaxItemCount + _extraStorage;
+				storage[k].keepMode = 0;
+				storage[k].keepIncRatio = 0f;
+				currentCollections[k] = 0f;
+			}
+		}
+		if (isVeinCollector)
+		{
+			int num3 = collectionIds.Length;
+			currentCollections = new float[num3];
+			for (int l = 0; l < num3 && l <= _desc.stationMaxItemKinds - 1; l++)
+			{
+				storage[l].itemId = collectionIds[l];
+				storage[l].count = 0;
+				storage[l].inc = 0;
+				storage[l].localLogic = ELogisticStorage.Supply;
+				storage[l].max = _desc.stationMaxItemCount + _extraStorage;
+				storage[l].keepMode = 0;
+				storage[l].keepIncRatio = 0f;
+				currentCollections[l] = 0f;
+			}
+		}
+		outSlotOffset = 0;
+		droneDispatchStatus = new byte[30];
+		droneStatusCursor = 0;
+		droneTaskInterval = 20;
+		InitSettings();
+		_entityPool[_entityId].stationId = _id;
+	}
+
+	public void PatchDroneArray(int newCnt)
+	{
+		if (newCnt != workDroneDatas.Length)
+		{
+			DroneData[] array = workDroneDatas;
+			workDroneDatas = new DroneData[newCnt];
+			Array.Copy(array, workDroneDatas, (array.Length < newCnt) ? array.Length : newCnt);
+		}
+		if (newCnt != workDroneOrders.Length)
+		{
+			LocalLogisticOrder[] array2 = workDroneOrders;
+			workDroneOrders = new LocalLogisticOrder[newCnt];
+			Array.Copy(array2, workDroneOrders, (array2.Length < newCnt) ? array2.Length : newCnt);
+		}
+	}
+
+	public void InitSettings()
+	{
+		tripRangeDrones = -1.0;
+		tripRangeShips = 24000000000.0;
+		includeOrbitCollector = true;
+		warpEnableDist = 480000.0;
+		warperNecessary = true;
+		deliveryDrones = 10;
+		deliveryShips = 100;
+		pilerCount = 0;
+		droneAutoReplenish = false;
+		shipAutoReplenish = false;
+		remoteGroupMask = 0L;
+		routePriority = ((!isStellar) ? ERemoteRoutePriority.Ignore : ERemoteRoutePriority.Prioritize);
+	}
+
+	public void Free()
+	{
+		Reset();
+	}
+
+	public void Reset()
+	{
+		id = 0;
+		gid = 0;
+		entityId = 0;
+		planetId = 0;
+		pcId = 0;
+		gene = 0;
+		isStellar = false;
+		isCollector = false;
+		isVeinCollector = false;
+		energy = 0L;
+		energyPerTick = 0L;
+		energyMax = 0L;
+		warperCount = 0;
+		warperMaxCount = 0;
+		idleDroneCount = 0;
+		workDroneCount = 0;
+		workDroneDatas = null;
+		workDroneOrders = null;
+		idleShipCount = 0;
+		workShipCount = 0;
+		idleShipIndices = 0uL;
+		workShipIndices = 0uL;
+		workShipDatas = null;
+		workShipOrders = null;
+		shipRenderers = null;
+		shipUIRenderers = null;
+		storage = null;
+		priorityLocks = null;
+		slots = null;
+		localPairProcess = 0;
+		remotePairProcesses = null;
+		nextShipIndex = 0;
+		needs = null;
+		localPairs = null;
+		localPairCount = 0;
+		remotePairs = null;
+		remotePairOffsets = null;
+		collectionIds = null;
+		collectionPerTick = null;
+		currentCollections = null;
+		collectSpeed = 0;
+		outSlotOffset = 0;
+		droneDispatchStatus = null;
+		droneStatusCursor = 0;
+		droneTaskInterval = 0;
+		tripRangeDrones = 0.0;
+		tripRangeShips = 0.0;
+		includeOrbitCollector = false;
+		warpEnableDist = 0.0;
+		warperNecessary = false;
+		deliveryDrones = 0;
+		deliveryShips = 0;
+		pilerCount = 0;
+		droneAutoReplenish = false;
+		shipAutoReplenish = false;
+		remoteGroupMask = 0L;
+		routePriority = ERemoteRoutePriority.Ignore;
+	}
+
+	public void UpdateOutputSlots(CargoTraffic traffic, SignData[] signPool, int maxPilerCount, bool active)
+	{
+		lock (storage)
+		{
+			int num = ((pilerCount == 0) ? maxPilerCount : pilerCount);
+			int num2 = slots.Length;
+			int num3 = storage.Length;
+			int num4 = -1;
+			if (!isVeinCollector)
+			{
+				for (int i = 0; i < num2; i++)
+				{
+					ref SlotData reference = ref slots[i];
+					if (reference.dir == IODir.Output)
+					{
+						if (reference.counter > 0)
+						{
+							reference.counter--;
+						}
+						else
+						{
+							if (reference.beltId == 0)
+							{
+								continue;
+							}
+							CargoPath cargoPath = traffic.GetCargoPath(traffic.beltPool[reference.beltId].segPathId);
+							if (cargoPath == null || cargoPath.buffer[9] != 0)
+							{
+								continue;
+							}
+							int num5 = reference.storageIdx - 1;
+							int num6 = 0;
+							if (num5 >= 0)
+							{
+								if (num5 < num3)
+								{
+									num6 = storage[num5].itemId;
+									if (num6 > 0 && storage[num5].count > 0)
+									{
+										int num7 = ((storage[num5].count < num) ? storage[num5].count : num);
+										int n = storage[num5].count;
+										int m = storage[num5].inc;
+										int num8 = split_inc(ref n, ref m, num7);
+										if (cargoPath.TryInsertItemAtHeadAndFillBlank(num6, (byte)num7, (byte)num8))
+										{
+											storage[num5].count = n;
+											storage[num5].inc = m;
+											reference.counter = 1;
+										}
+									}
+								}
+								else
+								{
+									num6 = 1210;
+									if (warperCount > 0 && cargoPath.TryInsertItemAtHeadAndFillBlank(num6, 1, 0))
+									{
+										warperCount--;
+										reference.counter = 1;
+									}
+								}
+							}
+							if (active)
+							{
+								int num9 = traffic.beltPool[reference.beltId].entityId;
+								signPool[num9].iconType = 1u;
+								signPool[num9].iconId0 = (uint)num6;
+							}
+						}
+					}
+					else if (reference.dir != IODir.Input)
+					{
+						reference.beltId = 0;
+						reference.counter = 0;
+					}
+				}
+				return;
+			}
+			for (int j = 0; j < num; j++)
+			{
+				for (int k = 0; k < num2; k++)
+				{
+					int num10 = (outSlotOffset + k) % num2;
+					ref SlotData reference2 = ref slots[num10];
+					if (reference2.dir == IODir.Output)
+					{
+						if (reference2.beltId == 0)
+						{
+							continue;
+						}
+						CargoPath cargoPath2 = traffic.GetCargoPath(traffic.beltPool[reference2.beltId].segPathId);
+						if (cargoPath2 == null)
+						{
+							continue;
+						}
+						int num11 = 0;
+						int num12 = 0;
+						if (num11 >= 0 && num11 < num3)
+						{
+							num12 = storage[num11].itemId;
+							if (num12 > 0 && storage[num11].count > 0)
+							{
+								int num13 = storage[num11].inc / storage[num11].count;
+								if (cargoPath2.TryUpdateItemAtHeadAndFillBlank(num12, num, 1, (byte)num13))
+								{
+									storage[num11].count--;
+									storage[num11].inc -= num13;
+									num4 = (num10 + 1) % num2;
+								}
+							}
+						}
+						if (active)
+						{
+							int num14 = traffic.beltPool[reference2.beltId].entityId;
+							signPool[num14].iconType = 0u;
+							signPool[num14].iconId0 = 0u;
+						}
+					}
+					else if (reference2.dir != IODir.Input)
+					{
+						reference2.beltId = 0;
+						reference2.counter = 0;
+					}
+				}
+			}
+			if (num4 >= 0)
+			{
+				outSlotOffset = num4;
+			}
+		}
+	}
+
+	public void UpdateInputSlots(CargoTraffic traffic, SignData[] signPool, bool active)
+	{
+		lock (storage)
+		{
+			int num = slots.Length;
+			_ = storage.Length;
+			BeltComponent[] beltPool = traffic.beltPool;
+			int num2 = needs[0] + needs[1] + needs[2] + needs[3] + needs[4] + needs[5];
+			for (int i = 0; i < num; i++)
+			{
+				ref SlotData reference = ref slots[i];
+				if (reference.dir == IODir.Input)
+				{
+					if (reference.counter > 0)
+					{
+						reference.counter--;
+					}
+					else
+					{
+						if (num2 == 0 || reference.beltId == 0)
+						{
+							continue;
+						}
+						ref BeltComponent reference2 = ref beltPool[reference.beltId];
+						CargoPath cargoPath = traffic.GetCargoPath(reference2.segPathId);
+						if (cargoPath == null)
+						{
+							continue;
+						}
+						int needIdx = -1;
+						int num3 = cargoPath.TryPickItemAtRear(needs, out needIdx, out var stack, out var inc);
+						if (needIdx >= 0)
+						{
+							InputItem(num3, needIdx, stack, inc);
+							reference.storageIdx = needIdx + 1;
+							reference.counter = 1;
+						}
+						if (active)
+						{
+							if (isVeinCollector)
+							{
+								ref SignData reference3 = ref signPool[reference2.entityId];
+								reference3.iconType = 0u;
+								reference3.iconId0 = 0u;
+							}
+							else if (num3 > 0)
+							{
+								ref SignData reference4 = ref signPool[reference2.entityId];
+								reference4.iconType = 1u;
+								reference4.iconId0 = (uint)num3;
+							}
+						}
+					}
+				}
+				else if (reference.dir != IODir.Output)
+				{
+					reference.beltId = 0;
+					reference.counter = 0;
+				}
+			}
+		}
+	}
+
+	public void SetLocalPairCapacity(int newCap)
+	{
+		if (localPairs == null)
+		{
+			localPairs = new SupplyDemandPair[newCap];
+		}
+		else if (newCap > localPairs.Length)
+		{
+			SupplyDemandPair[] array = localPairs;
+			localPairs = new SupplyDemandPair[newCap];
+			Array.Copy(array, localPairs, array.Length);
+		}
+	}
+
+	public void AddLocalPair(int sId, int sIdx, int dId, int dIdx)
+	{
+		if (localPairs == null)
+		{
+			SetLocalPairCapacity(8);
+		}
+		if (localPairCount == localPairs.Length)
+		{
+			SetLocalPairCapacity(localPairs.Length * 2);
+		}
+		localPairs[localPairCount].supplyId = sId;
+		localPairs[localPairCount].supplyIndex = sIdx;
+		localPairs[localPairCount].demandId = dId;
+		localPairs[localPairCount].demandIndex = dIdx;
+		localPairCount++;
+	}
+
+	public void ClearLocalPairs()
+	{
+		localPairCount = 0;
+		if (localPairs != null)
+		{
+			Array.Clear(localPairs, 0, localPairs.Length);
+		}
+	}
+
+	public void SetRemotePairCapacity(int newCap)
+	{
+		if (remotePairs == null)
+		{
+			remotePairs = new SupplyDemandPair[newCap];
+			remotePairOffsets = new int[7];
+		}
+		else if (newCap > remotePairs.Length)
+		{
+			SupplyDemandPair[] array = remotePairs;
+			remotePairs = new SupplyDemandPair[newCap];
+			Array.Copy(array, remotePairs, array.Length);
+		}
+	}
+
+	public void AddRemotePair(int sId, int sIdx, int dId, int dIdx)
+	{
+		if (remotePairs == null)
+		{
+			SetRemotePairCapacity(128);
+		}
+		if (remotePairOffsets[6] == remotePairs.Length)
+		{
+			SetRemotePairCapacity(remotePairs.Length * 2);
+		}
+		int num = remotePairOffsets[1];
+		int num2 = remotePairOffsets[6] - num;
+		if (num2 > 0)
+		{
+			Array.Copy(remotePairs, num, remotePairs, num + 1, num2);
+		}
+		remotePairs[num].supplyId = sId;
+		remotePairs[num].supplyIndex = sIdx;
+		remotePairs[num].demandId = dId;
+		remotePairs[num].demandIndex = dIdx;
+		for (int i = 1; i < 7; i++)
+		{
+			remotePairOffsets[i]++;
+		}
+	}
+
+	public void AddRouteRemotePair(int sId, int sIdx, int dId, int dIdx, int offsetIndex)
+	{
+		if (remotePairs == null)
+		{
+			SetRemotePairCapacity(128);
+		}
+		if (remotePairOffsets[6] == remotePairs.Length)
+		{
+			SetRemotePairCapacity(remotePairs.Length * 2);
+		}
+		int num = remotePairOffsets[offsetIndex];
+		if (remotePairOffsets[6] - num > 0)
+		{
+			Array.Copy(remotePairs, num, remotePairs, num + 1, remotePairOffsets[6] - num);
+		}
+		remotePairs[num].supplyId = sId;
+		remotePairs[num].supplyIndex = sIdx;
+		remotePairs[num].demandId = dId;
+		remotePairs[num].demandIndex = dIdx;
+		for (int i = offsetIndex; i < 7; i++)
+		{
+			remotePairOffsets[i]++;
+		}
+	}
+
+	public void ClearRemotePairs()
+	{
+		if (remotePairs != null)
+		{
+			Array.Clear(remotePairs, 0, remotePairs.Length);
+		}
+		if (remotePairOffsets != null)
+		{
+			Array.Clear(remotePairOffsets, 0, remotePairOffsets.Length);
+		}
+	}
+
+	public void RematchLocalPairs(StationComponent[] stationPool, int stationCursor, int keyStationId, int droneCarries)
+	{
+		int num = storage.Length;
+		for (int i = 0; i < num; i++)
+		{
+			if (storage[i].localLogic == ELogisticStorage.Supply)
+			{
+				int itemId = storage[i].itemId;
+				for (int j = id + 1; j < stationCursor; j++)
+				{
+					if (stationPool[j] == null || stationPool[j].id != j)
+					{
+						continue;
+					}
+					StationStore[] array = stationPool[j].storage;
+					for (int k = 0; k < array.Length; k++)
+					{
+						if (itemId == array[k].itemId && array[k].localLogic == ELogisticStorage.Demand)
+						{
+							AddLocalPair(id, i, j, k);
+							stationPool[j].AddLocalPair(id, i, j, k);
+						}
+					}
+				}
+			}
+			else
+			{
+				if (storage[i].localLogic != ELogisticStorage.Demand)
+				{
+					continue;
+				}
+				int itemId2 = storage[i].itemId;
+				for (int l = id + 1; l < stationCursor; l++)
+				{
+					if (stationPool[l] == null || stationPool[l].id != l)
+					{
+						continue;
+					}
+					StationStore[] array2 = stationPool[l].storage;
+					for (int m = 0; m < array2.Length; m++)
+					{
+						if (itemId2 == array2[m].itemId && array2[m].localLogic == ELogisticStorage.Supply)
+						{
+							AddLocalPair(l, m, id, i);
+							stationPool[l].AddLocalPair(l, m, id, i);
+						}
+					}
+				}
+			}
+		}
+		if (keyStationId <= 0)
+		{
+			return;
+		}
+		for (int n = 0; n < workDroneCount; n++)
+		{
+			StationComponent stationComponent = stationPool[workDroneDatas[n].endId];
+			StationStore[] array3 = stationComponent?.storage;
+			if (keyStationId == id)
+			{
+				if (workDroneDatas[n].itemCount == 0 && workDroneDatas[n].direction > 0f && workDroneDatas[n].endId > 0)
+				{
+					int itemId3 = workDroneDatas[n].itemId;
+					if (HasLocalDemand(itemId3) == -1)
+					{
+						if (workDroneOrders[n].itemId > 0)
+						{
+							if (storage[workDroneOrders[n].thisIndex].itemId == workDroneOrders[n].itemId)
+							{
+								storage[workDroneOrders[n].thisIndex].localOrder -= workDroneOrders[n].thisOrdered;
+							}
+							if (array3 != null && array3[workDroneOrders[n].otherIndex].itemId == workDroneOrders[n].itemId)
+							{
+								array3[workDroneOrders[n].otherIndex].localOrder -= workDroneOrders[n].otherOrdered;
+							}
+							workDroneOrders[n].ClearThis();
+							workDroneOrders[n].ClearOther();
+						}
+						workDroneDatas[n].itemId = 0;
+						for (int num2 = 0; num2 < storage.Length; num2++)
+						{
+							if (storage[num2].localLogic == ELogisticStorage.Demand)
+							{
+								int num3 = stationComponent.HasLocalSupply(storage[num2].itemId, 1);
+								if (num3 >= 0 && storage[num2].localDemandCount > 0)
+								{
+									workDroneDatas[n].itemId = storage[num2].itemId;
+									workDroneDatas[n].direction = 1f;
+									workDroneOrders[n].itemId = workDroneDatas[n].itemId;
+									workDroneOrders[n].otherStationId = workDroneDatas[n].endId;
+									workDroneOrders[n].thisIndex = num2;
+									workDroneOrders[n].otherIndex = num3;
+									workDroneOrders[n].thisOrdered = droneCarries;
+									workDroneOrders[n].otherOrdered = -droneCarries;
+									storage[num2].localOrder += droneCarries;
+									array3[num3].localOrder -= droneCarries;
+									break;
+								}
+							}
+						}
+						if (workDroneDatas[n].itemId == 0)
+						{
+							workDroneDatas[n].endId = 0;
+							workDroneDatas[n].direction = -1f;
+						}
+					}
+				}
+				if (workDroneDatas[n].itemCount != 0 && workDroneDatas[n].direction < 0f)
+				{
+					int itemId4 = workDroneDatas[n].itemId;
+					if (HasLocalDemand(itemId4) == -1 && workDroneOrders[n].itemId > 0)
+					{
+						if (storage[workDroneOrders[n].thisIndex].itemId == workDroneOrders[n].itemId)
+						{
+							storage[workDroneOrders[n].thisIndex].localOrder -= workDroneOrders[n].thisOrdered;
+						}
+						if (array3 != null && array3[workDroneOrders[n].otherIndex].itemId == workDroneOrders[n].itemId)
+						{
+							array3[workDroneOrders[n].otherIndex].localOrder -= workDroneOrders[n].otherOrdered;
+						}
+						workDroneOrders[n].ClearThis();
+						workDroneOrders[n].ClearOther();
+						workDroneOrders[n].itemId = itemId4;
+					}
+				}
+			}
+			if (keyStationId != workDroneDatas[n].endId)
+			{
+				continue;
+			}
+			if ((stationPool[workDroneDatas[n].endId] == null || stationPool[workDroneDatas[n].endId].id == 0) && workDroneDatas[n].direction > 0f)
+			{
+				if (workDroneOrders[n].itemId > 0)
+				{
+					if (storage[workDroneOrders[n].thisIndex].itemId == workDroneOrders[n].itemId)
+					{
+						storage[workDroneOrders[n].thisIndex].localOrder -= workDroneOrders[n].thisOrdered;
+					}
+					workDroneOrders[n].ClearThis();
+					workDroneOrders[n].ClearOther();
+				}
+				workDroneDatas[n].endId = 0;
+				workDroneDatas[n].direction = -1f;
+			}
+			else if (workDroneDatas[n].itemCount > 0 && workDroneDatas[n].direction > 0f && workDroneDatas[n].endId > 0)
+			{
+				if (stationComponent.HasLocalDemand(workDroneDatas[n].itemId, 0) != -1)
+				{
+					continue;
+				}
+				if (workDroneOrders[n].itemId > 0)
+				{
+					if (storage[workDroneOrders[n].thisIndex].itemId == workDroneOrders[n].itemId)
+					{
+						storage[workDroneOrders[n].thisIndex].localOrder -= workDroneOrders[n].thisOrdered;
+					}
+					if (array3[workDroneOrders[n].otherIndex].itemId == workDroneOrders[n].itemId)
+					{
+						array3[workDroneOrders[n].otherIndex].localOrder -= workDroneOrders[n].otherOrdered;
+					}
+					workDroneOrders[n].ClearThis();
+					workDroneOrders[n].ClearOther();
+				}
+				workDroneDatas[n].endId = 0;
+				workDroneDatas[n].direction = -1f;
+			}
+			else
+			{
+				if (workDroneDatas[n].itemCount != 0 || !(workDroneDatas[n].direction > 0f) || workDroneDatas[n].endId <= 0)
+				{
+					continue;
+				}
+				int itemId5 = workDroneDatas[n].itemId;
+				if (stationComponent.HasLocalSupply(itemId5) != -1)
+				{
+					continue;
+				}
+				if (workDroneOrders[n].itemId > 0)
+				{
+					if (storage[workDroneOrders[n].thisIndex].itemId == workDroneOrders[n].itemId)
+					{
+						storage[workDroneOrders[n].thisIndex].localOrder -= workDroneOrders[n].thisOrdered;
+					}
+					if (array3[workDroneOrders[n].otherIndex].itemId == workDroneOrders[n].itemId)
+					{
+						array3[workDroneOrders[n].otherIndex].localOrder -= workDroneOrders[n].otherOrdered;
+					}
+					workDroneOrders[n].ClearThis();
+					workDroneOrders[n].ClearOther();
+				}
+				workDroneDatas[n].itemId = 0;
+				for (int num4 = 0; num4 < storage.Length; num4++)
+				{
+					if (storage[num4].localLogic == ELogisticStorage.Demand)
+					{
+						int num5 = stationComponent.HasLocalSupply(storage[num4].itemId, 1);
+						if (num5 >= 0 && storage[num4].localDemandCount > 0)
+						{
+							workDroneDatas[n].itemId = storage[num4].itemId;
+							workDroneDatas[n].direction = 1f;
+							workDroneOrders[n].itemId = workDroneDatas[n].itemId;
+							workDroneOrders[n].otherStationId = workDroneDatas[n].endId;
+							workDroneOrders[n].thisIndex = num4;
+							workDroneOrders[n].otherIndex = num5;
+							workDroneOrders[n].thisOrdered = droneCarries;
+							workDroneOrders[n].otherOrdered = -droneCarries;
+							storage[num4].localOrder += droneCarries;
+							array3[num5].localOrder -= droneCarries;
+							break;
+						}
+					}
+				}
+				if (workDroneDatas[n].itemId == 0)
+				{
+					workDroneDatas[n].endId = 0;
+					workDroneDatas[n].direction = -1f;
+				}
+			}
+		}
+	}
+
+	public void RematchRemotePairs(GalacticTransport galacticTransport, int gStationCursor, int keyStationGId, int shipCarries)
+	{
+		int num = storage.Length;
+		StationComponent[] stationPool = galacticTransport.stationPool;
+		for (int i = 0; i < num; i++)
+		{
+			if (storage[i].remoteLogic == ELogisticStorage.Supply)
+			{
+				int itemId = storage[i].itemId;
+				for (int j = gid + 1; j < gStationCursor; j++)
+				{
+					if (stationPool[j] == null || stationPool[j].gid != j || stationPool[j].planetId == planetId)
+					{
+						continue;
+					}
+					StationStore[] array = stationPool[j].storage;
+					for (int k = 0; k < array.Length; k++)
+					{
+						if (itemId != array[k].itemId || array[k].remoteLogic != ELogisticStorage.Demand)
+						{
+							continue;
+						}
+						int num2 = planetId;
+						int num3 = stationPool[j].planetId;
+						int astroId = num2 / 100 * 100;
+						int astroId2 = num3 / 100 * 100;
+						if (!galacticTransport.IsAstro2AstroBanExist(num2, num3, itemId) && !galacticTransport.IsAstro2AstroBanExist(astroId, astroId2, itemId))
+						{
+							bool flag = stationPool[j].routePriority == ERemoteRoutePriority.Designated || routePriority == ERemoteRoutePriority.Designated;
+							if (!flag)
+							{
+								AddRemotePair(gid, i, j, k);
+								stationPool[j].AddRemotePair(gid, i, j, k);
+							}
+							bool flag2 = false;
+							if (galacticTransport.IsStation2StationRouteExist(gid, stationPool[j].gid))
+							{
+								AddRouteRemotePair(gid, i, j, k, 2);
+								stationPool[j].AddRouteRemotePair(gid, i, j, k, 2);
+								flag2 = true;
+							}
+							if (galacticTransport.IsAstro2AstroRouteEnable(num2, num3, itemId))
+							{
+								AddRouteRemotePair(gid, i, j, k, 3);
+								stationPool[j].AddRouteRemotePair(gid, i, j, k, 3);
+								flag2 = true;
+							}
+							if (galacticTransport.IsAstro2AstroRouteEnable(astroId, astroId2, itemId))
+							{
+								AddRouteRemotePair(gid, i, j, k, 4);
+								stationPool[j].AddRouteRemotePair(gid, i, j, k, 4);
+								flag2 = true;
+							}
+							if ((remoteGroupMask & stationPool[j].remoteGroupMask) > 0)
+							{
+								AddRouteRemotePair(gid, i, j, k, 5);
+								stationPool[j].AddRouteRemotePair(gid, i, j, k, 5);
+								flag2 = true;
+							}
+							if (!flag2 && !flag)
+							{
+								AddRouteRemotePair(gid, i, j, k, 6);
+								stationPool[j].AddRouteRemotePair(gid, i, j, k, 6);
+							}
+						}
+					}
+				}
+			}
+			else
+			{
+				if (storage[i].remoteLogic != ELogisticStorage.Demand)
+				{
+					continue;
+				}
+				int itemId2 = storage[i].itemId;
+				for (int l = gid + 1; l < gStationCursor; l++)
+				{
+					if (stationPool[l] == null || stationPool[l].gid != l || stationPool[l].planetId == planetId)
+					{
+						continue;
+					}
+					StationStore[] array2 = stationPool[l].storage;
+					for (int m = 0; m < array2.Length; m++)
+					{
+						if (itemId2 != array2[m].itemId || array2[m].remoteLogic != ELogisticStorage.Supply)
+						{
+							continue;
+						}
+						int num4 = planetId;
+						int num5 = stationPool[l].planetId;
+						int astroId3 = num4 / 100 * 100;
+						int astroId4 = num5 / 100 * 100;
+						if (!galacticTransport.IsAstro2AstroBanExist(num4, num5, itemId2) && !galacticTransport.IsAstro2AstroBanExist(astroId3, astroId4, itemId2))
+						{
+							bool flag3 = stationPool[l].routePriority == ERemoteRoutePriority.Designated || routePriority == ERemoteRoutePriority.Designated;
+							if (!flag3)
+							{
+								AddRemotePair(l, m, gid, i);
+								stationPool[l].AddRemotePair(l, m, gid, i);
+							}
+							bool flag4 = false;
+							if (galacticTransport.IsStation2StationRouteExist(gid, stationPool[l].gid))
+							{
+								AddRouteRemotePair(l, m, gid, i, 2);
+								stationPool[l].AddRouteRemotePair(l, m, gid, i, 2);
+								flag4 = true;
+							}
+							if (galacticTransport.IsAstro2AstroRouteEnable(num4, num5, itemId2))
+							{
+								AddRouteRemotePair(l, m, gid, i, 3);
+								stationPool[l].AddRouteRemotePair(l, m, gid, i, 3);
+								flag4 = true;
+							}
+							if (galacticTransport.IsAstro2AstroRouteEnable(astroId3, astroId4, itemId2))
+							{
+								AddRouteRemotePair(l, m, gid, i, 4);
+								stationPool[l].AddRouteRemotePair(l, m, gid, i, 4);
+								flag4 = true;
+							}
+							if ((remoteGroupMask & stationPool[l].remoteGroupMask) > 0)
+							{
+								AddRouteRemotePair(l, m, gid, i, 5);
+								stationPool[l].AddRouteRemotePair(l, m, gid, i, 5);
+								flag4 = true;
+							}
+							if (!flag4 && !flag3)
+							{
+								AddRouteRemotePair(l, m, gid, i, 6);
+								stationPool[l].AddRouteRemotePair(l, m, gid, i, 6);
+							}
+						}
+					}
+				}
+			}
+		}
+		if (keyStationGId <= 0)
+		{
+			return;
+		}
+		for (int n = 0; n < workShipCount; n++)
+		{
+			StationComponent stationComponent = stationPool[workShipDatas[n].otherGId];
+			StationStore[] array3 = stationComponent?.storage;
+			if (keyStationGId == gid)
+			{
+				if (workShipDatas[n].itemCount == 0 && workShipDatas[n].direction > 0 && workShipDatas[n].otherGId > 0)
+				{
+					int itemId3 = workShipDatas[n].itemId;
+					if (HasRemoteDemand(itemId3) == -1)
+					{
+						if (workShipOrders[n].itemId > 0)
+						{
+							if (storage[workShipOrders[n].thisIndex].itemId == workShipOrders[n].itemId)
+							{
+								storage[workShipOrders[n].thisIndex].remoteOrder -= workShipOrders[n].thisOrdered;
+							}
+							if (array3 != null && array3[workShipOrders[n].otherIndex].itemId == workShipOrders[n].itemId)
+							{
+								array3[workShipOrders[n].otherIndex].remoteOrder -= workShipOrders[n].otherOrdered;
+							}
+							workShipOrders[n].ClearThis();
+							workShipOrders[n].ClearOther();
+						}
+						workShipDatas[n].itemId = 0;
+						for (int num6 = 0; num6 < storage.Length; num6++)
+						{
+							if (storage[num6].remoteLogic == ELogisticStorage.Demand)
+							{
+								int num7 = stationComponent.HasRemoteSupply(storage[num6].itemId, 1);
+								if (num7 >= 0 && storage[num6].remoteDemandCount > 0)
+								{
+									workShipDatas[n].itemId = storage[num6].itemId;
+									workShipDatas[n].direction = 1;
+									workShipOrders[n].itemId = workShipDatas[n].itemId;
+									workShipOrders[n].otherStationGId = workShipDatas[n].otherGId;
+									workShipOrders[n].thisIndex = num6;
+									workShipOrders[n].otherIndex = num7;
+									workShipOrders[n].thisOrdered = shipCarries;
+									workShipOrders[n].otherOrdered = -shipCarries;
+									storage[num6].remoteOrder += shipCarries;
+									array3[num7].remoteOrder -= shipCarries;
+									break;
+								}
+							}
+						}
+						if (workShipDatas[n].itemId == 0)
+						{
+							workShipDatas[n].otherGId = 0;
+							workShipDatas[n].direction = -1;
+							if (workShipDatas[n].stage == -1)
+							{
+								workShipDatas[n].pPosTemp = shipDiskPos[workShipDatas[n].shipIndex] + shipDiskPos[workShipDatas[n].shipIndex].normalized * 25f;
+							}
+						}
+					}
+				}
+				if (workShipDatas[n].itemCount != 0 && workShipDatas[n].direction < 0)
+				{
+					int itemId4 = workShipDatas[n].itemId;
+					if (HasRemoteDemand(itemId4) == -1 && workShipOrders[n].itemId > 0)
+					{
+						if (storage[workShipOrders[n].thisIndex].itemId == workShipOrders[n].itemId)
+						{
+							storage[workShipOrders[n].thisIndex].remoteOrder -= workShipOrders[n].thisOrdered;
+						}
+						if (array3 != null && array3[workShipOrders[n].otherIndex].itemId == workShipOrders[n].itemId)
+						{
+							array3[workShipOrders[n].otherIndex].remoteOrder -= workShipOrders[n].otherOrdered;
+						}
+						workShipOrders[n].ClearThis();
+						workShipOrders[n].ClearOther();
+						workShipOrders[n].itemId = itemId4;
+					}
+				}
+			}
+			if (keyStationGId != workShipDatas[n].otherGId)
+			{
+				continue;
+			}
+			if ((stationPool[workShipDatas[n].otherGId] == null || stationPool[workShipDatas[n].otherGId].gid == 0) && workShipDatas[n].direction > 0)
+			{
+				if (workShipOrders[n].itemId > 0)
+				{
+					if (storage[workShipOrders[n].thisIndex].itemId == workShipOrders[n].itemId)
+					{
+						storage[workShipOrders[n].thisIndex].remoteOrder -= workShipOrders[n].thisOrdered;
+					}
+					workShipOrders[n].ClearThis();
+					workShipOrders[n].ClearOther();
+				}
+				workShipDatas[n].otherGId = 0;
+				workShipDatas[n].direction = -1;
+			}
+			else if ((stationPool[workShipDatas[n].otherGId] == null || stationPool[workShipDatas[n].otherGId].gid == 0) && workShipDatas[n].direction < 0)
+			{
+				workShipDatas[n].otherGId = 0;
+				workShipDatas[n].direction = -1;
+			}
+			else if (workShipDatas[n].itemCount > 0 && workShipDatas[n].direction > 0 && workShipDatas[n].otherGId > 0)
+			{
+				if (stationComponent.HasRemoteDemand(workShipDatas[n].itemId, 0) != -1)
+				{
+					continue;
+				}
+				if (workShipOrders[n].itemId > 0)
+				{
+					if (storage[workShipOrders[n].thisIndex].itemId == workShipOrders[n].itemId)
+					{
+						storage[workShipOrders[n].thisIndex].remoteOrder -= workShipOrders[n].thisOrdered;
+					}
+					if (array3[workShipOrders[n].otherIndex].itemId == workShipOrders[n].itemId)
+					{
+						array3[workShipOrders[n].otherIndex].remoteOrder -= workShipOrders[n].otherOrdered;
+					}
+					workShipOrders[n].ClearThis();
+					workShipOrders[n].ClearOther();
+				}
+				workShipDatas[n].otherGId = 0;
+				workShipDatas[n].direction = -1;
+			}
+			else
+			{
+				if (workShipDatas[n].itemCount != 0 || workShipDatas[n].direction <= 0 || workShipDatas[n].otherGId <= 0)
+				{
+					continue;
+				}
+				int itemId5 = workShipDatas[n].itemId;
+				if (stationComponent.HasRemoteSupply(itemId5) != -1)
+				{
+					continue;
+				}
+				if (workShipOrders[n].itemId > 0)
+				{
+					if (storage[workShipOrders[n].thisIndex].itemId == workShipOrders[n].itemId)
+					{
+						storage[workShipOrders[n].thisIndex].remoteOrder -= workShipOrders[n].thisOrdered;
+					}
+					if (array3[workShipOrders[n].otherIndex].itemId == workShipOrders[n].itemId)
+					{
+						array3[workShipOrders[n].otherIndex].remoteOrder -= workShipOrders[n].otherOrdered;
+					}
+					workShipOrders[n].ClearThis();
+					workShipOrders[n].ClearOther();
+				}
+				workShipDatas[n].itemId = 0;
+				for (int num8 = 0; num8 < storage.Length; num8++)
+				{
+					if (storage[num8].remoteLogic == ELogisticStorage.Demand)
+					{
+						int num9 = stationComponent.HasRemoteSupply(storage[num8].itemId, 1);
+						if (num9 >= 0 && storage[num8].remoteDemandCount > 0)
+						{
+							workShipDatas[n].itemId = storage[num8].itemId;
+							workShipDatas[n].direction = 1;
+							workShipOrders[n].itemId = workShipDatas[n].itemId;
+							workShipOrders[n].otherStationGId = workShipDatas[n].otherGId;
+							workShipOrders[n].thisIndex = num8;
+							workShipOrders[n].otherIndex = num9;
+							workShipOrders[n].thisOrdered = shipCarries;
+							workShipOrders[n].otherOrdered = -shipCarries;
+							storage[num8].remoteOrder += shipCarries;
+							array3[num9].remoteOrder -= shipCarries;
+							break;
+						}
+					}
+				}
+				if (workShipDatas[n].itemId == 0)
+				{
+					workShipDatas[n].otherGId = 0;
+					workShipDatas[n].direction = -1;
+				}
+			}
+		}
+	}
+
+	public int HasLocalSupply(int itemId, int countAtLeast = 0)
+	{
+		int num = storage.Length;
+		if (0 < num && storage[0].itemId == itemId && storage[0].localLogic == ELogisticStorage.Supply && storage[0].count >= countAtLeast)
+		{
+			return 0;
+		}
+		if (1 < num && storage[1].itemId == itemId && storage[1].localLogic == ELogisticStorage.Supply && storage[1].count >= countAtLeast)
+		{
+			return 1;
+		}
+		if (2 < num && storage[2].itemId == itemId && storage[2].localLogic == ELogisticStorage.Supply && storage[2].count >= countAtLeast)
+		{
+			return 2;
+		}
+		if (3 < num && storage[3].itemId == itemId && storage[3].localLogic == ELogisticStorage.Supply && storage[3].count >= countAtLeast)
+		{
+			return 3;
+		}
+		if (4 < num && storage[4].itemId == itemId && storage[4].localLogic == ELogisticStorage.Supply && storage[4].count >= countAtLeast)
+		{
+			return 4;
+		}
+		if (5 < num && storage[5].itemId == itemId && storage[5].localLogic == ELogisticStorage.Supply && storage[5].count >= countAtLeast)
+		{
+			return 5;
+		}
+		return -1;
+	}
+
+	public int HasLocalDemand(int itemId, int countAtLeast = -10000000)
+	{
+		int num = storage.Length;
+		if (0 < num && storage[0].itemId == itemId && storage[0].localLogic == ELogisticStorage.Demand && storage[0].max - storage[0].count >= countAtLeast)
+		{
+			return 0;
+		}
+		if (1 < num && storage[1].itemId == itemId && storage[1].localLogic == ELogisticStorage.Demand && storage[1].max - storage[1].count >= countAtLeast)
+		{
+			return 1;
+		}
+		if (2 < num && storage[2].itemId == itemId && storage[2].localLogic == ELogisticStorage.Demand && storage[2].max - storage[2].count >= countAtLeast)
+		{
+			return 2;
+		}
+		if (3 < num && storage[3].itemId == itemId && storage[3].localLogic == ELogisticStorage.Demand && storage[3].max - storage[3].count >= countAtLeast)
+		{
+			return 3;
+		}
+		if (4 < num && storage[4].itemId == itemId && storage[4].localLogic == ELogisticStorage.Demand && storage[4].max - storage[4].count >= countAtLeast)
+		{
+			return 4;
+		}
+		if (5 < num && storage[5].itemId == itemId && storage[5].localLogic == ELogisticStorage.Demand && storage[5].max - storage[5].count >= countAtLeast)
+		{
+			return 5;
+		}
+		return -1;
+	}
+
+	public int HasRemoteSupply(int itemId, int countAtLeast = 0)
+	{
+		int num = storage.Length;
+		if (0 < num && storage[0].itemId == itemId && storage[0].remoteLogic == ELogisticStorage.Supply && storage[0].count >= countAtLeast)
+		{
+			return 0;
+		}
+		if (1 < num && storage[1].itemId == itemId && storage[1].remoteLogic == ELogisticStorage.Supply && storage[1].count >= countAtLeast)
+		{
+			return 1;
+		}
+		if (2 < num && storage[2].itemId == itemId && storage[2].remoteLogic == ELogisticStorage.Supply && storage[2].count >= countAtLeast)
+		{
+			return 2;
+		}
+		if (3 < num && storage[3].itemId == itemId && storage[3].remoteLogic == ELogisticStorage.Supply && storage[3].count >= countAtLeast)
+		{
+			return 3;
+		}
+		if (4 < num && storage[4].itemId == itemId && storage[4].remoteLogic == ELogisticStorage.Supply && storage[4].count >= countAtLeast)
+		{
+			return 4;
+		}
+		if (5 < num && storage[5].itemId == itemId && storage[5].remoteLogic == ELogisticStorage.Supply && storage[5].count >= countAtLeast)
+		{
+			return 5;
+		}
+		return -1;
+	}
+
+	public int HasRemoteDemand(int itemId, int countAtLeast = -10000000)
+	{
+		int num = storage.Length;
+		if (0 < num && storage[0].itemId == itemId && storage[0].remoteLogic == ELogisticStorage.Demand && storage[0].max - storage[0].count >= countAtLeast)
+		{
+			return 0;
+		}
+		if (1 < num && storage[1].itemId == itemId && storage[1].remoteLogic == ELogisticStorage.Demand && storage[1].max - storage[1].count >= countAtLeast)
+		{
+			return 1;
+		}
+		if (2 < num && storage[2].itemId == itemId && storage[2].remoteLogic == ELogisticStorage.Demand && storage[2].max - storage[2].count >= countAtLeast)
+		{
+			return 2;
+		}
+		if (3 < num && storage[3].itemId == itemId && storage[3].remoteLogic == ELogisticStorage.Demand && storage[3].max - storage[3].count >= countAtLeast)
+		{
+			return 3;
+		}
+		if (4 < num && storage[4].itemId == itemId && storage[4].remoteLogic == ELogisticStorage.Demand && storage[4].max - storage[4].count >= countAtLeast)
+		{
+			return 4;
+		}
+		if (5 < num && storage[5].itemId == itemId && storage[5].remoteLogic == ELogisticStorage.Demand && storage[5].max - storage[5].count >= countAtLeast)
+		{
+			return 5;
+		}
+		return -1;
+	}
+
+	public void SetPCState(PowerConsumerComponent[] pcPool)
+	{
+		if (energy == energyMax)
+		{
+			pcPool[pcId].SetRequiredEnergy(working: false);
+		}
+		else
+		{
+			double num = 1.05 - (double)energy / (double)energyMax;
+			if (num > 1.0)
+			{
+				num = 1.0;
+			}
+			pcPool[pcId].SetRequiredEnergy(num);
+		}
+		energyPerTick = pcPool[pcId].requiredEnergy;
+	}
+
+	public void IdleShipGetToWork(int index)
+	{
+		idleShipIndices &= (ulong)(~(1L << index));
+		workShipIndices |= (ulong)(1L << index);
+	}
+
+	public void WorkShipBackToIdle(int index)
+	{
+		idleShipIndices |= (ulong)(1L << index);
+		workShipIndices &= (ulong)(~(1L << index));
+	}
+
+	public void AddIdleShip(int index)
+	{
+		idleShipIndices |= (ulong)(1L << index);
+	}
+
+	public void RemoveIdleShip(int index)
+	{
+		idleShipIndices &= (ulong)(~(1L << index));
+	}
+
+	public bool HasWorkShipIndex(int index)
+	{
+		return (workShipIndices & (ulong)(1L << index)) != 0;
+	}
+
+	public bool HasIdleShipIndex(int index)
+	{
+		return (idleShipIndices & (ulong)(1L << index)) != 0;
+	}
+
+	public bool HasShipIndex(int index)
+	{
+		if ((idleShipIndices & (ulong)(1L << index)) == 0L)
+		{
+			return (workShipIndices & (ulong)(1L << index)) != 0;
+		}
+		return true;
+	}
+
+	public int QueryIdleShip(int qIdx)
+	{
+		for (int i = qIdx; i < qIdx + workShipDatas.Length; i++)
+		{
+			int num = i % workShipDatas.Length;
+			if ((idleShipIndices & (ulong)(1L << num)) != 0L)
+			{
+				return num;
+			}
+		}
+		return -1;
+	}
+
+	public void ShipRenderersOnTick(AstroData[] astroPoses, ref VectorLF3 rPos, ref Quaternion rRot)
+	{
+		int num = 0;
+		int num2 = 0;
+		int num3 = workShipDatas.Length;
+		for (int i = 0; i < num3; i++)
+		{
+			if ((idleShipIndices & (ulong)(1L << i)) != 0L)
+			{
+				num++;
+			}
+		}
+		int num4 = idleShipCount - num;
+		if (num4 > 0)
+		{
+			for (int j = 0; j < num3; j++)
+			{
+				if (!HasShipIndex(j))
+				{
+					AddIdleShip(j);
+					num4--;
+					if (num4 == 0)
+					{
+						break;
+					}
+				}
+			}
+		}
+		else if (num4 < 0)
+		{
+			for (int num5 = num3 - 1; num5 >= 0; num5--)
+			{
+				if ((idleShipIndices & (ulong)(1L << num5)) != 0L)
+				{
+					RemoveIdleShip(num5);
+					num4++;
+					if (num4 == 0)
+					{
+						break;
+					}
+				}
+			}
+		}
+		Assert.Zero(num4);
+		ref VectorLF3 uPos = ref astroPoses[planetId].uPos;
+		ref Quaternion uRot = ref astroPoses[planetId].uRot;
+		VectorLF3 _result = new VectorLF3(0f, 0f, 0f);
+		Vector3 uvel = new Vector3(0f, 0f, 0f);
+		Quaternion result = new Quaternion(0f, 0f, 0f, 1f);
+		for (int k = 0; k < num3; k++)
+		{
+			ref ShipRenderingData reference = ref shipRenderers[k];
+			ref ShipUIRenderingData reference2 = ref shipUIRenderers[k];
+			if (HasIdleShipIndex(k))
+			{
+				reference.gid = gid;
+				lpos2upos_ref(ref uPos, ref uRot, ref shipDiskPos[k], ref _result);
+				Maths.QMultiply_ref(ref uRot, ref shipDiskRot[k], out result);
+				reference.SetPose(ref _result, ref result, ref rPos, ref rRot, ref uvel, 0);
+				num++;
+				num2 = k + 1;
+				reference.anim.x = 0f;
+				reference.anim.y = 0f;
+				reference.anim.z = 0f;
+				reference.anim.w = 0f;
+				reference2.gid = 0;
+			}
+			else if (HasWorkShipIndex(k))
+			{
+				reference.gid = gid;
+				num2 = k + 1;
+				reference2.gid = gid;
+			}
+			else
+			{
+				reference.gid = 0;
+				reference.anim = Vector3.zero;
+				reference2.gid = 0;
+			}
+		}
+		renderShipCount = num2;
+	}
+
+	public void InternalTickLocal(PlanetFactory factory, int timeGene, float power, float droneSpeed, int droneCarries, StationComponent[] stationPool)
+	{
+		energy += (int)((float)energyPerTick * power);
+		energy -= 1000L;
+		if (energy > energyMax)
+		{
+			energy = energyMax;
+		}
+		else if (energy < 0)
+		{
+			energy = 0L;
+		}
+		float num = Mathf.Sqrt(droneSpeed / 8f);
+		int num2 = 0;
+		int num3 = 0;
+		int num4 = 0;
+		int num5 = 0;
+		int num6 = 0;
+		int itemId = 0;
+		int num7 = 0;
+		int num8 = 0;
+		int itemId2 = 0;
+		int num9 = 0;
+		int num10 = 0;
+		int num11 = 0;
+		int num12 = 0;
+		int num13 = 0;
+		int num14 = 0;
+		int num15 = 0;
+		int num16 = workDroneCount + idleDroneCount;
+		if (timeGene % droneTaskInterval == id % droneTaskInterval)
+		{
+			int num17 = droneDispatchStatus.Length;
+			ref byte reference = ref droneDispatchStatus[droneStatusCursor];
+			reference = 0;
+			droneStatusCursor++;
+			if (droneStatusCursor == num17)
+			{
+				droneStatusCursor = 0;
+			}
+			_tmp_iter_local++;
+			if (localPairCount > 0 && idleDroneCount > 0 && energy > 800000)
+			{
+				localPairProcess %= localPairCount;
+				int num18 = localPairProcess;
+				int num19 = (droneCarries - 1) * deliveryDrones / 100;
+				do
+				{
+					int num20 = num19;
+					ref SupplyDemandPair reference2 = ref localPairs[localPairProcess];
+					if (reference2.supplyId == id)
+					{
+						lock (storage)
+						{
+							num2 = storage[reference2.supplyIndex].max;
+							num3 = storage[reference2.supplyIndex].count;
+							num4 = storage[reference2.supplyIndex].inc;
+							num5 = storage[reference2.supplyIndex].localSupplyCount;
+							num6 = storage[reference2.supplyIndex].totalSupplyCount;
+						}
+						if (num2 <= num20)
+						{
+							num20 = num2 - 1;
+							if (num20 < 0)
+							{
+								num20 = 0;
+							}
+						}
+						if (num3 > num20 && num5 > num20 && num6 > num20)
+						{
+							StationComponent stationComponent = stationPool[reference2.demandId];
+							if (stationComponent != null)
+							{
+								float x = droneDock.x;
+								float y = droneDock.y;
+								float z = droneDock.z;
+								float x2 = stationComponent.droneDock.x;
+								float y2 = stationComponent.droneDock.y;
+								float z2 = stationComponent.droneDock.z;
+								double num21 = Math.Sqrt(x * x + y * y + z * z);
+								double num22 = Math.Sqrt(x2 * x2 + y2 * y2 + z2 * z2);
+								double num23 = (num21 + num22) * 0.5;
+								double num24 = (double)(x * x2 + y * y2 + z * z2) / (num21 * num22);
+								if (num24 < -1.0)
+								{
+									num24 = -1.0;
+								}
+								else if (num24 > 1.0)
+								{
+									num24 = 1.0;
+								}
+								if (num24 >= tripRangeDrones - 1E-06)
+								{
+									lock (stationComponent.storage)
+									{
+										num14 = stationComponent.storage[reference2.demandIndex].localDemandCount;
+										num15 = stationComponent.storage[reference2.demandIndex].totalDemandCount;
+									}
+								}
+								if (num24 >= tripRangeDrones - 1E-06 && num14 > 0 && num15 > 0)
+								{
+									double num25 = Math.Acos(num24);
+									double num26 = num23 * num25;
+									long num27 = (long)(num26 * 20000.0 * 2.0 + 800000.0);
+									if (energy >= num27)
+									{
+										lock (storage)
+										{
+											num3 = storage[reference2.supplyIndex].count;
+											num4 = storage[reference2.supplyIndex].inc;
+											itemId = storage[reference2.supplyIndex].itemId;
+										}
+										int num28 = ((droneCarries < num3) ? droneCarries : num3);
+										int n = num3;
+										int m = num4;
+										int num29 = split_inc(ref n, ref m, num28);
+										workDroneDatas[workDroneCount].begin = new Vector3(x, y, z);
+										workDroneDatas[workDroneCount].end = new Vector3(x2, y2, z2);
+										workDroneDatas[workDroneCount].endId = stationComponent.id;
+										workDroneDatas[workDroneCount].direction = 1f;
+										workDroneDatas[workDroneCount].maxt = (float)num26;
+										workDroneDatas[workDroneCount].t = -1.5f;
+										workDroneDatas[workDroneCount].itemId = (workDroneOrders[workDroneCount].itemId = itemId);
+										workDroneDatas[workDroneCount].itemCount = num28;
+										workDroneDatas[workDroneCount].inc = num29;
+										workDroneDatas[workDroneCount].gene = _tmp_iter_local;
+										workDroneOrders[workDroneCount].otherStationId = stationComponent.id;
+										workDroneOrders[workDroneCount].thisIndex = reference2.supplyIndex;
+										workDroneOrders[workDroneCount].otherIndex = reference2.demandIndex;
+										workDroneOrders[workDroneCount].thisOrdered = 0;
+										workDroneOrders[workDroneCount].otherOrdered = num28;
+										lock (stationComponent.storage)
+										{
+											stationComponent.storage[reference2.demandIndex].localOrder += num28;
+										}
+										workDroneCount++;
+										idleDroneCount--;
+										reference++;
+										lock (storage)
+										{
+											storage[reference2.supplyIndex].count -= num28;
+											storage[reference2.supplyIndex].inc -= num29;
+											factory.gameData.statistics.traffic.RegisterPlanetInternalStat(factory.planetId, storage[reference2.supplyIndex].itemId, num28);
+										}
+										energy -= num27;
+									}
+									break;
+								}
+							}
+						}
+					}
+					else
+					{
+						lock (storage)
+						{
+							num7 = storage[reference2.demandIndex].localDemandCount;
+							num8 = storage[reference2.demandIndex].totalDemandCount;
+						}
+						if (num7 > 0 && num8 > 0)
+						{
+							StationComponent stationComponent2 = stationPool[reference2.supplyId];
+							if (stationComponent2 != null)
+							{
+								lock (stationComponent2.storage)
+								{
+									num9 = stationComponent2.storage[reference2.supplyIndex].max;
+									num10 = stationComponent2.storage[reference2.supplyIndex].count;
+									num11 = stationComponent2.storage[reference2.supplyIndex].inc;
+									num12 = stationComponent2.storage[reference2.supplyIndex].localSupplyCount;
+									num13 = stationComponent2.storage[reference2.supplyIndex].totalSupplyCount;
+								}
+								if (num9 <= num20)
+								{
+									num20 = num9 - 1;
+									if (num20 < 0)
+									{
+										num20 = 0;
+									}
+								}
+								if (num10 > 0 && num10 <= num20 && stationComponent2.isVeinCollector && factory.factorySystem.minerPool[stationComponent2.minerId].veinCount == 0)
+								{
+									num20 = 0;
+								}
+								if (num10 > num20 && num12 > num20 && num13 > num20)
+								{
+									float x3 = droneDock.x;
+									float y3 = droneDock.y;
+									float z3 = droneDock.z;
+									float x4 = stationComponent2.droneDock.x;
+									float y4 = stationComponent2.droneDock.y;
+									float z4 = stationComponent2.droneDock.z;
+									double num30 = Math.Sqrt(x3 * x3 + y3 * y3 + z3 * z3);
+									double num31 = Math.Sqrt(x4 * x4 + y4 * y4 + z4 * z4);
+									double num32 = (num30 + num31) * 0.5;
+									double num33 = (double)(x3 * x4 + y3 * y4 + z3 * z4) / (num30 * num31);
+									if (num33 < -1.0)
+									{
+										num33 = -1.0;
+									}
+									else if (num33 > 1.0)
+									{
+										num33 = 1.0;
+									}
+									if (num33 >= tripRangeDrones - 1E-06)
+									{
+										double num34 = Math.Acos(num33);
+										double num35 = num32 * num34;
+										long num36 = (long)(num35 * 20000.0 * 2.0 + 800000.0);
+										bool flag = false;
+										localPairProcess %= localPairCount;
+										int num37 = localPairProcess + 1;
+										int num38 = localPairProcess;
+										num37 %= localPairCount;
+										do
+										{
+											SupplyDemandPair supplyDemandPair = localPairs[num37];
+											if (supplyDemandPair.supplyId == id && supplyDemandPair.demandId == stationComponent2.id)
+											{
+												lock (storage)
+												{
+													num3 = storage[supplyDemandPair.supplyIndex].count;
+													num4 = storage[supplyDemandPair.supplyIndex].inc;
+													num5 = storage[supplyDemandPair.supplyIndex].localSupplyCount;
+													num6 = storage[supplyDemandPair.supplyIndex].totalSupplyCount;
+													itemId = storage[supplyDemandPair.supplyIndex].itemId;
+												}
+											}
+											if (supplyDemandPair.supplyId == id && supplyDemandPair.demandId == stationComponent2.id)
+											{
+												lock (stationComponent2.storage)
+												{
+													num14 = stationComponent2.storage[supplyDemandPair.demandIndex].localDemandCount;
+													num15 = stationComponent2.storage[supplyDemandPair.demandIndex].totalDemandCount;
+												}
+											}
+											if (supplyDemandPair.supplyId == id && supplyDemandPair.demandId == stationComponent2.id && num3 > num20 && num5 > num20 && num6 > num20 && num14 > 0 && num15 > 0)
+											{
+												if (energy >= num36)
+												{
+													int num39 = ((droneCarries < num3) ? droneCarries : num3);
+													int n2 = num3;
+													int m2 = num4;
+													int num40 = split_inc(ref n2, ref m2, num39);
+													workDroneDatas[workDroneCount].begin = new Vector3(x3, y3, z3);
+													workDroneDatas[workDroneCount].end = new Vector3(x4, y4, z4);
+													workDroneDatas[workDroneCount].endId = stationComponent2.id;
+													workDroneDatas[workDroneCount].direction = 1f;
+													workDroneDatas[workDroneCount].maxt = (float)num35;
+													workDroneDatas[workDroneCount].t = -1.5f;
+													workDroneDatas[workDroneCount].itemId = (workDroneOrders[workDroneCount].itemId = itemId);
+													workDroneDatas[workDroneCount].itemCount = num39;
+													workDroneDatas[workDroneCount].inc = num40;
+													workDroneDatas[workDroneCount].gene = _tmp_iter_local;
+													workDroneOrders[workDroneCount].otherStationId = stationComponent2.id;
+													workDroneOrders[workDroneCount].thisIndex = supplyDemandPair.supplyIndex;
+													workDroneOrders[workDroneCount].otherIndex = supplyDemandPair.demandIndex;
+													workDroneOrders[workDroneCount].thisOrdered = 0;
+													workDroneOrders[workDroneCount].otherOrdered = num39;
+													lock (stationComponent2.storage)
+													{
+														stationComponent2.storage[supplyDemandPair.demandIndex].localOrder += num39;
+													}
+													workDroneCount++;
+													idleDroneCount--;
+													reference++;
+													lock (storage)
+													{
+														storage[supplyDemandPair.supplyIndex].count -= num39;
+														storage[supplyDemandPair.supplyIndex].inc -= num40;
+														factory.gameData.statistics.traffic.RegisterPlanetInternalStat(factory.planetId, storage[supplyDemandPair.supplyIndex].itemId, num39);
+													}
+													energy -= num36;
+													flag = true;
+												}
+												break;
+											}
+											num37++;
+											num37 %= localPairCount;
+										}
+										while (num38 != num37);
+										if (!flag && energy >= num36)
+										{
+											lock (storage)
+											{
+												itemId2 = storage[reference2.demandIndex].itemId;
+											}
+											workDroneDatas[workDroneCount].begin = new Vector3(x3, y3, z3);
+											workDroneDatas[workDroneCount].end = new Vector3(x4, y4, z4);
+											workDroneDatas[workDroneCount].endId = stationComponent2.id;
+											workDroneDatas[workDroneCount].direction = 1f;
+											workDroneDatas[workDroneCount].maxt = (float)num35;
+											workDroneDatas[workDroneCount].t = -1.5f;
+											workDroneDatas[workDroneCount].itemId = (workDroneOrders[workDroneCount].itemId = itemId2);
+											workDroneDatas[workDroneCount].itemCount = 0;
+											workDroneDatas[workDroneCount].gene = _tmp_iter_local;
+											workDroneOrders[workDroneCount].otherStationId = stationComponent2.id;
+											workDroneOrders[workDroneCount].thisIndex = reference2.demandIndex;
+											workDroneOrders[workDroneCount].otherIndex = reference2.supplyIndex;
+											workDroneOrders[workDroneCount].thisOrdered = droneCarries;
+											workDroneOrders[workDroneCount].otherOrdered = -droneCarries;
+											lock (storage)
+											{
+												storage[reference2.demandIndex].localOrder += droneCarries;
+											}
+											lock (stationComponent2.storage)
+											{
+												stationComponent2.storage[reference2.supplyIndex].localOrder -= droneCarries;
+											}
+											workDroneCount++;
+											idleDroneCount--;
+											reference++;
+											energy -= num36;
+										}
+										break;
+									}
+								}
+							}
+						}
+					}
+					localPairProcess++;
+					if (localPairProcess == localPairCount)
+					{
+						localPairProcess = 0;
+					}
+				}
+				while (num18 != localPairProcess);
+				localPairProcess++;
+				if (localPairProcess == localPairCount)
+				{
+					localPairProcess = 0;
+				}
+			}
+			if (droneStatusCursor == 0)
+			{
+				int num41 = 0;
+				for (int i = 0; i < num17; i++)
+				{
+					num41 += droneDispatchStatus[i];
+				}
+				float num42 = (float)num41 / (float)num17;
+				if (num42 < 0.75f)
+				{
+					float num43 = num42 * 0.25f + 0.75f;
+					droneTaskInterval = Mathf.CeilToInt((float)droneTaskInterval / num43 - 0.01f);
+				}
+				else if (num42 > 0.9f)
+				{
+					droneTaskInterval = Mathf.FloorToInt((float)droneTaskInterval * 0.8f + 0.1f);
+				}
+				if (droneTaskInterval < 1)
+				{
+					droneTaskInterval = 1;
+				}
+				if (num16 >= 75)
+				{
+					if (droneTaskInterval > 10)
+					{
+						droneTaskInterval = 10;
+					}
+				}
+				else if (droneTaskInterval > 20)
+				{
+					droneTaskInterval = 20;
+				}
+			}
+		}
+		float num44 = 1f / 60f * droneSpeed;
+		float num45 = 1f / 60f * num;
+		for (int j = 0; j < workDroneCount; j++)
+		{
+			if (workDroneDatas[j].t > 0f && workDroneDatas[j].t < workDroneDatas[j].maxt)
+			{
+				workDroneDatas[j].t += num44 * workDroneDatas[j].direction;
+				if (workDroneDatas[j].t <= 0f)
+				{
+					workDroneDatas[j].t = -0.0001f;
+				}
+				else if (workDroneDatas[j].t >= workDroneDatas[j].maxt)
+				{
+					workDroneDatas[j].t = workDroneDatas[j].maxt + 0.0001f;
+				}
+				continue;
+			}
+			workDroneDatas[j].t += num45 * workDroneDatas[j].direction;
+			if (workDroneDatas[j].t >= workDroneDatas[j].maxt + 1.5f)
+			{
+				workDroneDatas[j].direction = -1f;
+				workDroneDatas[j].t = workDroneDatas[j].maxt + 1.5f;
+				StationComponent stationComponent3 = stationPool[workDroneDatas[j].endId];
+				StationStore[] array = stationComponent3.storage;
+				if (workDroneDatas[j].itemCount > 0)
+				{
+					stationComponent3.AddItem(workDroneDatas[j].itemId, workDroneDatas[j].itemCount, workDroneDatas[j].inc);
+					TrafficStatistics traffic = factory.gameData.statistics.traffic;
+					traffic.RegisterPlanetInternalStat(factory.planetId, workDroneDatas[j].itemId, workDroneDatas[j].itemCount);
+					workDroneDatas[j].itemCount = 0;
+					workDroneDatas[j].inc = 0;
+					factory.NotifyDroneDelivery(factory, this, stationComponent3, workDroneDatas[j].itemId, workDroneDatas[j].itemCount);
+					if (workDroneOrders[j].otherStationId > 0)
+					{
+						lock (array)
+						{
+							if (array[workDroneOrders[j].otherIndex].itemId == workDroneOrders[j].itemId)
+							{
+								array[workDroneOrders[j].otherIndex].localOrder -= workDroneOrders[j].otherOrdered;
+							}
+						}
+						workDroneOrders[j].ClearOther();
+					}
+					if (localPairCount > 0)
+					{
+						localPairProcess %= localPairCount;
+						int num46 = localPairProcess;
+						int num47 = localPairProcess;
+						do
+						{
+							SupplyDemandPair supplyDemandPair2 = localPairs[num47];
+							if (supplyDemandPair2.demandId == id && supplyDemandPair2.supplyId == stationComponent3.id)
+							{
+								lock (storage)
+								{
+									num7 = storage[supplyDemandPair2.demandIndex].localDemandCount;
+									num8 = storage[supplyDemandPair2.demandIndex].totalDemandCount;
+									itemId2 = storage[supplyDemandPair2.demandIndex].itemId;
+								}
+							}
+							if (supplyDemandPair2.demandId == id && supplyDemandPair2.supplyId == stationComponent3.id)
+							{
+								lock (array)
+								{
+									num10 = array[supplyDemandPair2.supplyIndex].count;
+									num11 = array[supplyDemandPair2.supplyIndex].inc;
+									num12 = array[supplyDemandPair2.supplyIndex].localSupplyCount;
+									num13 = array[supplyDemandPair2.supplyIndex].totalSupplyCount;
+								}
+							}
+							if (supplyDemandPair2.demandId == id && supplyDemandPair2.supplyId == stationComponent3.id && num7 > 0 && num8 > 0 && num10 > 0 && num12 > 0 && num13 > 0)
+							{
+								int num48 = ((droneCarries < num10) ? droneCarries : num10);
+								int n3 = num10;
+								int m3 = num11;
+								int num49 = split_inc(ref n3, ref m3, num48);
+								workDroneDatas[j].itemId = (workDroneOrders[j].itemId = itemId2);
+								workDroneDatas[j].itemCount = num48;
+								workDroneDatas[j].inc = num49;
+								traffic.RegisterPlanetInternalStat(factory.planetId, workDroneDatas[j].itemId, workDroneDatas[j].itemCount);
+								lock (array)
+								{
+									array[supplyDemandPair2.supplyIndex].count -= num48;
+									array[supplyDemandPair2.supplyIndex].inc -= num49;
+								}
+								workDroneOrders[j].otherStationId = stationComponent3.id;
+								workDroneOrders[j].thisIndex = supplyDemandPair2.demandIndex;
+								workDroneOrders[j].otherIndex = supplyDemandPair2.supplyIndex;
+								workDroneOrders[j].thisOrdered = num48;
+								workDroneOrders[j].otherOrdered = 0;
+								lock (storage)
+								{
+									storage[supplyDemandPair2.demandIndex].localOrder += num48;
+								}
+								break;
+							}
+							num47++;
+							num47 %= localPairCount;
+						}
+						while (num46 != num47);
+					}
+				}
+				else
+				{
+					int itemId3 = workDroneDatas[j].itemId;
+					int count = droneCarries;
+					stationComponent3.TakeItem(ref itemId3, ref count, out var inc);
+					factory.gameData.statistics.traffic.RegisterPlanetInternalStat(factory.planetId, itemId3, count);
+					workDroneDatas[j].itemCount = count;
+					workDroneDatas[j].inc = inc;
+					if (workDroneOrders[j].otherStationId > 0)
+					{
+						lock (array)
+						{
+							if (array[workDroneOrders[j].otherIndex].itemId == workDroneOrders[j].itemId)
+							{
+								array[workDroneOrders[j].otherIndex].localOrder -= workDroneOrders[j].otherOrdered;
+							}
+						}
+						workDroneOrders[j].ClearOther();
+					}
+					lock (storage)
+					{
+						if (storage[workDroneOrders[j].thisIndex].itemId == workDroneOrders[j].itemId && workDroneOrders[j].thisOrdered != count)
+						{
+							int num50 = count - workDroneOrders[j].thisOrdered;
+							storage[workDroneOrders[j].thisIndex].localOrder += num50;
+							workDroneOrders[j].thisOrdered += num50;
+						}
+					}
+				}
+			}
+			if (!(workDroneDatas[j].t < -1.5f))
+			{
+				continue;
+			}
+			AddItem(workDroneDatas[j].itemId, workDroneDatas[j].itemCount, workDroneDatas[j].inc);
+			factory.gameData.statistics.traffic.RegisterPlanetInternalStat(factory.planetId, workDroneDatas[j].itemId, workDroneDatas[j].itemCount);
+			StationComponent srcStation = stationPool[workDroneDatas[j].endId];
+			factory.NotifyDroneDelivery(factory, srcStation, this, workDroneDatas[j].itemId, workDroneDatas[j].itemCount);
+			if (workDroneOrders[j].itemId > 0)
+			{
+				lock (storage)
+				{
+					if (storage[workDroneOrders[j].thisIndex].itemId == workDroneOrders[j].itemId)
+					{
+						storage[workDroneOrders[j].thisIndex].localOrder -= workDroneOrders[j].thisOrdered;
+					}
+				}
+				workDroneOrders[j].ClearThis();
+			}
+			Array.Copy(workDroneDatas, j + 1, workDroneDatas, j, workDroneDatas.Length - j - 1);
+			Array.Copy(workDroneOrders, j + 1, workDroneOrders, j, workDroneOrders.Length - j - 1);
+			workDroneCount--;
+			idleDroneCount++;
+			Array.Clear(workDroneDatas, workDroneCount, workDroneDatas.Length - workDroneCount);
+			Array.Clear(workDroneOrders, workDroneCount, workDroneOrders.Length - workDroneCount);
+			j--;
+		}
+	}
+
+	public void InternalTickRemote(PlanetFactory factory, int timeGene, float shipSailSpeed, float shipWarpSpeed, int shipCarries, StationComponent[] gStationPool, AstroData[] astroPoses, ref VectorLF3 relativePos, ref Quaternion relativeRot, bool starmap, int[] consumeRegister)
+	{
+		bool flag = shipWarpSpeed > shipSailSpeed + 1f;
+		warperFree = DSPGame.IsMenuDemo;
+		if (warperCount < warperMaxCount)
+		{
+			lock (storage)
+			{
+				for (int i = 0; i < storage.Length; i++)
+				{
+					if (storage[i].itemId == 1210 && storage[i].count > 0)
+					{
+						warperCount++;
+						int num = storage[i].inc / storage[i].count;
+						storage[i].count--;
+						storage[i].inc -= num;
+						break;
+					}
+				}
+			}
+		}
+		int num2 = 0;
+		int num3 = 0;
+		int itemId = 0;
+		int num4 = 0;
+		int num5 = 0;
+		int num6 = 0;
+		int num7 = 0;
+		float num8 = shipSailSpeed / 600f;
+		float num9 = Mathf.Pow(num8, 0.4f);
+		float num10 = num9;
+		if (num10 > 1f)
+		{
+			num10 = Mathf.Log(num10) + 1f;
+		}
+		if (num8 > 500f)
+		{
+			num8 = 500f;
+		}
+		ref AstroData reference = ref astroPoses[planetId];
+		float num11 = shipSailSpeed * 0.03f;
+		float num12 = shipSailSpeed * 0.12f * num10;
+		float num13 = shipSailSpeed * 0.4f * num8;
+		float num14 = num9 * 0.006f + 1E-05f;
+		Vector3 vector = new Vector3(0f, 0f, 0f);
+		VectorLF3 vectorLF = new VectorLF3(0f, 0f, 0f);
+		double num15 = 0.0;
+		Quaternion urot = new Quaternion(0f, 0f, 0f, 1f);
+		VectorLF3 vectorLF4 = default;
+		VectorLF3 vectorLF5 = default;
+		VectorLF3 vectorLF7 = default;
+		VectorLF3 v = default;
+		Vector3 b = default;
+		Vector3 b2 = default;
+		Vector3 vector4 = default;
+		Vector3 uvel = default;
+		for (int j = 0; j < workShipCount; j++)
+		{
+			ref ShipData reference2 = ref workShipDatas[j];
+			ref ShipRenderingData reference3 = ref shipRenderers[reference2.shipIndex];
+			bool flag2 = false;
+			urot.x = (urot.y = (urot.z = 0f));
+			urot.w = 1f;
+			ref AstroData reference4 = ref astroPoses[reference2.planetB];
+			vectorLF.x = reference.uPos.x - reference4.uPos.x;
+			vectorLF.y = reference.uPos.y - reference4.uPos.y;
+			vectorLF.z = reference.uPos.z - reference4.uPos.z;
+			num15 = Math.Sqrt(vectorLF.x * vectorLF.x + vectorLF.y * vectorLF.y + vectorLF.z * vectorLF.z);
+			if (reference2.otherGId <= 0)
+			{
+				reference2.direction = -1;
+				if (reference2.stage > 0)
+				{
+					reference2.stage = 0;
+				}
+			}
+			if (reference2.stage < -1)
+			{
+				if (reference2.direction > 0)
+				{
+					reference2.t += 0.03335f;
+					if (reference2.t > 1f)
+					{
+						reference2.t = 0f;
+						reference2.stage = -1;
+					}
+				}
+				else
+				{
+					reference2.t -= 0.03335f;
+					if (reference2.t < 0f)
+					{
+						reference2.t = 0f;
+						AddItem(reference2.itemId, reference2.itemCount, reference2.inc);
+						TrafficStatistics traffic = factory.gameData.statistics.traffic;
+						traffic.RegisterPlanetInputStat(planetId, reference2.itemId, reference2.itemCount);
+						int num16 = reference2.planetB / 100;
+						int num17 = planetId / 100;
+						if (num16 != num17)
+						{
+							traffic.RegisterStarInputStat(num17, reference2.itemId, reference2.itemCount);
+						}
+						else
+						{
+							traffic.RegisterStarInternalStat(num17, reference2.itemId, reference2.itemCount);
+						}
+						factory.NotifyShipDelivery(reference2.planetB, gStationPool[reference2.otherGId], reference2.planetA, this, reference2.itemId, reference2.itemCount);
+						if (workShipOrders[j].itemId > 0)
+						{
+							lock (storage)
+							{
+								if (storage[workShipOrders[j].thisIndex].itemId == workShipOrders[j].itemId)
+								{
+									storage[workShipOrders[j].thisIndex].remoteOrder -= workShipOrders[j].thisOrdered;
+								}
+							}
+							workShipOrders[j].ClearThis();
+						}
+						int shipIndex = reference2.shipIndex;
+						Array.Copy(workShipDatas, j + 1, workShipDatas, j, workShipDatas.Length - j - 1);
+						Array.Copy(workShipOrders, j + 1, workShipOrders, j, workShipOrders.Length - j - 1);
+						workShipCount--;
+						idleShipCount++;
+						WorkShipBackToIdle(shipIndex);
+						Array.Clear(workShipDatas, workShipCount, workShipDatas.Length - workShipCount);
+						Array.Clear(workShipOrders, workShipCount, workShipOrders.Length - workShipCount);
+						j--;
+						continue;
+					}
+				}
+				reference2.uPos = reference.uPos + Maths.QRotateLF(reference.uRot, shipDiskPos[reference2.shipIndex]);
+				reference2.uVel.x = 0f;
+				reference2.uVel.y = 0f;
+				reference2.uVel.z = 0f;
+				reference2.uSpeed = 0f;
+				reference2.uRot = reference.uRot * shipDiskRot[reference2.shipIndex];
+				reference2.uAngularVel.x = 0f;
+				reference2.uAngularVel.y = 0f;
+				reference2.uAngularVel.z = 0f;
+				reference2.uAngularSpeed = 0f;
+				reference2.pPosTemp = new VectorLF3(0f, 0f, 0f);
+				reference2.pRotTemp = new Quaternion(0f, 0f, 0f, 1f);
+				reference3.anim.z = 0f;
+			}
+			else if (reference2.stage == -1)
+			{
+				float num18 = 0f;
+				if (reference2.direction > 0)
+				{
+					reference2.t += num14;
+					num18 = reference2.t;
+					if (reference2.t > 1f)
+					{
+						reference2.t = 1f;
+						num18 = 1f;
+						reference2.stage = 0;
+					}
+					reference3.anim.z = num18;
+					num18 = (3f - num18 - num18) * num18 * num18;
+					reference2.uPos = reference.uPos + Maths.QRotateLF(reference.uRot, shipDiskPos[reference2.shipIndex] + shipDiskPos[reference2.shipIndex].normalized * (25f * num18));
+					reference2.uRot = reference.uRot * shipDiskRot[reference2.shipIndex];
+				}
+				else
+				{
+					reference2.t -= num14 * (2f / 3f);
+					num18 = reference2.t;
+					if (reference2.t < 0f)
+					{
+						reference2.t = 1f;
+						num18 = 0f;
+						reference2.stage = -2;
+					}
+					reference3.anim.z = num18;
+					num18 = (3f - num18 - num18) * num18 * num18;
+					VectorLF3 vectorLF2 = reference.uPos + Maths.QRotateLF(reference.uRot, shipDiskPos[reference2.shipIndex]);
+					VectorLF3 vectorLF3 = reference.uPos + Maths.QRotateLF(reference.uRot, reference2.pPosTemp);
+					reference2.uPos = vectorLF2 * (1f - num18) + vectorLF3 * num18;
+					reference2.uRot = reference.uRot * Quaternion.Slerp(shipDiskRot[reference2.shipIndex], reference2.pRotTemp, num18 * 2f - 1f);
+				}
+				reference2.uVel.x = 0f;
+				reference2.uVel.y = 0f;
+				reference2.uVel.z = 0f;
+				reference2.uSpeed = 0f;
+				reference2.uAngularVel.x = 0f;
+				reference2.uAngularVel.y = 0f;
+				reference2.uAngularVel.z = 0f;
+				reference2.uAngularSpeed = 0f;
+			}
+			else if (reference2.stage == 0)
+			{
+				VectorLF3 _result;
+				if (reference2.direction > 0)
+				{
+					vector = gStationPool[reference2.otherGId].shipDockPos;
+					float num19 = (float)Math.Sqrt(vector.x * vector.x + vector.y * vector.y + vector.z * vector.z);
+					num19 = 1f + 25f / num19;
+					vector.x *= num19;
+					vector.y *= num19;
+					vector.z *= num19;
+					lpos2upos_out(ref reference4.uPos, ref reference4.uRot, ref vector, out _result);
+				}
+				else
+				{
+					vector = shipDiskPos[reference2.shipIndex];
+					float num20 = (float)Math.Sqrt(vector.x * vector.x + vector.y * vector.y + vector.z * vector.z);
+					num20 = 1f + 25f / num20;
+					vector.x *= num20;
+					vector.y *= num20;
+					vector.z *= num20;
+					lpos2upos_out(ref reference.uPos, ref reference.uRot, ref vector, out _result);
+				}
+				vectorLF4.x = _result.x - reference2.uPos.x;
+				vectorLF4.y = _result.y - reference2.uPos.y;
+				vectorLF4.z = _result.z - reference2.uPos.z;
+				double num21 = Math.Sqrt(vectorLF4.x * vectorLF4.x + vectorLF4.y * vectorLF4.y + vectorLF4.z * vectorLF4.z);
+				if (reference2.direction > 0)
+				{
+					vectorLF5.x = reference.uPos.x - reference2.uPos.x;
+					vectorLF5.y = reference.uPos.y - reference2.uPos.y;
+					vectorLF5.z = reference.uPos.z - reference2.uPos.z;
+				}
+				else
+				{
+					vectorLF5.x = reference4.uPos.x - reference2.uPos.x;
+					vectorLF5.y = reference4.uPos.y - reference2.uPos.y;
+					vectorLF5.z = reference4.uPos.z - reference2.uPos.z;
+				}
+				double num22 = vectorLF5.x * vectorLF5.x + vectorLF5.y * vectorLF5.y + vectorLF5.z * vectorLF5.z;
+				bool flag3 = num22 <= (double)(reference.uRadius * reference.uRadius) * 2.25;
+				bool flag4 = false;
+				if (num21 < (double)(6f * num10))
+				{
+					reference2.t = 1f;
+					reference2.stage = reference2.direction;
+					flag4 = true;
+				}
+				int num23 = 1;
+				float num24 = 0f;
+				if (flag)
+				{
+					double num25 = num15 * 2.0;
+					double num26 = (((double)shipWarpSpeed < num25) ? ((double)shipWarpSpeed) : num25);
+					double num27 = warpEnableDist * 0.5;
+					if (reference2.warpState <= 0f)
+					{
+						reference2.warpState = 0f;
+						if (num22 > 25000000.0 && num21 > num27 && reference2.uSpeed >= shipSailSpeed && (reference2.warperCnt > 0 || warperFree))
+						{
+							reference2.warperCnt--;
+							reference2.warpState += 1f / 60f;
+						}
+					}
+					else
+					{
+						num24 = (float)(num26 * ((Math.Pow(1001.0, reference2.warpState) - 1.0) / 1000.0));
+						double num28 = (double)num24 * 0.0449 + 5000.0 + (double)shipSailSpeed * 0.25;
+						double num29 = num21 - num28;
+						if (num29 < 0.0)
+						{
+							num29 = 0.0;
+						}
+						if (num21 < num28)
+						{
+							reference2.warpState -= 1f / 15f;
+						}
+						else
+						{
+							reference2.warpState += 1f / 60f;
+						}
+						if (reference2.warpState < 0f)
+						{
+							reference2.warpState = 0f;
+						}
+						else if (reference2.warpState > 1f)
+						{
+							reference2.warpState = 1f;
+						}
+						if (reference2.warpState > 0f)
+						{
+							num24 = (float)(num26 * ((Math.Pow(1001.0, reference2.warpState) - 1.0) / 1000.0));
+							if ((double)num24 * (1.0 / 60.0) > num29)
+							{
+								num24 = (float)(num29 / (1.0 / 60.0) * 1.01);
+							}
+						}
+					}
+				}
+				if (num22 > 1000000000000.0 && num22 > (double)(shipSailSpeed * shipSailSpeed * 4900f))
+				{
+					if (num21 > 1000000.0 + (double)num24 * 0.55)
+					{
+						num23 = 30;
+					}
+					else if (num21 > 1000000.0 + (double)num24 * 0.2)
+					{
+						num23 = 10;
+					}
+				}
+				VectorLF3 vectorLF6 = new VectorLF3(0f, 0f, 0f);
+				if (num23 == 1 || (gene + j + timeGene) % num23 == 0)
+				{
+					double num30 = num21 / ((double)reference2.uSpeed + 0.1) * 0.382;
+					float num31 = 0f;
+					if (reference2.warpState > 0f)
+					{
+						num31 = (reference2.uSpeed = shipSailSpeed + num24);
+						if (num31 > shipSailSpeed)
+						{
+							num31 = shipSailSpeed;
+						}
+					}
+					else
+					{
+						float num32 = (float)((double)reference2.uSpeed * num30 * (double)num10) + 6f * num9 + 0.15f * num8;
+						if (num32 > shipSailSpeed)
+						{
+							num32 = shipSailSpeed;
+						}
+						float num33 = 1f / 60f * (flag3 ? num11 : num12);
+						if (reference2.uSpeed < num32 - num33)
+						{
+							reference2.uSpeed += num33;
+						}
+						else if (reference2.uSpeed > num32 + num13)
+						{
+							reference2.uSpeed -= num13;
+						}
+						else
+						{
+							reference2.uSpeed = num32;
+						}
+						num31 = reference2.uSpeed;
+					}
+					int num34 = -1;
+					double num35 = 0.0;
+					double num36 = 40000000000.0;
+					if (num23 == 1)
+					{
+						int num37 = reference2.planetA / 100 * 100;
+						int num38 = reference2.planetB / 100 * 100;
+						float num39 = 5000f + num31;
+						for (int k = num37; k < num37 + 10; k++)
+						{
+							float uRadius = astroPoses[k].uRadius;
+							if (!(uRadius < 1f))
+							{
+								ref VectorLF3 uPos = ref astroPoses[k].uPos;
+								float num40 = uRadius + num39;
+								vectorLF7.x = reference2.uPos.x - uPos.x;
+								vectorLF7.y = reference2.uPos.y - uPos.y;
+								vectorLF7.z = reference2.uPos.z - uPos.z;
+								double num41 = vectorLF7.x * vectorLF7.x + vectorLF7.y * vectorLF7.y + vectorLF7.z * vectorLF7.z;
+								double num42 = 0.0 - ((double)reference2.uVel.x * vectorLF7.x + (double)reference2.uVel.y * vectorLF7.y + (double)reference2.uVel.z * vectorLF7.z);
+								if ((num42 > 0.0 || num41 < (double)(uRadius * uRadius * 7f)) && num41 < num36 && num41 < (double)(num40 * num40))
+								{
+									num35 = ((num42 < 0.0) ? 0.0 : num42);
+									num34 = k;
+									num36 = num41;
+								}
+							}
+						}
+						if (num38 != num37)
+						{
+							for (int l = num38; l < num38 + 10; l++)
+							{
+								float uRadius2 = astroPoses[l].uRadius;
+								if (!(uRadius2 < 1f))
+								{
+									ref VectorLF3 uPos2 = ref astroPoses[l].uPos;
+									float num43 = uRadius2 + num39;
+									vectorLF7.x = reference2.uPos.x - uPos2.x;
+									vectorLF7.y = reference2.uPos.y - uPos2.y;
+									vectorLF7.z = reference2.uPos.z - uPos2.z;
+									double num44 = vectorLF7.x * vectorLF7.x + vectorLF7.y * vectorLF7.y + vectorLF7.z * vectorLF7.z;
+									double num45 = 0.0 - ((double)reference2.uVel.x * vectorLF7.x + (double)reference2.uVel.y * vectorLF7.y + (double)reference2.uVel.z * vectorLF7.z);
+									if ((num45 > 0.0 || num44 < (double)(uRadius2 * uRadius2 * 7f)) && num44 < num36 && num44 < (double)(num43 * num43))
+									{
+										num35 = ((num45 < 0.0) ? 0.0 : num45);
+										num34 = l;
+										num36 = num44;
+									}
+								}
+							}
+						}
+					}
+					Vector3 vector2 = new VectorLF3(0f, 0f, 0f);
+					Vector3 vector3 = new VectorLF3(0f, 0f, 0f);
+					float num46 = 0f;
+					if (num34 > 0)
+					{
+						ref AstroData reference5 = ref astroPoses[num34];
+						float num47 = reference5.uRadius;
+						if (num34 % 100 == 0)
+						{
+							num47 *= 2.5f;
+						}
+						double num48 = Math.Max(1.0, ((reference5.uPosNext - reference5.uPos).magnitude - 0.5) * 0.6);
+						double num49 = 1.0 + 1600.0 / (double)num47;
+						double num50 = 1.0 + 250.0 / (double)num47;
+						num49 *= num48 * num48;
+						double num51 = ((num34 == reference2.planetA || num34 == reference2.planetB) ? 1.25f : 1.5f);
+						double num52 = Math.Sqrt(num36);
+						double num53 = (double)num47 / num52 * 1.6 - 0.1;
+						if (num53 > 1.0)
+						{
+							num53 = 1.0;
+						}
+						else if (num53 < 0.0)
+						{
+							num53 = 0.0;
+						}
+						double num54 = num52 - (double)num47 * 0.82;
+						if (num54 < 1.0)
+						{
+							num54 = 1.0;
+						}
+						double num55 = (double)(num31 - 6f) / (num54 * (double)num10) * 0.6 - 0.01;
+						if (num55 > 1.5)
+						{
+							num55 = 1.5;
+						}
+						else if (num55 < 0.0)
+						{
+							num55 = 0.0;
+						}
+						VectorLF3 vectorLF8 = reference2.uPos + (VectorLF3)reference2.uVel * num35 - reference5.uPos;
+						double num56 = vectorLF8.magnitude / (double)num47;
+						if (num56 < num51)
+						{
+							double num57 = (num56 - 1.0) / (num51 - 1.0);
+							if (num57 < 0.0)
+							{
+								num57 = 0.0;
+							}
+							num57 = 1.0 - num57 * num57;
+							vector3 = vectorLF8.normalized * (num55 * num55 * num57 * 2.0 * (double)(1f - reference2.warpState));
+						}
+						v.x = reference2.uPos.x - reference5.uPos.x;
+						v.y = reference2.uPos.y - reference5.uPos.y;
+						v.z = reference2.uPos.z - reference5.uPos.z;
+						double num58 = num53 / num52;
+						vector2.x = (float)(v.x * num58);
+						vector2.y = (float)(v.y * num58);
+						vector2.z = (float)(v.z * num58);
+						num46 = (float)num53;
+						double num59 = num52 / (double)num47;
+						num59 *= num59;
+						num59 = (num49 - num59) / (num49 - num50);
+						if (num59 > 1.0)
+						{
+							num59 = 1.0;
+						}
+						else if (num59 < 0.0)
+						{
+							num59 = 0.0;
+						}
+						if (num59 > 0.0)
+						{
+							Maths.QInvRotateLF_refout(ref reference5.uRot, ref v, out var result);
+							lpos2upos_out(ref reference5.uPosNext, ref reference5.uRotNext, ref result, out var _result2);
+							num59 = (3.0 - num59 - num59) * num59 * num59;
+							vectorLF6.x = (_result2.x - reference2.uPos.x) * num59;
+							vectorLF6.y = (_result2.y - reference2.uPos.y) * num59;
+							vectorLF6.z = (_result2.z - reference2.uPos.z) * num59;
+						}
+					}
+					reference2.uRot.ForwardUp(out reference2.uVel, out var up);
+					float num60 = 1f - num46;
+					b.x = up.x * num60 + vector2.x * num46;
+					b.y = up.y * num60 + vector2.y * num46;
+					b.z = up.z * num60 + vector2.z * num46;
+					float num61 = b.x * reference2.uVel.x + b.y * reference2.uVel.y + b.z * reference2.uVel.z;
+					b.x -= num61 * reference2.uVel.x;
+					b.y -= num61 * reference2.uVel.y;
+					b.z -= num61 * reference2.uVel.z;
+					float num62 = (float)Math.Sqrt(b.x * b.x + b.y * b.y + b.z * b.z);
+					if (num62 > 0f)
+					{
+						b.x /= num62;
+						b.y /= num62;
+						b.z /= num62;
+					}
+					b2.x = vector3.x;
+					b2.y = vector3.y;
+					b2.z = vector3.z;
+					if (num21 > 0.0)
+					{
+						b2.x += (float)(vectorLF4.x / num21);
+						b2.y += (float)(vectorLF4.y / num21);
+						b2.z += (float)(vectorLF4.z / num21);
+					}
+					Vector3Cross_ref(ref reference2.uVel, ref b2, out var result2);
+					float num63 = reference2.uVel.x * b2.x + reference2.uVel.y * b2.y + reference2.uVel.z * b2.z;
+					Vector3Cross_ref(ref up, ref b, out var result3);
+					float num64 = up.x * b.x + up.y * b.y + up.z * b.z;
+					if (num63 < 0f)
+					{
+						float num65 = (float)Math.Sqrt(result2.x * result2.x + result2.y * result2.y + result2.z * result2.z);
+						if (num65 > 0f)
+						{
+							result2.x /= num65;
+							result2.y /= num65;
+							result2.z /= num65;
+						}
+					}
+					if (num64 < 0f)
+					{
+						float num66 = (float)Math.Sqrt(result3.x * result3.x + result3.y * result3.y + result3.z * result3.z);
+						if (num66 > 0f)
+						{
+							result3.x /= num66;
+							result3.y /= num66;
+							result3.z /= num66;
+						}
+					}
+					float num67 = ((num30 < 3.0) ? ((3.25f - (float)num30) * 4f) : (num31 / shipSailSpeed * (flag3 ? 0.2f : 1f)));
+					result2 = result2 * num67 + result3 * 2f;
+					vector4.x = result2.x - reference2.uAngularVel.x;
+					vector4.y = result2.y - reference2.uAngularVel.y;
+					vector4.z = result2.z - reference2.uAngularVel.z;
+					float num68 = ((vector4.x * vector4.x + vector4.y * vector4.y + vector4.z * vector4.z < 0.1f) ? 1f : (0.05f * num10));
+					if (num68 > 1f)
+					{
+						num68 = 1f;
+					}
+					reference2.uAngularVel.x = reference2.uAngularVel.x + vector4.x * num68;
+					reference2.uAngularVel.y = reference2.uAngularVel.y + vector4.y * num68;
+					reference2.uAngularVel.z = reference2.uAngularVel.z + vector4.z * num68;
+					float num69 = (float)Math.Sqrt(reference2.uAngularVel.x * reference2.uAngularVel.x + reference2.uAngularVel.y * reference2.uAngularVel.y + reference2.uAngularVel.z * reference2.uAngularVel.z);
+					if (num69 > 0f)
+					{
+						double num70 = (double)num69 * (1.0 / 60.0) * (double)num23 * 0.5;
+						float w = (float)Math.Cos(num70);
+						float num71 = (float)Math.Sin(num70) / num69;
+						Quaternion quaternion = new Quaternion(reference2.uAngularVel.x * num71, reference2.uAngularVel.y * num71, reference2.uAngularVel.z * num71, w);
+						reference2.uRot = quaternion * reference2.uRot;
+					}
+					if (reference2.warpState > 0f)
+					{
+						float num72 = reference2.warpState * reference2.warpState * reference2.warpState;
+						reference2.uRot = Quaternion.Slerp(reference2.uRot, Quaternion.LookRotation(b2, b), num72);
+						reference2.uAngularVel *= 1f - num72;
+					}
+					if (num21 < 100.0)
+					{
+						float num73 = 1f - (float)num21 / 100f;
+						num73 = (3f - num73 - num73) * num73 * num73;
+						num73 *= num73;
+						if (reference2.direction > 0)
+						{
+							urot = Quaternion.Slerp(reference2.uRot, reference4.uRot * (gStationPool[reference2.otherGId].shipDockRot * new Quaternion(0.70710677f, 0f, 0f, -0.70710677f)), num73);
+						}
+						else
+						{
+							Vector3 vector5 = (reference2.uPos - reference.uPos).normalized;
+							Vector3 normalized = (reference2.uVel - Vector3.Dot(reference2.uVel, vector5) * vector5).normalized;
+							urot = Quaternion.Slerp(reference2.uRot, Quaternion.LookRotation(normalized, vector5), num73);
+						}
+						flag2 = true;
+					}
+				}
+				double num74 = (double)reference2.uSpeed * (1.0 / 60.0);
+				reference2.uPos.x = reference2.uPos.x + (double)reference2.uVel.x * num74 + vectorLF6.x;
+				reference2.uPos.y = reference2.uPos.y + (double)reference2.uVel.y * num74 + vectorLF6.y;
+				reference2.uPos.z = reference2.uPos.z + (double)reference2.uVel.z * num74 + vectorLF6.z;
+				if (flag4)
+				{
+					reference2.uRot = urot;
+					if (reference2.direction > 0)
+					{
+						reference2.pPosTemp = Maths.QInvRotateLF(reference4.uRot, reference2.uPos - reference4.uPos);
+						reference2.pRotTemp = Quaternion.Inverse(reference4.uRot) * reference2.uRot;
+					}
+					else
+					{
+						reference2.pPosTemp = Maths.QInvRotateLF(reference.uRot, reference2.uPos - reference.uPos);
+						reference2.pRotTemp = Quaternion.Inverse(reference.uRot) * reference2.uRot;
+					}
+					urot.x = (urot.y = (urot.z = 0f));
+					urot.w = 1f;
+					flag2 = false;
+				}
+				if (reference3.anim.z > 1f)
+				{
+					reference3.anim.z -= 0.0050000004f;
+				}
+				else
+				{
+					reference3.anim.z = 1f;
+				}
+				reference3.anim.w = reference2.warpState;
+			}
+			else if (reference2.stage == 1)
+			{
+				float num75 = 0f;
+				if (reference2.direction > 0)
+				{
+					reference2.t -= num14 * (2f / 3f);
+					num75 = reference2.t;
+					if (reference2.t < 0f)
+					{
+						reference2.t = 1f;
+						num75 = 0f;
+						reference2.stage = 2;
+					}
+					num75 = (3f - num75 - num75) * num75 * num75;
+					float num76 = num75 * 2f;
+					float num77 = num75 * 2f - 1f;
+					VectorLF3 vectorLF9 = reference4.uPos + Maths.QRotateLF(reference4.uRot, gStationPool[reference2.otherGId].shipDockPos + gStationPool[reference2.otherGId].shipDockPos.normalized * 7.2700005f);
+					if (num75 > 0.5f)
+					{
+						VectorLF3 vectorLF10 = reference4.uPos + Maths.QRotateLF(reference4.uRot, reference2.pPosTemp);
+						reference2.uPos = vectorLF9 * (1f - num77) + vectorLF10 * num77;
+						reference2.uRot = reference4.uRot * Quaternion.Slerp(gStationPool[reference2.otherGId].shipDockRot * new Quaternion(0.70710677f, 0f, 0f, -0.70710677f), reference2.pRotTemp, num77 * 1.5f - 0.5f);
+					}
+					else
+					{
+						VectorLF3 vectorLF11 = reference4.uPos + Maths.QRotateLF(reference4.uRot, gStationPool[reference2.otherGId].shipDockPos + gStationPool[reference2.otherGId].shipDockPos.normalized * -14.4f);
+						reference2.uPos = vectorLF11 * (1f - num76) + vectorLF9 * num76;
+						reference2.uRot = reference4.uRot * (gStationPool[reference2.otherGId].shipDockRot * new Quaternion(0.70710677f, 0f, 0f, -0.70710677f));
+					}
+				}
+				else
+				{
+					reference2.t += num14;
+					num75 = reference2.t;
+					if (reference2.t > 1f)
+					{
+						reference2.t = 1f;
+						num75 = 1f;
+						reference2.stage = 0;
+					}
+					num75 = (3f - num75 - num75) * num75 * num75;
+					reference2.uPos = reference4.uPos + Maths.QRotateLF(reference4.uRot, gStationPool[reference2.otherGId].shipDockPos + gStationPool[reference2.otherGId].shipDockPos.normalized * (-14.4f + 39.4f * num75));
+					reference2.uRot = reference4.uRot * (gStationPool[reference2.otherGId].shipDockRot * new Quaternion(0.70710677f, 0f, 0f, -0.70710677f));
+				}
+				reference2.uVel.x = 0f;
+				reference2.uVel.y = 0f;
+				reference2.uVel.z = 0f;
+				reference2.uSpeed = 0f;
+				reference2.uAngularVel.x = 0f;
+				reference2.uAngularVel.y = 0f;
+				reference2.uAngularVel.z = 0f;
+				reference2.uAngularSpeed = 0f;
+				reference3.anim.z = num75 * 1.7f - 0.7f;
+			}
+			else
+			{
+				if (reference2.direction > 0)
+				{
+					reference2.t -= 0.0334f;
+					if (reference2.t < 0f)
+					{
+						reference2.t = 0f;
+						StationComponent stationComponent = gStationPool[reference2.otherGId];
+						StationStore[] array = stationComponent.storage;
+						if (num15 > warpEnableDist && reference2.warperCnt == 0 && stationComponent.warperCount > 0)
+						{
+							lock (consumeRegister)
+							{
+								reference2.warperCnt++;
+								stationComponent.warperCount--;
+								consumeRegister[1210]++;
+							}
+						}
+						if (reference2.itemCount > 0)
+						{
+							stationComponent.AddItem(reference2.itemId, reference2.itemCount, reference2.inc);
+							TrafficStatistics traffic2 = factory.gameData.statistics.traffic;
+							traffic2.RegisterPlanetInputStat(stationComponent.planetId, reference2.itemId, reference2.itemCount);
+							int num78 = stationComponent.planetId / 100;
+							int num79 = planetId / 100;
+							if (num78 != num79)
+							{
+								traffic2.RegisterStarInputStat(num78, reference2.itemId, reference2.itemCount);
+							}
+							else
+							{
+								traffic2.RegisterStarInternalStat(num78, reference2.itemId, reference2.itemCount);
+							}
+							factory.NotifyShipDelivery(reference2.planetA, this, reference2.planetB, stationComponent, reference2.itemId, reference2.itemCount);
+							reference2.itemCount = 0;
+							reference2.inc = 0;
+							if (workShipOrders[j].otherStationGId > 0)
+							{
+								lock (array)
+								{
+									if (array[workShipOrders[j].otherIndex].itemId == workShipOrders[j].itemId)
+									{
+										array[workShipOrders[j].otherIndex].remoteOrder -= workShipOrders[j].otherOrdered;
+									}
+								}
+								workShipOrders[j].ClearOther();
+							}
+							if (remotePairOffsets != null && remotePairOffsets[6] > 0)
+							{
+								int num80;
+								int num81;
+								if (routePriority == ERemoteRoutePriority.Prioritize)
+								{
+									num80 = 1;
+									num81 = 5;
+								}
+								else if (routePriority == ERemoteRoutePriority.Only || routePriority == ERemoteRoutePriority.Designated)
+								{
+									num80 = 1;
+									num81 = 4;
+								}
+								else
+								{
+									num80 = 0;
+									num81 = 0;
+								}
+								bool flag5 = true;
+								for (int m = num80; m <= num81; m++)
+								{
+									int num82 = remotePairOffsets[m + 1] - remotePairOffsets[m];
+									if (num82 <= 0)
+									{
+										continue;
+									}
+									int num83 = remotePairOffsets[m];
+									remotePairProcesses[m] %= num82;
+									int num84 = remotePairProcesses[m];
+									int num85 = remotePairProcesses[m];
+									do
+									{
+										SupplyDemandPair supplyDemandPair = remotePairs[num85 + num83];
+										if (supplyDemandPair.demandId != gid || supplyDemandPair.supplyId != stationComponent.gid)
+										{
+											goto IL_2848;
+										}
+										if (priorityLocks[supplyDemandPair.demandIndex].priorityIndex < m && priorityLocks[supplyDemandPair.demandIndex].lockTick > 0)
+										{
+											num85++;
+											num85 %= num82;
+											continue;
+										}
+										if (stationComponent.priorityLocks[supplyDemandPair.supplyIndex].priorityIndex < m && stationComponent.priorityLocks[supplyDemandPair.supplyIndex].lockTick > 0)
+										{
+											num85++;
+											num85 %= num82;
+											continue;
+										}
+										lock (storage)
+										{
+											num2 = storage[supplyDemandPair.demandIndex].remoteDemandCount;
+											num3 = storage[supplyDemandPair.demandIndex].totalDemandCount;
+											itemId = storage[supplyDemandPair.demandIndex].itemId;
+										}
+										goto IL_2848;
+										IL_2848:
+										if (supplyDemandPair.demandId == gid && supplyDemandPair.supplyId == stationComponent.gid)
+										{
+											lock (array)
+											{
+												num4 = array[supplyDemandPair.supplyIndex].count;
+												num5 = array[supplyDemandPair.supplyIndex].inc;
+												num6 = array[supplyDemandPair.supplyIndex].remoteSupplyCount;
+												num7 = array[supplyDemandPair.supplyIndex].totalSupplyCount;
+											}
+										}
+										if (supplyDemandPair.demandId == gid && supplyDemandPair.supplyId == stationComponent.gid)
+										{
+											if (num2 > 0 && num3 > 0)
+											{
+												if (num4 >= shipCarries && num6 >= shipCarries && num7 >= shipCarries)
+												{
+													int num86 = ((shipCarries < num4) ? shipCarries : num4);
+													int n = num4;
+													int m2 = num5;
+													int num87 = split_inc(ref n, ref m2, num86);
+													reference2.itemId = (workShipOrders[j].itemId = itemId);
+													reference2.itemCount = num86;
+													reference2.inc = num87;
+													lock (array)
+													{
+														array[supplyDemandPair.supplyIndex].count -= num86;
+														array[supplyDemandPair.supplyIndex].inc -= num87;
+														traffic2.RegisterPlanetOutputStat(stationComponent.planetId, array[supplyDemandPair.supplyIndex].itemId, num86);
+														if (num78 != num79)
+														{
+															traffic2.RegisterStarOutputStat(num78, array[supplyDemandPair.supplyIndex].itemId, num86);
+														}
+														else
+														{
+															traffic2.RegisterStarInternalStat(num78, array[supplyDemandPair.supplyIndex].itemId, num86);
+														}
+													}
+													workShipOrders[j].otherStationGId = stationComponent.gid;
+													workShipOrders[j].thisIndex = supplyDemandPair.demandIndex;
+													workShipOrders[j].otherIndex = supplyDemandPair.supplyIndex;
+													workShipOrders[j].thisOrdered = num86;
+													workShipOrders[j].otherOrdered = 0;
+													lock (storage)
+													{
+														storage[supplyDemandPair.demandIndex].remoteOrder += num86;
+													}
+													SetPriorityLock(supplyDemandPair.demandIndex, m);
+													stationComponent.SetPriorityLock(supplyDemandPair.supplyIndex, m);
+													flag5 = false;
+													break;
+												}
+												stationComponent.SetPriorityLock(supplyDemandPair.supplyIndex, m);
+											}
+											else if (num4 <= shipCarries || num6 <= shipCarries || num7 <= shipCarries)
+											{
+												stationComponent.SetPriorityLock(supplyDemandPair.supplyIndex, m);
+											}
+										}
+										num85++;
+										num85 %= num82;
+									}
+									while (num84 != num85);
+									if (!flag5)
+									{
+										break;
+									}
+								}
+							}
+						}
+						else
+						{
+							int itemId2 = reference2.itemId;
+							int count = shipCarries;
+							stationComponent.TakeItem(ref itemId2, ref count, out var inc);
+							TrafficStatistics traffic3 = factory.gameData.statistics.traffic;
+							traffic3.RegisterPlanetOutputStat(stationComponent.planetId, itemId2, count);
+							int num88 = stationComponent.planetId / 100;
+							int num89 = planetId / 100;
+							if (num88 != num89)
+							{
+								traffic3.RegisterStarOutputStat(num88, itemId2, count);
+							}
+							else
+							{
+								traffic3.RegisterStarInternalStat(num88, itemId2, count);
+							}
+							reference2.itemCount = count;
+							reference2.inc = inc;
+							if (workShipOrders[j].otherStationGId > 0)
+							{
+								lock (array)
+								{
+									if (array[workShipOrders[j].otherIndex].itemId == workShipOrders[j].itemId)
+									{
+										array[workShipOrders[j].otherIndex].remoteOrder -= workShipOrders[j].otherOrdered;
+									}
+								}
+								workShipOrders[j].ClearOther();
+							}
+							lock (storage)
+							{
+								if (storage[workShipOrders[j].thisIndex].itemId == workShipOrders[j].itemId && workShipOrders[j].thisOrdered != count)
+								{
+									int num90 = count - workShipOrders[j].thisOrdered;
+									storage[workShipOrders[j].thisIndex].remoteOrder += num90;
+									workShipOrders[j].thisOrdered += num90;
+								}
+							}
+						}
+						reference2.direction = -1;
+					}
+				}
+				else
+				{
+					reference2.t += 0.0334f;
+					if (reference2.t > 1f)
+					{
+						reference2.t = 0f;
+						reference2.stage = 1;
+					}
+				}
+				reference2.uPos = reference4.uPos + Maths.QRotateLF(reference4.uRot, gStationPool[reference2.otherGId].shipDockPos + gStationPool[reference2.otherGId].shipDockPos.normalized * -14.4f);
+				reference2.uVel.x = 0f;
+				reference2.uVel.y = 0f;
+				reference2.uVel.z = 0f;
+				reference2.uSpeed = 0f;
+				reference2.uRot = reference4.uRot * (gStationPool[reference2.otherGId].shipDockRot * new Quaternion(0.70710677f, 0f, 0f, -0.70710677f));
+				reference2.uAngularVel.x = 0f;
+				reference2.uAngularVel.y = 0f;
+				reference2.uAngularVel.z = 0f;
+				reference2.uAngularSpeed = 0f;
+				reference2.pPosTemp = new VectorLF3(0f, 0f, 0f);
+				reference2.pRotTemp = new Quaternion(0f, 0f, 0f, 1f);
+				reference3.anim.z = 0f;
+			}
+			uvel.x = reference2.uVel.x * reference2.uSpeed;
+			uvel.y = reference2.uVel.y * reference2.uSpeed;
+			uvel.z = reference2.uVel.z * reference2.uSpeed;
+			if (flag2)
+			{
+				reference3.SetPose(ref reference2.uPos, ref urot, ref relativePos, ref relativeRot, ref uvel, (reference2.itemCount > 0) ? reference2.itemId : 0);
+				if (starmap)
+				{
+					shipUIRenderers[reference2.shipIndex].SetPose(ref reference2.uPos, ref urot, (float)num15, reference2.uSpeed, (reference2.itemCount > 0) ? reference2.itemId : 0);
+				}
+			}
+			else
+			{
+				reference3.SetPose(ref reference2.uPos, ref reference2.uRot, ref relativePos, ref relativeRot, ref uvel, (reference2.itemCount > 0) ? reference2.itemId : 0);
+				if (starmap)
+				{
+					shipUIRenderers[reference2.shipIndex].SetPose(ref reference2.uPos, ref reference2.uRot, (float)num15, reference2.uSpeed, (reference2.itemCount > 0) ? reference2.itemId : 0);
+				}
+			}
+			if (reference3.anim.z < 0f)
+			{
+				reference3.anim.z = 0f;
+			}
+		}
+		ShipRenderersOnTick(astroPoses, ref relativePos, ref relativeRot);
+		for (int num91 = 0; num91 < priorityLocks.Length; num91++)
+		{
+			if (priorityLocks[num91].priorityIndex >= 0)
+			{
+				if (priorityLocks[num91].lockTick > 0)
+				{
+					priorityLocks[num91].lockTick--;
+					continue;
+				}
+				priorityLocks[num91].lockTick = 0;
+				priorityLocks[num91].priorityIndex = 0;
+			}
+		}
+	}
+
+	public int CalcLocalSingleTripTime(StationComponent otherStation, float droneSpeed)
+	{
+		Vector3 lhs = otherStation.droneDock;
+		Vector3 vector = droneDock;
+		float magnitude = lhs.magnitude;
+		float magnitude2 = vector.magnitude;
+		float num = Mathf.Acos(Vector3.Dot(lhs, droneDock) / magnitude2 / magnitude) * (magnitude2 + magnitude) / 2f;
+		int num2 = (int)(1.5 / (Math.Sqrt(droneSpeed / 8f) * (1.0 / 60.0)) + 1.0);
+		return (int)((double)num / ((double)droneSpeed * (1.0 / 60.0)) + 1.0) + 2 * num2;
+	}
+
+	public int CalcRemoteSingleTripTime(AstroData[] astroPoses, StationComponent targetStation, float shipSailSpeed, float shipWarpSpeed, bool canWarp, int direction, int shipIndex = 0)
+	{
+		AstroData astroData = astroPoses[planetId];
+		AstroData astroData2 = astroPoses[targetStation.planetId];
+		Vector3 _lpos = shipDiskPos[shipIndex];
+		_lpos += 25f * _lpos.normalized;
+		lpos2upos_out(ref astroData.uPos, ref astroData.uRot, ref _lpos, out var _result);
+		_lpos = targetStation.shipDockPos;
+		_lpos += 25f * _lpos.normalized;
+		lpos2upos_out(ref astroData2.uPos, ref astroData2.uRot, ref _lpos, out var _result2);
+		double magnitude = (_result - _result2).magnitude;
+		float num = shipSailSpeed / 600f;
+		float num2 = Mathf.Pow(num, 0.4f);
+		float num3 = ((num2 > 1f) ? (Mathf.Log(num2) + 1f) : num2);
+		if (num > 500f)
+		{
+			num = 500f;
+		}
+		float num4 = num2 * 0.006f + 1E-05f;
+		float num5 = shipSailSpeed * 0.03f;
+		float num6 = shipSailSpeed * 0.12f * num3;
+		float num7 = Mathf.Sqrt(((direction == 1) ? 2f : 0.5f) * astroData.uRadius * num5);
+		float num8 = (shipSailSpeed + num7) * (shipSailSpeed - num7) / num6 * 0.5f;
+		float num9 = 0.382f * num3;
+		float num10 = 0.15f * num + 6f * num2;
+		float num11 = (shipSailSpeed - num10) / num9;
+		int num12 = (int)((Math.Log(num9 * num11 / num10 + 1f) - Math.Log(num9 * 6f * num3 / num10 + 1f)) / (double)num9 * 60.0 + 1.0);
+		int num13 = 60;
+		num13 += (int)(1f / num4 + 1f) + (int)(1.5f / num4 + 1f);
+		double num14 = 5000.0 + 0.25 * (double)shipSailSpeed;
+		if (magnitude - (double)num8 - num14 <= 0.0)
+		{
+			canWarp = false;
+		}
+		if (!canWarp)
+		{
+			if (magnitude > (double)(num8 + num11))
+			{
+				num13 += (int)((double)(num7 / num5) * 60.0 + 1.0);
+				num13 += (int)((double)((shipSailSpeed - num7) / num6) * 60.0 + 0.5);
+				num13 += (int)((magnitude - (double)num8 - (double)num11) / (double)shipSailSpeed * 60.0 + 0.5);
+				return num13 + num12;
+			}
+			if ((double)((num7 - num10) / num9) < magnitude)
+			{
+				num13 += (int)((double)(num7 / num5) * 60.0 + 1.0);
+				float num15 = Mathf.Sqrt(2f * num6 * ((float)magnitude + num10 / num9) + num7 * num7 + num6 * num6 / num9 / num9) - num6 / num9;
+				num13 += (int)((double)((num15 - num7) / num6) * 60.0 + 0.5);
+				num11 = (num15 - num10) / num9;
+				num12 = (int)((Math.Log(num9 * num11 / num10 + 1f) - Math.Log(num9 * 6f * num3 / num10 + 1f)) / (double)num9 * 60.0 + 1.0);
+				return num13 + num12;
+			}
+			float num16 = (float)((double)num9 * magnitude + (double)num10);
+			num13 += (int)((double)(num16 / num5) * 60.0 + 1.0);
+			num11 = (num16 - num10) / num9;
+			num12 = (int)((Math.Log(num9 * num11 / num10 + 1f) - Math.Log(num9 * 6f * num3 / num10 + 1f)) / (double)num9 * 60.0 + 1.0);
+			return num13 + num12;
+		}
+		double num17 = ((magnitude * 2.0 < (double)shipWarpSpeed) ? (magnitude * 2.0) : ((double)shipWarpSpeed));
+		double num18 = num17 * 0.18775714286 + (double)shipSailSpeed * 1.33333333333;
+		num13 += (int)((double)(num7 / num5) * 60.0 + 1.0);
+		num13 += (int)((double)((shipSailSpeed - num7) / num6) * 60.0 + 0.5);
+		if (num8 < 5000f)
+		{
+			num13 += (int)((double)((5000f - num8) / shipSailSpeed) * 60.0);
+		}
+		num8 = ((num8 > 5000f) ? num8 : 5000f);
+		if (magnitude > num18 + (double)num8 + num14)
+		{
+			num13 += 80;
+			num13 += (int)((magnitude - num18 - (double)num8 - num14) / (num17 + (double)shipSailSpeed) * 60.0);
+		}
+		else
+		{
+			double num19 = (magnitude - (double)num8 - num14) / num18;
+			num13 += (int)(6400.0 / (79.0 / Math.Pow(num19, 0.1428571492433548) + 1.0 / num19));
+		}
+		if (num14 > (double)num11)
+		{
+			num13 += (int)((num14 - (double)num11) / (double)shipSailSpeed * 60.0);
+			return num13 + num12;
+		}
+		return num13 + (int)((Math.Log((double)num9 * num14 / (double)num10 + 1.0) - Math.Log(num9 * 6f * num3 / num10 + 1f)) / (double)num9 * 60.0 + 1.0);
+	}
+
+	public int CalcArrivalRemainingTime(AstroData[] astroPoses, StationComponent targetStation, float shipSailSpeed, float shipWarpSpeed, int shipIndex)
+	{
+		int num = 0;
+		ShipData shipData = workShipDatas[shipIndex];
+		if (shipData.stage != 0)
+		{
+			if (shipData.stage * shipData.direction < 0)
+			{
+				num = CalcRemoteSingleTripTime(astroPoses, targetStation, shipSailSpeed, shipWarpSpeed, shipData.warperCnt > 0, shipData.direction, shipIndex);
+				switch (shipData.stage)
+				{
+				case -2:
+					num -= (int)(shipData.t * 30f);
+					break;
+				case -1:
+					num -= (int)(shipData.t / (Mathf.Pow(shipSailSpeed / 600f, 0.4f) * 0.006f + 1E-05f) + 30f);
+					break;
+				case 1:
+					num -= (int)(shipData.t / (Mathf.Pow(shipSailSpeed / 600f, 0.4f) * 0.006f + 1E-05f) + 30f);
+					break;
+				case 2:
+					num -= (int)(shipData.t * 30f);
+					break;
+				}
+			}
+			else
+			{
+				switch (shipData.stage)
+				{
+				case -2:
+					num = (int)(shipData.t * 30f);
+					break;
+				case -1:
+					num = (int)(1.5f * shipData.t / (Mathf.Pow(shipSailSpeed / 600f, 0.4f) * 0.006f + 1E-05f) + 30f);
+					break;
+				case 1:
+					num = (int)(1.5f * shipData.t / (Mathf.Pow(shipSailSpeed / 600f, 0.4f) * 0.006f + 1E-05f) + 30f);
+					break;
+				case 2:
+					num = (int)(shipData.t * 30f);
+					break;
+				}
+			}
+		}
+		else
+		{
+			AstroData astroData = astroPoses[planetId];
+			AstroData astroData2 = astroPoses[targetStation.planetId];
+			Vector3 _lpos = shipDiskPos[shipIndex];
+			_lpos += 25f * _lpos.normalized;
+			lpos2upos_out(ref astroData.uPos, ref astroData.uRot, ref _lpos, out var _result);
+			_lpos = targetStation.shipDockPos;
+			_lpos += 25f * _lpos.normalized;
+			lpos2upos_out(ref astroData2.uPos, ref astroData2.uRot, ref _lpos, out var _result2);
+			double magnitude = (_result - _result2).magnitude;
+			VectorLF3 vectorLF = ((shipData.direction > 0) ? (astroData.uPos - shipData.uPos) : (astroData2.uPos - shipData.uPos));
+			VectorLF3 vectorLF2 = ((shipData.direction > 0) ? (_result2 - shipData.uPos) : (_result - shipData.uPos));
+			float num2 = shipSailSpeed / 600f;
+			float num3 = Mathf.Pow(num2, 0.4f);
+			float num4 = ((num3 > 1f) ? (Mathf.Log(num3) + 1f) : num3);
+			if (num2 > 500f)
+			{
+				num2 = 500f;
+			}
+			float num5 = num3 * 0.006f + 1E-05f;
+			float num6 = shipSailSpeed * 0.03f;
+			float num7 = shipSailSpeed * 0.12f * num4;
+			double magnitude2 = vectorLF.magnitude;
+			double num8 = vectorLF2.magnitude;
+			num = 30;
+			num += (int)(1.5f / num5 + 1f);
+			float num9 = shipSailSpeed;
+			if (1.5 * (double)astroData.uRadius > magnitude2)
+			{
+				num9 = Mathf.Sqrt((float)((double)(shipData.uSpeed * shipData.uSpeed) + (double)((shipData.direction == 1) ? 8f : 2f) * (1.5 * (double)astroData.uRadius - magnitude2) * (double)num6));
+			}
+			num9 = ((num9 < shipSailSpeed) ? num9 : shipSailSpeed);
+			float num10 = (shipSailSpeed + num9) * (shipSailSpeed - num9) / num7 * 0.5f;
+			float num11 = 0.382f * num4;
+			float num12 = 0.15f * num2 + 6f * num3;
+			float num13 = (shipSailSpeed - num12) / num11;
+			int num14 = (int)((Math.Log(num11 * num13 / num12 + 1f) - Math.Log(num11 * 6f * num4 / num12 + 1f)) / (double)num11 * 60.0 + 1.0);
+			bool flag = shipData.warperCnt > 0;
+			if (flag)
+			{
+				float num15 = (shipSailSpeed + shipData.uSpeed) * (shipSailSpeed - shipData.uSpeed) / num7 * 0.5f;
+				num15 = ((num15 < num10) ? num15 : num10);
+				if (num15 < 0f)
+				{
+					num15 = 0f;
+				}
+				double num16 = 5000.0 + 0.25 * (double)shipSailSpeed;
+				if (num8 < 5000.0 + 0.25 * (double)shipSailSpeed + (double)num15 || num8 < warpEnableDist * 0.5 + (double)num15 || num8 < (double)(num13 + num15) || num8 < num16 + (double)num15)
+				{
+					flag = false;
+				}
+			}
+			if (!(flag | (shipData.warpState > 0f)))
+			{
+				if (magnitude2 < (double)(astroData.uRadius * 1.5f))
+				{
+					if (num8 > (double)(num10 + num13))
+					{
+						num += (int)((double)((num9 - shipData.uSpeed) / num6) * 60.0 + 1.0);
+						num += (int)((double)((shipSailSpeed - num9) / num7) * 60.0 + 0.5);
+						num += (int)((num8 - (double)num10 - (double)num13) / (double)shipSailSpeed * 60.0 + 0.5);
+						num += num14;
+					}
+					else if ((double)((num9 - num12) / num11) < num8)
+					{
+						num += (int)((double)((num9 - shipData.uSpeed) / num6) * 60.0 + 1.0);
+						float num17 = Mathf.Sqrt(2f * num7 * ((float)num8 + num12 / num11) + num9 * num9 + num7 * num7 / num11 / num11) - num7 / num11;
+						num += (int)((double)((num17 - num9) / num7) * 60.0 + 0.5);
+						num13 = (num17 - num12) / num11;
+						num14 = (int)((Math.Log(num11 * num13 / num12 + 1f) - Math.Log(num11 * 6f * num4 / num12 + 1f)) / (double)num11 * 60.0 + 1.0);
+						num += num14;
+					}
+					else
+					{
+						float num18 = (float)((double)num11 * num8 + (double)num12);
+						if (num18 > shipData.uSpeed)
+						{
+							num += (int)((double)((num18 - shipData.uSpeed) / num6) * 60.0 + 1.0);
+						}
+						num13 = (num18 - num12) / num11;
+						num14 = (int)((Math.Log(num11 * num13 / num12 + 1f) - Math.Log(num11 * 6f * num4 / num12 + 1f)) / (double)num11 * 60.0 + 1.0);
+						num += num14;
+					}
+				}
+				else
+				{
+					float num19 = (float)((double)shipData.uSpeed - 0.15 * (double)num2 - (double)(6f * num3)) * 2.6178f / num4;
+					if (num8 > (double)num19)
+					{
+						num13 = (shipSailSpeed - num12) / num11;
+						if (shipData.uSpeed < shipSailSpeed)
+						{
+							num10 = (shipSailSpeed + shipData.uSpeed) * (shipSailSpeed - shipData.uSpeed) / num7 * 0.5f;
+							if (num8 > (double)(num10 + num13))
+							{
+								num += (int)((double)((shipSailSpeed - shipData.uSpeed) / num7) * 60.0 + 0.5);
+								num += (int)((num8 - (double)num10 - (double)num13) / (double)shipSailSpeed * 60.0 + 0.5);
+								num += num14;
+							}
+							else
+							{
+								float num20 = Mathf.Sqrt(2f * num7 * ((float)num8 + num12 / num11) + shipData.uSpeed * shipData.uSpeed + num7 * num7 / num11 / num11) - num7 / num11;
+								num13 = (num20 - num12) / num11;
+								num14 = (int)((Math.Log(num11 * num13 / num12 + 1f) - Math.Log(num11 * 6f * num4 / num12 + 1f)) / (double)num11 * 60.0 + 1.0);
+								num += (int)((double)((num20 - shipData.uSpeed) / num7) * 60.0 + 0.5);
+								num += num14;
+							}
+						}
+						else
+						{
+							num += (int)((num8 - (double)num13) / (double)shipSailSpeed * 60.0 + 0.5);
+							num += num14;
+						}
+					}
+					else
+					{
+						num += (int)((Math.Log((double)num11 * num8 / (double)num12 + 1.0) - Math.Log(num11 * 6f * num4 / num12 + 1f)) / (double)num11 * 60.0);
+					}
+				}
+			}
+			else if (magnitude2 < (double)(astroData.uRadius * 1.5f))
+			{
+				double num21 = ((magnitude * 2.0 < (double)shipWarpSpeed) ? (magnitude * 2.0) : ((double)shipWarpSpeed));
+				double num22 = num21 * 0.18775714286 + (double)shipSailSpeed * 1.33333333333;
+				double num23 = 5000.0 + 0.25 * (double)shipSailSpeed;
+				if (num9 > shipData.uSpeed)
+				{
+					num += (int)((double)((num9 - shipData.uSpeed) / num6) * 60.0 + 1.0);
+				}
+				num += (int)((double)((shipSailSpeed - num9) / num7) * 60.0 + 0.5);
+				num10 = (shipSailSpeed + num9) * (shipSailSpeed - num9) / num7 * 0.5f;
+				if (num10 < 5000f)
+				{
+					num += (int)((double)((5000f - num10) / shipSailSpeed) * 60.0);
+				}
+				num10 = ((num10 > 5000f) ? num10 : 5000f);
+				if (num8 > num22 + (double)num10 + (double)num13)
+				{
+					num += 80;
+					num += (int)((num8 - num22 - (double)num10 - ((num23 > (double)num13) ? num23 : ((double)num13))) / (num21 + (double)shipSailSpeed) * 60.0);
+				}
+				else
+				{
+					double num24 = (num8 - num23) / num22;
+					num += (int)(6400.0 / (79.0 * Math.Pow(num24, -0.1428571492433548) + 1.0 / num24) - (double)shipData.warpState * 60.0);
+				}
+				if (num23 > (double)num13)
+				{
+					num += (int)((num23 - (double)num13) / (double)shipSailSpeed * 60.0);
+					num += num14;
+				}
+				else
+				{
+					num += (int)((Math.Log((double)num11 * num23 / (double)num12 + 1.0) - Math.Log(num11 * 6f * num4 / num12 + 1f)) / (double)num11 * 60.0 + 1.0);
+				}
+			}
+			else if (shipData.warpState <= 0f)
+			{
+				double num25 = ((magnitude * 2.0 < (double)shipWarpSpeed) ? (magnitude * 2.0) : ((double)shipWarpSpeed));
+				double num26 = num25 * 0.18775714286 + (double)shipSailSpeed * 1.33333333333;
+				double num27 = 5000.0 + 0.25 * (double)shipSailSpeed;
+				if (shipData.uSpeed < shipSailSpeed)
+				{
+					num += (int)((double)((shipSailSpeed - shipData.uSpeed) / num7) * 60.0 + 0.5);
+					num10 = (shipSailSpeed + shipData.uSpeed) * (shipSailSpeed - shipData.uSpeed) / num7 * 0.5f;
+					if (magnitude2 + (double)num10 < 5000.0)
+					{
+						num += (int)(((double)(5000f - num10) - magnitude2) / (double)shipSailSpeed * 60.0);
+					}
+					num10 = (float)(((double)num10 > 5000.0 - magnitude2) ? ((double)num10) : (5000.0 - magnitude2));
+					if (num8 > num26 + (double)num10 + num27)
+					{
+						num += 80;
+						num += (int)((num8 - num26 - (double)num10 - num27) / (num25 + (double)shipSailSpeed) * 60.0);
+					}
+					else
+					{
+						double num28 = (num8 - (double)num10 - num27) / num26;
+						num += (int)(6400.0 / (79.0 * Math.Pow(num28, -0.1428571492433548) + 1.0 / num28) - (double)shipData.warpState * 60.0);
+					}
+				}
+				else
+				{
+					if (magnitude2 < 5000.0)
+					{
+						num += (int)((5000.0 - magnitude2) / (double)shipSailSpeed * 60.0);
+						num8 -= 5000.0 - magnitude2;
+					}
+					if (num8 > num26 + num27)
+					{
+						num += 80;
+						num += (int)((num8 - num26 - num27) / (num25 + (double)shipSailSpeed) * 60.0);
+					}
+					else
+					{
+						double num29 = (num8 - num27) / num26;
+						num += (int)(6400.0 / (79.0 * Math.Pow(num29, -0.1428571492433548) + 1.0 / num29) - (double)shipData.warpState * 60.0);
+					}
+				}
+				if (num27 > (double)num13)
+				{
+					num += (int)((num27 - (double)num13) / (double)shipSailSpeed * 60.0);
+					num += num14;
+				}
+				else
+				{
+					num += (int)((Math.Log((double)num11 * num27 / (double)num12 + 1.0) - Math.Log(num11 * 6f * num4 / num12 + 1f)) / (double)num11 * 60.0 + 1.0);
+				}
+			}
+			else
+			{
+				double num30 = ((magnitude * 2.0 < (double)shipWarpSpeed) ? (magnitude * 2.0) : ((double)shipWarpSpeed));
+				double num31 = num30 * 0.0449 + 5000.0 + (double)shipSailSpeed * 0.25;
+				double num32 = 5000.0 + 0.25 * (double)shipSailSpeed;
+				double num33 = num30 * 0.18775714286 + (double)shipSailSpeed * 1.33333333333;
+				if (num8 < num31)
+				{
+					if (num8 > num30 * ((Math.Pow(1001.0, (double)shipData.warpState + 0.2) - 1.0) / 1000.0) * 0.0449 + 5000.0 + (double)shipSailSpeed * 0.25)
+					{
+						double num34 = num30 * (double)Mathf.Pow(shipData.warpState, 7f) / 7.0 + (double)(shipSailSpeed * shipData.warpState);
+						double num35 = (num8 + num34 - num32) / num33;
+						num += (int)(6400.0 / (79.0 * Math.Pow(num35, -0.1428571492433548) + 1.0 / num35) - (double)shipData.warpState * 60.0);
+					}
+					else
+					{
+						num += (int)(shipData.warpState * 20f + 0.5f);
+					}
+				}
+				else if (shipData.warpState < 1f)
+				{
+					double num36 = num30 * (double)Mathf.Pow(shipData.warpState, 7f) / 7.0 + (double)(shipSailSpeed * shipData.warpState);
+					if (num8 > num33 - num36 + num32)
+					{
+						num += 80;
+						num += (int)((num8 - num33 + num36 - num32) / (num30 + (double)shipSailSpeed) * 60.0);
+					}
+					else
+					{
+						double num37 = (num8 + num36 - num32) / num33;
+						num += (int)(6400.0 / (79.0 * Math.Pow(num37, -0.1428571492433548) + 1.0 / num37) - (double)shipData.warpState * 60.0);
+					}
+				}
+				else
+				{
+					num += (int)((num8 - num31) / (num30 + (double)shipSailSpeed) * 60.0);
+					num += 20;
+				}
+				if (num32 > (double)num13)
+				{
+					num += (int)((num32 - (double)num13) / (double)shipSailSpeed * 60.0);
+					num += num14;
+				}
+				else
+				{
+					num += (int)((Math.Log((double)num11 * num32 / (double)num12 + 1.0) - Math.Log(num11 * 6f * num4 / num12 + 1f)) / (double)num11 * 60.0 + 1.0);
+				}
+			}
+		}
+		return num;
+	}
+
+	public void DetermineDispatch(float shipSailSpeed, float shipWarpSpeed, int shipCarries, int priorityIndex, StationComponent[] gStationPool, FactoryProductionStat[] factoryStatPool, PlanetFactory[] factories, GalaxyData galaxy, TrafficStatistics tstat)
+	{
+		bool flag = shipWarpSpeed > shipSailSpeed + 1f;
+		int num = 0;
+		int num2 = 0;
+		int storagePairSupplyInc = 0;
+		int num3 = 0;
+		int num4 = 0;
+		int storagePairSupplyItemId = 0;
+		int num5 = 0;
+		int num6 = 0;
+		int storagePairDemandItemId = 0;
+		int num7 = 0;
+		int num8 = 0;
+		int num9 = 0;
+		int num10 = 0;
+		int num11 = 0;
+		int num12 = 0;
+		_tmp_iter_remote++;
+		if (remotePairOffsets == null || remotePairOffsets[6] <= 0)
+		{
+			return;
+		}
+		int num13 = remotePairOffsets[priorityIndex + 1] - remotePairOffsets[priorityIndex];
+		if (num13 <= 0)
+		{
+			return;
+		}
+		int num14 = remotePairOffsets[priorityIndex];
+		remotePairProcesses[priorityIndex] %= num13;
+		int num15 = remotePairProcesses[priorityIndex];
+		int num16 = (shipCarries - 1) * deliveryShips / 100;
+		AstroData[] astrosData = galaxy.astrosData;
+		int factoryIndex = galaxy.PlanetById(planetId).factoryIndex;
+		int[] consumeRegister = factoryStatPool[factoryIndex].consumeRegister;
+		PowerSystem powerSystem = factories[factoryIndex].powerSystem;
+		float num17 = powerSystem.networkServes[powerSystem.consumerPool[pcId].networkId];
+		do
+		{
+			int num18 = num16;
+			ref SupplyDemandPair reference = ref remotePairs[remotePairProcesses[priorityIndex] + num14];
+			if (reference.supplyId == gid)
+			{
+				if (priorityLocks[reference.supplyIndex].priorityIndex < priorityIndex && priorityLocks[reference.supplyIndex].lockTick > 0)
+				{
+					remotePairProcesses[priorityIndex]++;
+					if (remotePairProcesses[priorityIndex] == num13)
+					{
+						remotePairProcesses[priorityIndex] = 0;
+					}
+					continue;
+				}
+				lock (storage)
+				{
+					num = storage[reference.supplyIndex].max;
+					num2 = storage[reference.supplyIndex].count;
+					storagePairSupplyInc = storage[reference.supplyIndex].inc;
+					num3 = storage[reference.supplyIndex].remoteSupplyCount;
+					num4 = storage[reference.supplyIndex].totalSupplyCount;
+					storagePairSupplyItemId = storage[reference.supplyIndex].itemId;
+				}
+				if (num <= num18)
+				{
+					num18 = num - 1;
+					if (num18 < 0)
+					{
+						num18 = 0;
+					}
+				}
+				if (num2 > num18 && num3 > num18 && num4 > num18)
+				{
+					StationComponent stationComponent = gStationPool[reference.demandId];
+					if (stationComponent != null)
+					{
+						if (stationComponent.priorityLocks[reference.demandIndex].priorityIndex < priorityIndex && stationComponent.priorityLocks[reference.demandIndex].lockTick > 0)
+						{
+							remotePairProcesses[priorityIndex]++;
+							if (remotePairProcesses[priorityIndex] == num13)
+							{
+								remotePairProcesses[priorityIndex] = 0;
+							}
+							continue;
+						}
+						lock (stationComponent.storage)
+						{
+							num7 = stationComponent.storage[reference.demandIndex].remoteDemandCount;
+							num8 = stationComponent.storage[reference.demandIndex].totalDemandCount;
+						}
+						if (num7 > 0 && num8 > 0)
+						{
+							double num19 = (astrosData[planetId].uPos - astrosData[stationComponent.planetId].uPos).magnitude + (double)astrosData[planetId].uRadius + (double)astrosData[stationComponent.planetId].uRadius;
+							bool flag2 = num19 < tripRangeShips;
+							bool flag3 = num19 >= warpEnableDist;
+							if ((warperNecessary & flag3) && (warperCount < 2 || !flag))
+							{
+								flag2 = false;
+							}
+							if (idleShipCount == 0 || energy <= 6000000)
+							{
+								flag2 = false;
+							}
+							if (flag2)
+							{
+								long num20 = CalcTripEnergyCost(num19, shipSailSpeed, flag);
+								bool flag4 = false;
+								if (energy >= num20)
+								{
+									int carryCnt = ((shipCarries < num2) ? shipCarries : num2);
+									if (DispatchSupplyShip(carryCnt, num2, storagePairSupplyInc, storagePairSupplyItemId, flag3, stationComponent, consumeRegister, ref reference, tstat))
+									{
+										energy -= num20;
+									}
+									flag4 = true;
+								}
+								else
+								{
+									flag4 = num17 > 0.1f;
+								}
+								if (flag4)
+								{
+									SetPriorityLock(reference.supplyIndex, priorityIndex);
+									stationComponent.SetPriorityLock(reference.demandIndex, priorityIndex);
+									break;
+								}
+							}
+						}
+						else
+						{
+							stationComponent.SetPriorityLock(reference.demandIndex, priorityIndex);
+						}
+					}
+				}
+				else
+				{
+					StationComponent stationComponent2 = gStationPool[reference.demandId];
+					if (stationComponent2 != null)
+					{
+						lock (stationComponent2.storage)
+						{
+							num7 = stationComponent2.storage[reference.demandIndex].remoteDemandCount;
+							num8 = stationComponent2.storage[reference.demandIndex].totalDemandCount;
+						}
+						if (num7 <= 0 || num8 <= 0)
+						{
+							stationComponent2.SetPriorityLock(reference.demandIndex, priorityIndex);
+						}
+					}
+				}
+				goto IL_0cd8;
+			}
+			if (priorityLocks[reference.demandIndex].priorityIndex < priorityIndex && priorityLocks[reference.demandIndex].lockTick > 0)
+			{
+				remotePairProcesses[priorityIndex]++;
+				if (remotePairProcesses[priorityIndex] == num13)
+				{
+					remotePairProcesses[priorityIndex] = 0;
+				}
+				continue;
+			}
+			lock (storage)
+			{
+				num5 = storage[reference.demandIndex].remoteDemandCount;
+				num6 = storage[reference.demandIndex].totalDemandCount;
+			}
+			if (num5 > 0 && num6 > 0)
+			{
+				StationComponent stationComponent3 = gStationPool[reference.supplyId];
+				if (stationComponent3 != null)
+				{
+					if (stationComponent3.priorityLocks[reference.supplyIndex].priorityIndex < priorityIndex && stationComponent3.priorityLocks[reference.supplyIndex].lockTick > 0)
+					{
+						remotePairProcesses[priorityIndex]++;
+						if (remotePairProcesses[priorityIndex] == num13)
+						{
+							remotePairProcesses[priorityIndex] = 0;
+						}
+						continue;
+					}
+					lock (stationComponent3.storage)
+					{
+						num9 = stationComponent3.storage[reference.supplyIndex].max;
+						num10 = stationComponent3.storage[reference.supplyIndex].count;
+						_ = ref stationComponent3.storage[reference.supplyIndex];
+						num11 = stationComponent3.storage[reference.supplyIndex].remoteSupplyCount;
+						num12 = stationComponent3.storage[reference.supplyIndex].totalSupplyCount;
+					}
+					if (num9 <= num18)
+					{
+						num18 = num9 - 1;
+						if (num18 < 0)
+						{
+							num18 = 0;
+						}
+					}
+					if (num10 > num18 && num11 > num18 && num12 > num18)
+					{
+						double num21 = (astrosData[planetId].uPos - astrosData[stationComponent3.planetId].uPos).magnitude + (double)astrosData[planetId].uRadius + (double)astrosData[stationComponent3.planetId].uRadius;
+						bool flag5 = num21 < tripRangeShips;
+						if (flag5 && !includeOrbitCollector && stationComponent3.isCollector)
+						{
+							flag5 = false;
+						}
+						bool flag6 = num21 >= warpEnableDist;
+						if ((warperNecessary & flag6) && (warperCount < 2 || !flag))
+						{
+							flag5 = false;
+						}
+						if (idleShipCount == 0 || energy <= 6000000)
+						{
+							flag5 = false;
+						}
+						if (flag5)
+						{
+							long num22 = CalcTripEnergyCost(num21, shipSailSpeed, flag);
+							if (!stationComponent3.isCollector && !stationComponent3.isVeinCollector)
+							{
+								bool flag7 = false;
+								remotePairProcesses[priorityIndex] %= num13;
+								int num23 = remotePairProcesses[priorityIndex] + 1;
+								int num24 = remotePairProcesses[priorityIndex];
+								num23 %= num13;
+								do
+								{
+									SupplyDemandPair pair = remotePairs[num23 + num14];
+									if (pair.supplyId != gid || pair.demandId != stationComponent3.gid)
+									{
+										goto IL_09d7;
+									}
+									if (priorityLocks[reference.supplyIndex].priorityIndex < priorityIndex && priorityLocks[reference.supplyIndex].lockTick > 0)
+									{
+										num23++;
+										num23 %= num13;
+										continue;
+									}
+									if (stationComponent3.priorityLocks[reference.demandIndex].priorityIndex < priorityIndex && stationComponent3.priorityLocks[reference.demandIndex].lockTick > 0)
+									{
+										num23++;
+										num23 %= num13;
+										continue;
+									}
+									lock (storage)
+									{
+										num2 = storage[pair.supplyIndex].count;
+										storagePairSupplyInc = storage[pair.supplyIndex].inc;
+										num3 = storage[pair.supplyIndex].remoteSupplyCount;
+										num4 = storage[pair.supplyIndex].totalSupplyCount;
+										storagePairSupplyItemId = storage[pair.supplyIndex].itemId;
+									}
+									goto IL_09d7;
+									IL_09d7:
+									if (pair.supplyId == gid && pair.demandId == stationComponent3.gid)
+									{
+										lock (stationComponent3.storage)
+										{
+											num7 = stationComponent3.storage[pair.demandIndex].remoteDemandCount;
+											num8 = stationComponent3.storage[pair.demandIndex].totalDemandCount;
+										}
+									}
+									if (pair.supplyId == gid && pair.demandId == stationComponent3.gid)
+									{
+										if (num2 >= num18 && num3 >= num18 && num4 >= num18)
+										{
+											if (num7 > 0 && num8 > 0)
+											{
+												if (energy >= num22)
+												{
+													int carryCnt2 = ((shipCarries < num2) ? shipCarries : num2);
+													if (DispatchSupplyShip(carryCnt2, num2, storagePairSupplyInc, storagePairSupplyItemId, flag6, stationComponent3, consumeRegister, ref pair, tstat))
+													{
+														energy -= num22;
+														flag7 = true;
+														SetPriorityLock(pair.supplyIndex, priorityIndex);
+														stationComponent3.SetPriorityLock(pair.demandIndex, priorityIndex);
+													}
+												}
+												else if (num17 > 0.1f)
+												{
+													SetPriorityLock(pair.supplyIndex, priorityIndex);
+													stationComponent3.SetPriorityLock(pair.demandIndex, priorityIndex);
+												}
+												break;
+											}
+											stationComponent3.SetPriorityLock(pair.demandIndex, priorityIndex);
+										}
+										else if (num7 <= 0 || num8 <= 0)
+										{
+											stationComponent3.SetPriorityLock(pair.demandIndex, priorityIndex);
+										}
+									}
+									num23++;
+									num23 %= num13;
+								}
+								while (num24 != num23);
+								if (flag7)
+								{
+									break;
+								}
+							}
+							bool flag8 = false;
+							if (energy >= num22)
+							{
+								if (DispatchDemandShip(shipCarries, storagePairDemandItemId, flag6, stationComponent3, consumeRegister, ref reference))
+								{
+									energy -= num22;
+								}
+								flag8 = true;
+							}
+							else
+							{
+								flag8 = num17 > 0.1f;
+							}
+							if (flag8)
+							{
+								SetPriorityLock(reference.demandIndex, priorityIndex);
+								stationComponent3.SetPriorityLock(reference.supplyIndex, priorityIndex);
+							}
+							break;
+						}
+					}
+					else
+					{
+						stationComponent3.SetPriorityLock(reference.supplyIndex, priorityIndex);
+					}
+				}
+			}
+			else
+			{
+				StationComponent stationComponent4 = gStationPool[reference.supplyId];
+				if (stationComponent4 != null)
+				{
+					lock (stationComponent4.storage)
+					{
+						num9 = stationComponent4.storage[reference.supplyIndex].max;
+						num10 = stationComponent4.storage[reference.supplyIndex].count;
+						_ = ref stationComponent4.storage[reference.supplyIndex];
+						num11 = stationComponent4.storage[reference.supplyIndex].remoteSupplyCount;
+						num12 = stationComponent4.storage[reference.supplyIndex].totalSupplyCount;
+					}
+					if (num9 <= num18)
+					{
+						num18 = num9 - 1;
+						if (num18 < 0)
+						{
+							num18 = 0;
+						}
+					}
+					if (num10 <= num18 || num11 <= num18 || num12 <= num18)
+					{
+						stationComponent4.SetPriorityLock(reference.supplyIndex, priorityIndex);
+					}
+				}
+			}
+			goto IL_0cd8;
+			IL_0cd8:
+			remotePairProcesses[priorityIndex]++;
+			if (remotePairProcesses[priorityIndex] == num13)
+			{
+				remotePairProcesses[priorityIndex] = 0;
+			}
+		}
+		while (num15 != remotePairProcesses[priorityIndex]);
+		remotePairProcesses[priorityIndex]++;
+		if (remotePairProcesses[priorityIndex] == num13)
+		{
+			remotePairProcesses[priorityIndex] = 0;
+		}
+	}
+
+	public static bool DetermineFramingDispatchTime(long time, int priorityIndex)
+	{
+		return priorityIndex switch
+		{
+			1 => time % 10 == 0, 
+			2 => time % 30 == 0, 
+			3 => time % 30 == 0, 
+			_ => time % 60 == 0, 
+		};
+	}
+
+	private void SetPriorityLock(int setIndex, int priorityIndex)
+	{
+		if (priorityIndex == 0 || priorityIndex > 4 || (priorityLocks[setIndex].priorityIndex != 0 && priorityLocks[setIndex].priorityIndex < priorityIndex))
+		{
+			return;
+		}
+		byte b = 0;
+		b = priorityIndex switch
+		{
+			1 => (byte)10, 
+			2 => (byte)30, 
+			3 => (byte)30, 
+			_ => (byte)60, 
+		};
+		lock (priorityLocks)
+		{
+			priorityLocks[setIndex].priorityIndex = (byte)priorityIndex;
+			priorityLocks[setIndex].lockTick = b;
+		}
+	}
+
+	private bool DispatchSupplyShip(int carryCnt, int storagePairSupplyCount, int storagePairSupplyInc, int storagePairSupplyItemId, bool takeWarper, StationComponent other, int[] consumeRegister, ref SupplyDemandPair pair, TrafficStatistics tstat)
+	{
+		int n = storagePairSupplyCount;
+		int m = storagePairSupplyInc;
+		int num = split_inc(ref n, ref m, carryCnt);
+		int num2 = QueryIdleShip(nextShipIndex);
+		if (num2 >= 0)
+		{
+			nextShipIndex = (num2 + 1) % workShipDatas.Length;
+			workShipDatas[workShipCount].stage = -2;
+			workShipDatas[workShipCount].planetA = planetId;
+			workShipDatas[workShipCount].planetB = other.planetId;
+			workShipDatas[workShipCount].otherGId = other.gid;
+			workShipDatas[workShipCount].direction = 1;
+			workShipDatas[workShipCount].t = 0f;
+			workShipDatas[workShipCount].itemId = (workShipOrders[workShipCount].itemId = storagePairSupplyItemId);
+			workShipDatas[workShipCount].itemCount = carryCnt;
+			workShipDatas[workShipCount].inc = num;
+			workShipDatas[workShipCount].gene = _tmp_iter_remote;
+			workShipDatas[workShipCount].shipIndex = num2;
+			workShipOrders[workShipCount].otherStationGId = other.gid;
+			workShipOrders[workShipCount].thisIndex = pair.supplyIndex;
+			workShipOrders[workShipCount].otherIndex = pair.demandIndex;
+			workShipOrders[workShipCount].thisOrdered = 0;
+			workShipOrders[workShipCount].otherOrdered = carryCnt;
+			if (takeWarper)
+			{
+				lock (consumeRegister)
+				{
+					if (warperCount >= 2)
+					{
+						workShipDatas[workShipCount].warperCnt += 2;
+						warperCount -= 2;
+						consumeRegister[1210] += 2;
+					}
+					else if (warperCount >= 1)
+					{
+						workShipDatas[workShipCount].warperCnt++;
+						warperCount--;
+						consumeRegister[1210]++;
+					}
+					else if (warperFree)
+					{
+						workShipDatas[workShipCount].warperCnt += 2;
+					}
+				}
+			}
+			lock (other.storage)
+			{
+				other.storage[pair.demandIndex].remoteOrder += carryCnt;
+			}
+			workShipCount++;
+			idleShipCount--;
+			IdleShipGetToWork(num2);
+			lock (storage)
+			{
+				storage[pair.supplyIndex].count -= carryCnt;
+				storage[pair.supplyIndex].inc -= num;
+				tstat.RegisterPlanetOutputStat(planetId, storage[pair.supplyIndex].itemId, carryCnt);
+				int num3 = other.planetId / 100;
+				int num4 = planetId / 100;
+				if (num3 != num4)
+				{
+					tstat.RegisterStarOutputStat(num4, storage[pair.supplyIndex].itemId, carryCnt);
+				}
+				else
+				{
+					tstat.RegisterStarInternalStat(num4, storage[pair.supplyIndex].itemId, carryCnt);
+				}
+			}
+			return true;
+		}
+		return false;
+	}
+
+	private bool DispatchDemandShip(int shipCarries, int storagePairDemandItemId, bool takeWarper, StationComponent other, int[] consumeRegister, ref SupplyDemandPair pair)
+	{
+		int num = QueryIdleShip(nextShipIndex);
+		if (num >= 0)
+		{
+			lock (storage)
+			{
+				storagePairDemandItemId = storage[pair.demandIndex].itemId;
+			}
+			nextShipIndex = (num + 1) % workShipDatas.Length;
+			workShipDatas[workShipCount].stage = -2;
+			workShipDatas[workShipCount].planetA = planetId;
+			workShipDatas[workShipCount].planetB = other.planetId;
+			workShipDatas[workShipCount].otherGId = other.gid;
+			workShipDatas[workShipCount].direction = 1;
+			workShipDatas[workShipCount].t = 0f;
+			workShipDatas[workShipCount].itemId = (workShipOrders[workShipCount].itemId = storagePairDemandItemId);
+			workShipDatas[workShipCount].itemCount = 0;
+			workShipDatas[workShipCount].inc = 0;
+			workShipDatas[workShipCount].gene = _tmp_iter_remote;
+			workShipDatas[workShipCount].shipIndex = num;
+			workShipOrders[workShipCount].otherStationGId = other.gid;
+			workShipOrders[workShipCount].thisIndex = pair.demandIndex;
+			workShipOrders[workShipCount].otherIndex = pair.supplyIndex;
+			workShipOrders[workShipCount].thisOrdered = shipCarries;
+			workShipOrders[workShipCount].otherOrdered = -shipCarries;
+			if (takeWarper)
+			{
+				lock (consumeRegister)
+				{
+					if (warperCount >= 2)
+					{
+						workShipDatas[workShipCount].warperCnt += 2;
+						warperCount -= 2;
+						consumeRegister[1210] += 2;
+					}
+					else if (warperCount >= 1)
+					{
+						workShipDatas[workShipCount].warperCnt++;
+						warperCount--;
+						consumeRegister[1210]++;
+					}
+					else if (warperFree)
+					{
+						workShipDatas[workShipCount].warperCnt += 2;
+					}
+				}
+			}
+			lock (storage)
+			{
+				storage[pair.demandIndex].remoteOrder += shipCarries;
+			}
+			lock (other.storage)
+			{
+				other.storage[pair.supplyIndex].remoteOrder -= shipCarries;
+			}
+			workShipCount++;
+			idleShipCount--;
+			IdleShipGetToWork(num);
+			return true;
+		}
+		return false;
+	}
+
+	public long CalcTripEnergyCost(double trip, float maxSpeed, bool canWarp)
+	{
+		double num = trip * 0.03 + 100.0;
+		if (num > (double)maxSpeed)
+		{
+			num = maxSpeed;
+		}
+		if (num > 3000.0)
+		{
+			num = 3000.0;
+		}
+		double num2 = num * 200000.0;
+		if (canWarp && trip > warpEnableDist)
+		{
+			num2 += 100000000.0;
+		}
+		return (long)(6000000.0 + trip * 30.0 + num2);
+	}
+
+	public void UpdateKeepMode()
+	{
+		lock (storage)
+		{
+			int num = storage.Length;
+			if (0 < num && storage[0].keepMode > 0 && storage[0].itemId > 0)
+			{
+				storage[0].count = ((storage[0].keepMode <= 2) ? (storage[0].max / storage[0].keepMode) : 0);
+				storage[0].inc = ((storage[0].keepMode <= 2) ? ((int)((float)storage[0].count * storage[0].keepIncRatio + 1E-05f)) : 0);
+			}
+			if (1 < num && storage[1].keepMode > 0 && storage[1].itemId > 0)
+			{
+				storage[1].count = ((storage[1].keepMode <= 2) ? (storage[1].max / storage[1].keepMode) : 0);
+				storage[1].inc = ((storage[1].keepMode <= 2) ? ((int)((float)storage[1].count * storage[1].keepIncRatio + 1E-05f)) : 0);
+			}
+			if (2 < num && storage[2].keepMode > 0 && storage[2].itemId > 0)
+			{
+				storage[2].count = ((storage[2].keepMode <= 2) ? (storage[2].max / storage[2].keepMode) : 0);
+				storage[2].inc = ((storage[2].keepMode <= 2) ? ((int)((float)storage[2].count * storage[2].keepIncRatio + 1E-05f)) : 0);
+			}
+			if (3 < num && storage[3].keepMode > 0 && storage[3].itemId > 0)
+			{
+				storage[3].count = ((storage[3].keepMode <= 2) ? (storage[3].max / storage[3].keepMode) : 0);
+				storage[3].inc = ((storage[3].keepMode <= 2) ? ((int)((float)storage[3].count * storage[3].keepIncRatio + 1E-05f)) : 0);
+			}
+			if (4 < num && storage[4].keepMode > 0 && storage[4].itemId > 0)
+			{
+				storage[4].count = ((storage[4].keepMode <= 2) ? (storage[4].max / storage[4].keepMode) : 0);
+				storage[4].inc = ((storage[4].keepMode <= 2) ? ((int)((float)storage[4].count * storage[4].keepIncRatio + 1E-05f)) : 0);
+			}
+			if (droneAutoReplenish)
+			{
+				idleDroneCount = workDroneDatas.Length - workDroneCount;
+			}
+			if (shipAutoReplenish)
+			{
+				idleShipCount = workShipDatas.Length - workShipCount;
+			}
+		}
+	}
+
+	public void UpdateNeeds()
+	{
+		lock (storage)
+		{
+			int num = storage.Length;
+			needs[0] = ((0 < num && storage[0].count < storage[0].max) ? storage[0].itemId : 0);
+			needs[1] = ((1 < num && storage[1].count < storage[1].max) ? storage[1].itemId : 0);
+			needs[2] = ((2 < num && storage[2].count < storage[2].max) ? storage[2].itemId : 0);
+			needs[3] = ((3 < num && storage[3].count < storage[3].max) ? storage[3].itemId : 0);
+			needs[4] = ((4 < num && storage[4].count < storage[4].max) ? storage[4].itemId : 0);
+			needs[5] = ((isStellar && warperCount < warperMaxCount) ? 1210 : 0);
+		}
+	}
+
+	public void UpdateCollection(PlanetFactory factory, float collectSpeedRate, int[] productRegister)
+	{
+		if (collectionPerTick == null)
+		{
+			return;
+		}
+		for (int i = 0; i < collectionIds.Length; i++)
+		{
+			lock (storage)
+			{
+				if (storage[i].count >= storage[i].max)
+				{
+					continue;
+				}
+				currentCollections[i] += collectionPerTick[i] * collectSpeedRate;
+				int num = (int)currentCollections[i];
+				if (num != 0)
+				{
+					lock (productRegister)
+					{
+						storage[i].count += num;
+						productRegister[storage[i].itemId] += num;
+						currentCollections[i] -= num;
+						factory.AddMiningFlagUnsafe(LDB.veins.GetVeinTypeByItemId(storage[i].itemId));
+					}
+				}
+			}
+		}
+	}
+
+	public void UpdateVeinCollection(PlanetFactory factory, int[] productRegister)
+	{
+		lock (storage)
+		{
+			if (storage[0].localSupplyCount >= storage[0].max)
+			{
+				return;
+			}
+			MinerComponent[] minerPool = factory.factorySystem.minerPool;
+			if (minerPool[minerId].productId == 0 || minerPool[minerId].productId != collectionIds[0] || minerPool[minerId].productCount <= 0)
+			{
+				return;
+			}
+			int productCount = minerPool[minerId].productCount;
+			int num = storage[0].count;
+			int max = storage[0].max;
+			if (storage[0].localOrder < -max / 2)
+			{
+				num = ((storage[0].localOrder >= -max / 2 - max) ? (num + (storage[0].localOrder + max / 2)) : (num - storage[0].max));
+			}
+			int num2 = storage[0].max - num;
+			num2 = ((num2 > productCount) ? productCount : num2);
+			if (num2 > 0)
+			{
+				storage[0].count += num2;
+				minerPool[minerId].productCount -= num2;
+				if (minerPool[minerId].productCount == 0)
+				{
+					minerPool[minerId].productId = 0;
+				}
+				factory.AddMiningFlagUnsafe(LDB.veins.GetVeinTypeByItemId(storage[0].itemId));
+			}
+		}
+	}
+
+	public void Export(BinaryWriter w)
+	{
+		w.Write(8);
+		w.Write(id);
+		w.Write(gid);
+		w.Write(entityId);
+		w.Write(planetId);
+		w.Write(pcId);
+		w.Write(minerId);
+		w.Write(gene);
+		w.Write(droneDock.x);
+		w.Write(droneDock.y);
+		w.Write(droneDock.z);
+		w.Write(shipDockPos.x);
+		w.Write(shipDockPos.y);
+		w.Write(shipDockPos.z);
+		w.Write(shipDockRot.x);
+		w.Write(shipDockRot.y);
+		w.Write(shipDockRot.z);
+		w.Write(shipDockRot.w);
+		w.Write(isStellar);
+		w.Write(energy);
+		w.Write(energyPerTick);
+		w.Write(energyMax);
+		w.Write(warperCount);
+		w.Write(warperMaxCount);
+		w.Write(idleDroneCount);
+		w.Write(workDroneCount);
+		w.Write(workDroneDatas.Length);
+		for (int i = 0; i < workDroneCount; i++)
+		{
+			workDroneDatas[i].Export(w);
+		}
+		for (int j = 0; j < workDroneCount; j++)
+		{
+			workDroneOrders[j].Export(w);
+		}
+		w.Write(idleShipCount);
+		w.Write(workShipCount);
+		w.Write(idleShipIndices);
+		w.Write(workShipIndices);
+		w.Write(workShipDatas.Length);
+		for (int k = 0; k < workShipCount; k++)
+		{
+			workShipDatas[k].Export(w);
+		}
+		for (int l = 0; l < workShipCount; l++)
+		{
+			workShipOrders[l].Export(w);
+		}
+		w.Write(storage.Length);
+		for (int m = 0; m < storage.Length; m++)
+		{
+			storage[m].Export(w);
+		}
+		w.Write(priorityLocks.Length);
+		for (int n = 0; n < priorityLocks.Length; n++)
+		{
+			priorityLocks[n].Export(w);
+		}
+		w.Write(slots.Length);
+		for (int num = 0; num < slots.Length; num++)
+		{
+			w.Write((int)slots[num].dir);
+			w.Write(slots[num].beltId);
+			w.Write(slots[num].storageIdx);
+			w.Write(slots[num].counter);
+		}
+		w.Write(localPairProcess);
+		w.Write(remotePairProcesses.Length);
+		for (int num2 = 0; num2 < remotePairProcesses.Length; num2++)
+		{
+			w.Write(remotePairProcesses[num2]);
+		}
+		w.Write(nextShipIndex);
+		w.Write(isCollector);
+		w.Write(isVeinCollector);
+		int num3 = 0;
+		if (collectionIds != null)
+		{
+			num3 = collectionIds.Length;
+		}
+		w.Write(num3);
+		for (int num4 = 0; num4 < num3; num4++)
+		{
+			w.Write(collectionIds[num4]);
+		}
+		if (collectionPerTick != null)
+		{
+			num3 = collectionPerTick.Length;
+		}
+		w.Write(num3);
+		for (int num5 = 0; num5 < num3; num5++)
+		{
+			w.Write(collectionPerTick[num5]);
+		}
+		if (currentCollections != null)
+		{
+			num3 = currentCollections.Length;
+		}
+		w.Write(num3);
+		for (int num6 = 0; num6 < num3; num6++)
+		{
+			w.Write(currentCollections[num6]);
+		}
+		w.Write(collectSpeed);
+		num3 = droneDispatchStatus.Length;
+		w.Write((byte)num3);
+		w.Write(droneDispatchStatus, 0, num3);
+		w.Write((byte)droneStatusCursor);
+		w.Write((byte)droneTaskInterval);
+		w.Write(tripRangeDrones);
+		w.Write(tripRangeShips);
+		w.Write(includeOrbitCollector);
+		w.Write(warpEnableDist);
+		w.Write(warperNecessary);
+		w.Write(deliveryDrones);
+		w.Write(deliveryShips);
+		w.Write(pilerCount);
+		w.Write(droneAutoReplenish);
+		w.Write(shipAutoReplenish);
+		w.Write(remoteGroupMask);
+		w.Write((int)routePriority);
+	}
+
+	public void Import(BinaryReader r)
+	{
+		int num = r.ReadInt32();
+		id = r.ReadInt32();
+		gid = r.ReadInt32();
+		entityId = r.ReadInt32();
+		planetId = r.ReadInt32();
+		pcId = r.ReadInt32();
+		if (num >= 3)
+		{
+			minerId = r.ReadInt32();
+		}
+		else
+		{
+			minerId = 0;
+		}
+		gene = r.ReadInt32();
+		droneDock.x = r.ReadSingle();
+		droneDock.y = r.ReadSingle();
+		droneDock.z = r.ReadSingle();
+		shipDockPos.x = r.ReadSingle();
+		shipDockPos.y = r.ReadSingle();
+		shipDockPos.z = r.ReadSingle();
+		shipDockRot.x = r.ReadSingle();
+		shipDockRot.y = r.ReadSingle();
+		shipDockRot.z = r.ReadSingle();
+		shipDockRot.w = r.ReadSingle();
+		isStellar = r.ReadBoolean();
+		if (num < 6 && r.ReadInt32() > 0)
+		{
+			r.ReadString();
+		}
+		energy = r.ReadInt64();
+		energyPerTick = r.ReadInt64();
+		energyMax = r.ReadInt64();
+		warperCount = r.ReadInt32();
+		warperMaxCount = r.ReadInt32();
+		idleDroneCount = r.ReadInt32();
+		workDroneCount = r.ReadInt32();
+		int num2 = r.ReadInt32();
+		workDroneDatas = new DroneData[num2];
+		workDroneOrders = new LocalLogisticOrder[num2];
+		for (int i = 0; i < workDroneCount; i++)
+		{
+			workDroneDatas[i].Import(r);
+		}
+		for (int j = 0; j < workDroneCount; j++)
+		{
+			workDroneOrders[j].Import(r);
+		}
+		idleShipCount = r.ReadInt32();
+		workShipCount = r.ReadInt32();
+		idleShipIndices = r.ReadUInt64();
+		workShipIndices = r.ReadUInt64();
+		num2 = r.ReadInt32();
+		workShipDatas = new ShipData[num2];
+		shipRenderers = new ShipRenderingData[num2];
+		shipUIRenderers = new ShipUIRenderingData[num2];
+		workShipOrders = new RemoteLogisticOrder[num2];
+		for (int k = 0; k < workShipCount; k++)
+		{
+			workShipDatas[k].Import(r);
+		}
+		for (int l = 0; l < workShipCount; l++)
+		{
+			workShipOrders[l].Import(r);
+		}
+		num2 = r.ReadInt32();
+		storage = new StationStore[num2];
+		for (int m = 0; m < num2; m++)
+		{
+			storage[m].Import(r);
+		}
+		if (num >= 7)
+		{
+			num2 = r.ReadInt32();
+			priorityLocks = new StationPriorityLock[num2];
+			for (int n = 0; n < num2; n++)
+			{
+				priorityLocks[n].Import(r);
+			}
+		}
+		else
+		{
+			priorityLocks = new StationPriorityLock[storage.Length];
+		}
+		if (num >= 1)
+		{
+			num2 = r.ReadInt32();
+			slots = new SlotData[num2];
+			for (int num3 = 0; num3 < num2; num3++)
+			{
+				slots[num3].dir = (IODir)r.ReadInt32();
+				slots[num3].beltId = r.ReadInt32();
+				slots[num3].storageIdx = r.ReadInt32();
+				slots[num3].counter = r.ReadInt32();
+			}
+		}
+		else
+		{
+			slots = new SlotData[12];
+		}
+		localPairProcess = r.ReadInt32();
+		if (num >= 7)
+		{
+			num2 = r.ReadInt32();
+			remotePairProcesses = new int[num2];
+			for (int num4 = 0; num4 < num2; num4++)
+			{
+				remotePairProcesses[num4] = r.ReadInt32();
+			}
+		}
+		else
+		{
+			remotePairProcesses = new int[6];
+			remotePairProcesses[0] = r.ReadInt32();
+		}
+		nextShipIndex = r.ReadInt32();
+		needs = new int[6];
+		localPairs = null;
+		localPairCount = 0;
+		shipDiskPos = new Vector3[workShipDatas.Length];
+		shipDiskRot = new Quaternion[workShipDatas.Length];
+		if (isStellar)
+		{
+			int num5 = workShipDatas.Length;
+			for (int num6 = 0; num6 < num5; num6++)
+			{
+				shipDiskRot[num6] = Quaternion.Euler(0f, 360f / (float)num5 * (float)num6, 0f);
+				shipDiskPos[num6] = shipDiskRot[num6] * new Vector3(0f, 0f, 11.5f);
+			}
+			for (int num7 = 0; num7 < num5; num7++)
+			{
+				shipDiskRot[num7] = shipDockRot * shipDiskRot[num7];
+				shipDiskPos[num7] = shipDockPos + shipDockRot * shipDiskPos[num7];
+			}
+		}
+		isCollector = r.ReadBoolean();
+		if (num >= 3)
+		{
+			isVeinCollector = r.ReadBoolean();
+		}
+		else
+		{
+			isVeinCollector = false;
+		}
+		num2 = r.ReadInt32();
+		if (num2 != 0)
+		{
+			collectionIds = new int[num2];
+			for (int num8 = 0; num8 < num2; num8++)
+			{
+				collectionIds[num8] = r.ReadInt32();
+			}
+		}
+		num2 = r.ReadInt32();
+		if (num2 != 0)
+		{
+			collectionPerTick = new float[num2];
+			for (int num9 = 0; num9 < num2; num9++)
+			{
+				collectionPerTick[num9] = r.ReadSingle();
+			}
+		}
+		num2 = r.ReadInt32();
+		if (num2 != 0)
+		{
+			currentCollections = new float[num2];
+			for (int num10 = 0; num10 < num2; num10++)
+			{
+				currentCollections[num10] = r.ReadSingle();
+			}
+		}
+		collectSpeed = r.ReadInt32();
+		if (num >= 8)
+		{
+			num2 = r.ReadByte();
+			if (num2 > 0)
+			{
+				droneDispatchStatus = r.ReadBytes(num2);
+			}
+			if (num2 < 30)
+			{
+				droneDispatchStatus = new byte[30];
+			}
+			droneStatusCursor = r.ReadByte();
+			droneTaskInterval = r.ReadByte();
+			if (droneStatusCursor < 0)
+			{
+				droneStatusCursor = 0;
+			}
+			else if (droneStatusCursor >= num2)
+			{
+				droneStatusCursor = num2 - 1;
+			}
+			if (droneTaskInterval < 1)
+			{
+				droneTaskInterval = 20;
+			}
+			else if (droneTaskInterval > 20)
+			{
+				droneTaskInterval = 20;
+			}
+		}
+		else
+		{
+			droneDispatchStatus = new byte[30];
+			droneStatusCursor = 0;
+			droneTaskInterval = 20;
+		}
+		if (num >= 2)
+		{
+			tripRangeDrones = r.ReadDouble();
+			tripRangeShips = r.ReadDouble();
+			includeOrbitCollector = r.ReadBoolean();
+			warpEnableDist = r.ReadDouble();
+			warperNecessary = r.ReadBoolean();
+			deliveryDrones = r.ReadInt32();
+			deliveryShips = r.ReadInt32();
+			if (num >= 4)
+			{
+				pilerCount = r.ReadInt32();
+			}
+			else
+			{
+				pilerCount = 0;
+			}
+			if (num >= 5)
+			{
+				droneAutoReplenish = r.ReadBoolean();
+				shipAutoReplenish = r.ReadBoolean();
+			}
+			else
+			{
+				droneAutoReplenish = false;
+				shipAutoReplenish = false;
+			}
+			if (num >= 7)
+			{
+				remoteGroupMask = r.ReadInt64();
+				routePriority = (ERemoteRoutePriority)r.ReadInt32();
+			}
+			else
+			{
+				remoteGroupMask = 0L;
+				routePriority = ((!isStellar) ? ERemoteRoutePriority.Ignore : ERemoteRoutePriority.Prioritize);
+			}
+		}
+		else
+		{
+			InitSettings();
+		}
+	}
+
+	public int AddItem(int itemId, int count, int inc)
+	{
+		if (itemId <= 0)
+		{
+			return 0;
+		}
+		lock (storage)
+		{
+			int num = storage.Length;
+			if (0 < num && storage[0].itemId == itemId)
+			{
+				storage[0].count += count;
+				storage[0].inc += inc;
+				return count;
+			}
+			if (1 < num && storage[1].itemId == itemId)
+			{
+				storage[1].count += count;
+				storage[1].inc += inc;
+				return count;
+			}
+			if (2 < num && storage[2].itemId == itemId)
+			{
+				storage[2].count += count;
+				storage[2].inc += inc;
+				return count;
+			}
+			if (3 < num && storage[3].itemId == itemId)
+			{
+				storage[3].count += count;
+				storage[3].inc += inc;
+				return count;
+			}
+			if (4 < num && storage[4].itemId == itemId)
+			{
+				storage[4].count += count;
+				storage[4].inc += inc;
+				return count;
+			}
+			if (5 < num && storage[5].itemId == itemId)
+			{
+				storage[5].count += count;
+				storage[5].inc += inc;
+				return count;
+			}
+		}
+		return 0;
+	}
+
+	public void InputItem(int itemId, int needIdx, int stack, int inc)
+	{
+		if (itemId <= 0)
+		{
+			return;
+		}
+		lock (storage)
+		{
+			if (needIdx < storage.Length && storage[needIdx].itemId == itemId)
+			{
+				storage[needIdx].count += stack;
+				storage[needIdx].inc += inc;
+			}
+			else if (itemId == 1210)
+			{
+				warperCount += stack;
+			}
+		}
+	}
+
+	public void TakeItem(ref int itemId, ref int count, out int inc)
+	{
+		inc = 0;
+		if (itemId > 0 && count > 0)
+		{
+			int num = storage.Length;
+			for (int i = 0; i < num; i++)
+			{
+				lock (storage)
+				{
+					if (storage[i].itemId == itemId && storage[i].count > 0)
+					{
+						count = ((count < storage[i].count) ? count : storage[i].count);
+						itemId = storage[i].itemId;
+						inc = split_inc(ref storage[i].count, ref storage[i].inc, count);
+						return;
+					}
+				}
+			}
+		}
+		itemId = 0;
+		count = 0;
+		inc = 0;
+	}
+
+	public void TakeItem(ref int _itemId, ref int _count, int[] _needs, out int _inc)
+	{
+		_inc = 0;
+		if (_itemId > 0 && _count > 0 && (_needs == null || _needs[0] == _itemId || _needs[1] == _itemId || _needs[2] == _itemId || _needs[3] == _itemId || _needs[4] == _itemId || _needs[5] == _itemId))
+		{
+			lock (storage)
+			{
+				int num = storage.Length;
+				for (int i = 0; i < num; i++)
+				{
+					if (storage[i].itemId == _itemId && storage[i].count > 0)
+					{
+						_count = ((_count < storage[i].count) ? _count : storage[i].count);
+						_itemId = storage[i].itemId;
+						_inc = split_inc(ref storage[i].count, ref storage[i].inc, _count);
+						return;
+					}
+				}
+			}
+		}
+		_itemId = 0;
+		_count = 0;
+		_inc = 0;
+	}
+
+	private int split_inc(ref int n, ref int m, int p)
+	{
+		if (n == 0)
+		{
+			return 0;
+		}
+		int num = m / n;
+		int num2 = m - num * n;
+		n -= p;
+		num2 -= n;
+		num = ((num2 > 0) ? (num * p + num2) : (num * p));
+		m -= num;
+		return num;
+	}
+
+	public static void lpos2upos_ref(ref VectorLF3 _upos, ref Quaternion _urot, ref Vector3 _lpos, ref VectorLF3 _result)
+	{
+		double num = 2.0 * (double)_lpos.x;
+		double num2 = 2.0 * (double)_lpos.y;
+		double num3 = 2.0 * (double)_lpos.z;
+		double num4 = (double)(_urot.w * _urot.w) - 0.5;
+		double num5 = (double)_urot.x * num + (double)_urot.y * num2 + (double)_urot.z * num3;
+		_result.x = num * num4 + ((double)_urot.y * num3 - (double)_urot.z * num2) * (double)_urot.w + (double)_urot.x * num5 + _upos.x;
+		_result.y = num2 * num4 + ((double)_urot.z * num - (double)_urot.x * num3) * (double)_urot.w + (double)_urot.y * num5 + _upos.y;
+		_result.z = num3 * num4 + ((double)_urot.x * num2 - (double)_urot.y * num) * (double)_urot.w + (double)_urot.z * num5 + _upos.z;
+	}
+
+	public static void lpos2upos_ref(ref VectorLF3 _upos, ref Quaternion _urot, ref VectorLF3 _lpos, ref VectorLF3 _result)
+	{
+		double num = 2.0 * _lpos.x;
+		double num2 = 2.0 * _lpos.y;
+		double num3 = 2.0 * _lpos.z;
+		double num4 = (double)(_urot.w * _urot.w) - 0.5;
+		double num5 = (double)_urot.x * num + (double)_urot.y * num2 + (double)_urot.z * num3;
+		_result.x = num * num4 + ((double)_urot.y * num3 - (double)_urot.z * num2) * (double)_urot.w + (double)_urot.x * num5 + _upos.x;
+		_result.y = num2 * num4 + ((double)_urot.z * num - (double)_urot.x * num3) * (double)_urot.w + (double)_urot.y * num5 + _upos.y;
+		_result.z = num3 * num4 + ((double)_urot.x * num2 - (double)_urot.y * num) * (double)_urot.w + (double)_urot.z * num5 + _upos.z;
+	}
+
+	public static void lpos2upos_out(ref VectorLF3 _upos, ref Quaternion _urot, ref Vector3 _lpos, out VectorLF3 _result)
+	{
+		double num = 2.0 * (double)_lpos.x;
+		double num2 = 2.0 * (double)_lpos.y;
+		double num3 = 2.0 * (double)_lpos.z;
+		double num4 = (double)(_urot.w * _urot.w) - 0.5;
+		double num5 = (double)_urot.x * num + (double)_urot.y * num2 + (double)_urot.z * num3;
+		_result.x = num * num4 + ((double)_urot.y * num3 - (double)_urot.z * num2) * (double)_urot.w + (double)_urot.x * num5 + _upos.x;
+		_result.y = num2 * num4 + ((double)_urot.z * num - (double)_urot.x * num3) * (double)_urot.w + (double)_urot.y * num5 + _upos.y;
+		_result.z = num3 * num4 + ((double)_urot.x * num2 - (double)_urot.y * num) * (double)_urot.w + (double)_urot.z * num5 + _upos.z;
+	}
+
+	public static void lpos2upos_out(ref VectorLF3 _upos, ref Quaternion _urot, ref VectorLF3 _lpos, out VectorLF3 _result)
+	{
+		double num = 2.0 * _lpos.x;
+		double num2 = 2.0 * _lpos.y;
+		double num3 = 2.0 * _lpos.z;
+		double num4 = (double)(_urot.w * _urot.w) - 0.5;
+		double num5 = (double)_urot.x * num + (double)_urot.y * num2 + (double)_urot.z * num3;
+		_result.x = num * num4 + ((double)_urot.y * num3 - (double)_urot.z * num2) * (double)_urot.w + (double)_urot.x * num5 + _upos.x;
+		_result.y = num2 * num4 + ((double)_urot.z * num - (double)_urot.x * num3) * (double)_urot.w + (double)_urot.y * num5 + _upos.y;
+		_result.z = num3 * num4 + ((double)_urot.x * num2 - (double)_urot.y * num) * (double)_urot.w + (double)_urot.z * num5 + _upos.z;
+	}
+
+	public static void Vector3Cross_ref(ref Vector3 a, ref Vector3 b, out Vector3 result)
+	{
+		result.x = a.y * b.z - b.y * a.z;
+		result.y = a.z * b.x - b.z * a.x;
+		result.z = a.x * b.y - b.x * a.y;
+	}
+}

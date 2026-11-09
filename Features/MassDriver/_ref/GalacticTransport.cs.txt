@@ -1,0 +1,563 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+
+public class GalacticTransport
+{
+	public GameData gameData;
+
+	public StationComponent[] stationPool;
+
+	public int stationCursor = 1;
+
+	public int stationCapacity;
+
+	public int[] stationRecycle;
+
+	public int stationRecycleCursor;
+
+	public HashSet<long> station2stationRoutes;
+
+	public Dictionary<long, LogisticShipRoute> astro2astroRoutes;
+
+	public HashSet<long> astro2astroBans;
+
+	public LogisticShipRenderer shipRenderer;
+
+	public LogisticShipUIRenderer shipUIRenderer;
+
+	public Action OnStellarStationRemoved;
+
+	public int remotePairCount { get; private set; }
+
+	public void Init(GameData _gameData)
+	{
+		gameData = _gameData;
+		SetStationCapacity(2);
+		station2stationRoutes = new HashSet<long>();
+		astro2astroRoutes = new Dictionary<long, LogisticShipRoute>();
+		astro2astroBans = new HashSet<long>();
+		shipRenderer = new LogisticShipRenderer(this);
+		shipUIRenderer = new LogisticShipUIRenderer(this);
+	}
+
+	public void SetForNewGame()
+	{
+	}
+
+	public void Free()
+	{
+		stationPool = null;
+		stationCursor = 1;
+		stationCapacity = 0;
+		stationRecycle = null;
+		stationRecycleCursor = 0;
+		if (shipRenderer != null)
+		{
+			shipRenderer.Destroy();
+			shipRenderer = null;
+		}
+		if (shipUIRenderer != null)
+		{
+			shipUIRenderer.Destroy();
+			shipUIRenderer = null;
+		}
+	}
+
+	private void SetStationCapacity(int newCapacity)
+	{
+		StationComponent[] array = stationPool;
+		stationPool = new StationComponent[newCapacity];
+		stationRecycle = new int[newCapacity];
+		if (array != null)
+		{
+			Array.Copy(array, stationPool, (newCapacity > stationCapacity) ? stationCapacity : newCapacity);
+		}
+		stationCapacity = newCapacity;
+	}
+
+	public int AddStationComponent(int planetId, StationComponent station)
+	{
+		if (station.gid > 0 && station.gid < 65536)
+		{
+			if (stationCapacity == 0)
+			{
+				SetStationCapacity(2);
+			}
+			while (stationCapacity <= station.gid)
+			{
+				SetStationCapacity(stationCapacity * 2);
+			}
+			stationPool[station.gid] = station;
+			station.planetId = planetId;
+			return station.gid;
+		}
+		Assert.True(station.gid < 65536);
+		int num = 0;
+		if (stationRecycleCursor > 0)
+		{
+			num = stationRecycle[--stationRecycleCursor];
+		}
+		else
+		{
+			num = stationCursor++;
+			if (num == stationCapacity)
+			{
+				SetStationCapacity(stationCapacity * 2);
+			}
+		}
+		stationPool[num] = station;
+		station.gid = num;
+		station.planetId = planetId;
+		return num;
+	}
+
+	public void RemoveStationComponent(int gid)
+	{
+		if (stationPool[gid] != null)
+		{
+			stationPool[gid] = null;
+			stationRecycle[stationRecycleCursor++] = gid;
+		}
+		RemoveStation2StationRoute(gid);
+		RefreshTraffic(gid);
+		if (OnStellarStationRemoved != null)
+		{
+			OnStellarStationRemoved();
+		}
+	}
+
+	public void Arragement()
+	{
+		stationCapacity = stationPool.Length;
+		if (stationCapacity == 0)
+		{
+			SetStationCapacity(2);
+		}
+		stationCursor = 1;
+		stationPool[0] = null;
+		stationRecycleCursor = 0;
+		for (int i = 1; i < stationCapacity; i++)
+		{
+			if (stationPool[i] != null && stationPool[i].gid != i)
+			{
+				stationPool[i] = null;
+			}
+			if (stationPool[i] != null)
+			{
+				stationCursor = i + 1;
+			}
+		}
+		for (int j = 1; j < stationCursor; j++)
+		{
+			if (stationPool[j] == null)
+			{
+				stationRecycle[stationRecycleCursor++] = j;
+			}
+		}
+	}
+
+	public void Export(BinaryWriter w)
+	{
+		w.Write(1);
+		w.Write(station2stationRoutes.Count);
+		foreach (long station2stationRoute in station2stationRoutes)
+		{
+			w.Write(station2stationRoute);
+		}
+		w.Write(astro2astroRoutes.Count);
+		foreach (KeyValuePair<long, LogisticShipRoute> astro2astroRoute in astro2astroRoutes)
+		{
+			w.Write(astro2astroRoute.Key);
+			astro2astroRoute.Value.Export(w);
+		}
+		w.Write(astro2astroBans.Count);
+		foreach (long astro2astroBan in astro2astroBans)
+		{
+			w.Write(astro2astroBan);
+		}
+	}
+
+	public void Import(BinaryReader r)
+	{
+		if (r.ReadInt32() >= 1)
+		{
+			int num = r.ReadInt32();
+			for (int i = 0; i < num; i++)
+			{
+				long item = r.ReadInt64();
+				station2stationRoutes.Add(item);
+			}
+			int num2 = r.ReadInt32();
+			for (int j = 0; j < num2; j++)
+			{
+				long key = r.ReadInt64();
+				LogisticShipRoute logisticShipRoute = new LogisticShipRoute();
+				logisticShipRoute.Import(r);
+				astro2astroRoutes.Add(key, logisticShipRoute);
+			}
+			int num3 = r.ReadInt32();
+			for (int k = 0; k < num3; k++)
+			{
+				long item2 = r.ReadInt64();
+				astro2astroBans.Add(item2);
+			}
+		}
+	}
+
+	public void GameTick(long time)
+	{
+		GalaxyData galaxy = gameData.galaxy;
+		GameHistoryData history = gameData.history;
+		PlanetFactory[] factories = gameData.factories;
+		FactoryProductionStat[] factoryStatPool = gameData.statistics.production.factoryStatPool;
+		TrafficStatistics traffic = gameData.statistics.traffic;
+		float logisticShipSailSpeedModified = history.logisticShipSailSpeedModified;
+		float shipWarpSpeed = (history.logisticShipWarpDrive ? history.logisticShipWarpSpeedModified : logisticShipSailSpeedModified);
+		int logisticShipCarries = history.logisticShipCarries;
+		for (int i = 1; i < 7; i++)
+		{
+			int num = i % 6;
+			if (!StationComponent.DetermineFramingDispatchTime(time, i))
+			{
+				continue;
+			}
+			for (int j = 1; j < stationCursor; j++)
+			{
+				if (stationPool[j] != null && stationPool[j].id > 0 && stationPool[j].gid == j)
+				{
+					StationComponent stationComponent = stationPool[j];
+					if (num >= 1 && num <= 4 && (stationComponent.routePriority == ERemoteRoutePriority.Prioritize || stationComponent.routePriority == ERemoteRoutePriority.Only || stationComponent.routePriority == ERemoteRoutePriority.Designated))
+					{
+						stationComponent.DetermineDispatch(logisticShipSailSpeedModified, shipWarpSpeed, logisticShipCarries, num, stationPool, factoryStatPool, factories, galaxy, traffic);
+					}
+					else if (num == 5 && stationComponent.routePriority == ERemoteRoutePriority.Prioritize)
+					{
+						stationComponent.DetermineDispatch(logisticShipSailSpeedModified, shipWarpSpeed, logisticShipCarries, num, stationPool, factoryStatPool, factories, galaxy, traffic);
+					}
+					else if (num == 0 && stationComponent.routePriority == ERemoteRoutePriority.Ignore)
+					{
+						stationComponent.DetermineDispatch(logisticShipSailSpeedModified, shipWarpSpeed, logisticShipCarries, num, stationPool, factoryStatPool, factories, galaxy, traffic);
+					}
+				}
+			}
+		}
+	}
+
+	public void RefreshTraffic(int keyStationGId = 0)
+	{
+		int logisticShipCarries = GameMain.history.logisticShipCarries;
+		for (int i = 1; i < stationCursor; i++)
+		{
+			if (stationPool[i] != null && stationPool[i].gid == i)
+			{
+				stationPool[i].ClearRemotePairs();
+			}
+		}
+		remotePairCount = 0;
+		for (int j = 1; j < stationCursor; j++)
+		{
+			if (stationPool[j] != null && stationPool[j].gid == j)
+			{
+				stationPool[j].RematchRemotePairs(this, stationCursor, keyStationGId, logisticShipCarries);
+				remotePairCount += stationPool[j].remotePairTotalCount;
+			}
+		}
+		remotePairCount /= 2;
+	}
+
+	public void AddStation2StationRoute(int gid0, int gid1)
+	{
+		if (gid0 != 0 && gid1 != 0 && gid0 != gid1 && stationPool[gid0] != null && stationPool[gid0].id > 0 && stationPool[gid1] != null && stationPool[gid1].id > 0)
+		{
+			long item = CalculateStation2StationKey(gid0, gid1);
+			if (!station2stationRoutes.Contains(item))
+			{
+				station2stationRoutes.Add(item);
+				RefreshTraffic();
+			}
+		}
+	}
+
+	public void RemoveStation2StationRoute(int gid0, int gid1)
+	{
+		if (gid0 != 0 && gid1 != 0 && gid0 != gid1 && stationPool[gid0] != null && stationPool[gid0].id > 0 && stationPool[gid1] != null && stationPool[gid1].id > 0)
+		{
+			long item = CalculateStation2StationKey(gid0, gid1);
+			if (station2stationRoutes.Contains(item))
+			{
+				station2stationRoutes.Remove(item);
+				RefreshTraffic();
+			}
+		}
+	}
+
+	private void RemoveStation2StationRoute(int gid)
+	{
+		if (gid == 0)
+		{
+			return;
+		}
+		for (int i = 1; i < stationCursor; i++)
+		{
+			if (stationPool[i] != null && stationPool[i].id > 0 && stationPool[i].gid == i)
+			{
+				long item = CalculateStation2StationKey(gid, i);
+				if (station2stationRoutes.Contains(item))
+				{
+					station2stationRoutes.Remove(item);
+				}
+			}
+		}
+	}
+
+	public bool IsStation2StationRouteExist(int gid0, int gid1)
+	{
+		return station2stationRoutes.Contains(CalculateStation2StationKey(gid0, gid1));
+	}
+
+	public void AddAstro2AstroRoute(int astroId0, int astroId1, int itemId)
+	{
+		if (astroId0 == 0 || astroId1 == 0 || astroId0 == astroId1)
+		{
+			return;
+		}
+		if (itemId == 0)
+		{
+			int[] itemIds = ItemProto.itemIds;
+			int num = itemIds.Length;
+			for (int i = 0; i < num; i++)
+			{
+				int num2 = itemIds[i];
+				if (num2 != 11901 && num2 != 11902 && num2 != 11903)
+				{
+					long key = CalculateAstro2AstroKey(astroId0, astroId1, num2);
+					if (!astro2astroRoutes.ContainsKey(key))
+					{
+						LogisticShipRoute logisticShipRoute = new LogisticShipRoute();
+						logisticShipRoute.Init();
+						astro2astroRoutes.Add(key, logisticShipRoute);
+					}
+				}
+			}
+			RefreshTraffic();
+		}
+		else
+		{
+			long key2 = CalculateAstro2AstroKey(astroId0, astroId1, itemId);
+			if (!astro2astroRoutes.ContainsKey(key2))
+			{
+				LogisticShipRoute logisticShipRoute2 = new LogisticShipRoute();
+				logisticShipRoute2.Init();
+				astro2astroRoutes.Add(key2, logisticShipRoute2);
+				RefreshTraffic();
+			}
+		}
+	}
+
+	public void RemoveAstro2AstroRoute(int astroId0, int astroId1, int itemId)
+	{
+		if (astroId0 == 0 || astroId1 == 0 || astroId0 == astroId1)
+		{
+			return;
+		}
+		if (itemId == 0)
+		{
+			int[] itemIds = ItemProto.itemIds;
+			int num = itemIds.Length;
+			for (int i = 0; i < num; i++)
+			{
+				int num2 = itemIds[i];
+				if (num2 != 11901 && num2 != 11902 && num2 != 11903)
+				{
+					long key = CalculateAstro2AstroKey(astroId0, astroId1, num2);
+					if (astro2astroRoutes.ContainsKey(key))
+					{
+						astro2astroRoutes[key].Free();
+						astro2astroRoutes.Remove(key);
+					}
+				}
+			}
+			RefreshTraffic();
+		}
+		else
+		{
+			long key2 = CalculateAstro2AstroKey(astroId0, astroId1, itemId);
+			if (astro2astroRoutes.ContainsKey(key2))
+			{
+				astro2astroRoutes[key2].Free();
+				astro2astroRoutes.Remove(key2);
+				RefreshTraffic();
+			}
+		}
+	}
+
+	public void AddAstro2AstroBan(int astroId0, int astroId1, int itemId)
+	{
+		if (astroId0 == 0 || astroId1 == 0 || astroId0 == astroId1)
+		{
+			return;
+		}
+		if (itemId == 0)
+		{
+			int[] itemIds = ItemProto.itemIds;
+			int num = itemIds.Length;
+			for (int i = 0; i < num; i++)
+			{
+				int num2 = itemIds[i];
+				if (num2 != 11901 && num2 != 11902 && num2 != 11903)
+				{
+					long item = CalculateAstro2AstroKey(astroId0, astroId1, num2);
+					if (!astro2astroBans.Contains(item))
+					{
+						astro2astroBans.Add(item);
+					}
+				}
+			}
+			RefreshTraffic();
+		}
+		else
+		{
+			long item2 = CalculateAstro2AstroKey(astroId0, astroId1, itemId);
+			if (!astro2astroBans.Contains(item2))
+			{
+				astro2astroBans.Add(item2);
+				RefreshTraffic();
+			}
+		}
+	}
+
+	public void RemoveAstro2AstroBan(int astroId0, int astroId1, int itemId)
+	{
+		if (astroId0 == 0 || astroId1 == 0 || astroId0 == astroId1)
+		{
+			return;
+		}
+		if (itemId == 0)
+		{
+			int[] itemIds = ItemProto.itemIds;
+			int num = itemIds.Length;
+			for (int i = 0; i < num; i++)
+			{
+				int num2 = itemIds[i];
+				if (num2 != 11901 && num2 != 11902 && num2 != 11903)
+				{
+					long item = CalculateAstro2AstroKey(astroId0, astroId1, num2);
+					if (astro2astroBans.Contains(item))
+					{
+						astro2astroBans.Remove(item);
+					}
+				}
+			}
+			RefreshTraffic();
+		}
+		else
+		{
+			long item2 = CalculateAstro2AstroKey(astroId0, astroId1, itemId);
+			if (astro2astroBans.Contains(item2))
+			{
+				astro2astroBans.Remove(item2);
+				RefreshTraffic();
+			}
+		}
+	}
+
+	public bool IsAstro2AstroRouteExist(int astroId0, int astroId1, int itemId)
+	{
+		return astro2astroRoutes.ContainsKey(CalculateAstro2AstroKey(astroId0, astroId1, itemId));
+	}
+
+	public bool IsAstro2AstroBanExist(int astroId0, int astroId1, int itemId)
+	{
+		return astro2astroBans.Contains(CalculateAstro2AstroKey(astroId0, astroId1, itemId));
+	}
+
+	public bool IsAstro2AstroRouteEnable(int astroId0, int astroId1, int itemId)
+	{
+		long key = CalculateAstro2AstroKey(astroId0, astroId1, itemId);
+		if (!astro2astroRoutes.ContainsKey(key))
+		{
+			return false;
+		}
+		return astro2astroRoutes[key].enable;
+	}
+
+	public LogisticShipRoute GetAstro2AstroLogisticShipRoute(int astroId0, int astroId1, int itemId)
+	{
+		long key = CalculateAstro2AstroKey(astroId0, astroId1, itemId);
+		if (astro2astroRoutes.ContainsKey(key))
+		{
+			return astro2astroRoutes[key];
+		}
+		return null;
+	}
+
+	public void SetAstro2AstroRouteEnable(int astroId0, int astroId1, int itemId, bool enable)
+	{
+		if (astroId0 != 0 && astroId1 != 0 && itemId != 0 && astroId0 != astroId1)
+		{
+			long key = CalculateAstro2AstroKey(astroId0, astroId1, itemId);
+			if (astro2astroRoutes.ContainsKey(key))
+			{
+				astro2astroRoutes[key].enable = enable;
+			}
+		}
+	}
+
+	public void SetAstro2AstroRouteComment(int astroId0, int astroId1, int itemId, string comment)
+	{
+		if (astroId0 != 0 && astroId1 != 0 && itemId != 0 && astroId0 != astroId1)
+		{
+			long key = CalculateAstro2AstroKey(astroId0, astroId1, itemId);
+			if (astro2astroRoutes.ContainsKey(key))
+			{
+				astro2astroRoutes[key].comment = comment;
+			}
+		}
+	}
+
+	public long CalculateStation2StationKey(int gid0, int gid1)
+	{
+		int num;
+		int num2;
+		if (gid0 < gid1)
+		{
+			num = gid0;
+			num2 = gid1;
+		}
+		else
+		{
+			num = gid1;
+			num2 = gid0;
+		}
+		return num | ((long)num2 << 32);
+	}
+
+	public long CalculateAstro2AstroKey(int astroId0, int astroId1, int itemId)
+	{
+		int num;
+		int num2;
+		if (astroId0 < astroId1)
+		{
+			num = astroId0;
+			num2 = astroId1;
+		}
+		else
+		{
+			num = astroId1;
+			num2 = astroId0;
+		}
+		return num | ((long)num2 << 22) | ((long)itemId << 44);
+	}
+
+	public void SetAllStationsMaxWarperCount(int count)
+	{
+		for (int i = 1; i < stationCursor; i++)
+		{
+			if (stationPool[i] != null && stationPool[i].gid == i)
+			{
+				stationPool[i].warperMaxCount = count;
+			}
+		}
+	}
+}

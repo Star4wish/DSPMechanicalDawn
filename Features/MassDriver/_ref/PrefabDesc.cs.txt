@@ -1,0 +1,2012 @@
+using System;
+using UnityEngine;
+
+public class PrefabDesc
+{
+	public static PrefabDesc none = new PrefabDesc();
+
+	public int modelIndex;
+
+	public int subId;
+
+	public bool hasObject;
+
+	public GameObject prefab;
+
+	public GameObject colliderPrefab;
+
+	public bool independentCollider;
+
+	public Mesh mesh;
+
+	public Mesh[] meshes;
+
+	public Material[] materials;
+
+	public int lodCount;
+
+	public Mesh[] lodMeshes;
+
+	public float[] lodDistances;
+
+	public Material[][] lodMaterials;
+
+	public Material[][] lodBlueprintMaterials;
+
+	public bool[][] lodSubmeshIgnores;
+
+	public VertaBuffer[] lodVertas;
+
+	public Mesh starmapMesh;
+
+	public VertaBuffer starmapVerta;
+
+	public Material starmapMaterial;
+
+	public bool disableStarmapCulling;
+
+	public Mesh physCollider;
+
+	public Mesh meshCollider;
+
+	public int startInstCapacity = 256;
+
+	public int batchCapacity = 2048;
+
+	public float cullingHeight;
+
+	public int castShadow;
+
+	public int recvShadow;
+
+	public ColliderData[] colliders;
+
+	public bool hasBuildCollider;
+
+	public ColliderData buildCollider;
+
+	public ColliderData[] buildColliders;
+
+	public ColliderDataLF[] spacePhysicsColliders;
+
+	public ColliderDataLF[] spaceBuildColliders;
+
+	public float roughRadius;
+
+	public float roughHeight;
+
+	public float roughWidth;
+
+	public int colliderComplexity;
+
+	public float barWidth;
+
+	public float barHeight;
+
+	public Vector3[] landPoints;
+
+	public float landOffset;
+
+	public bool allowBuildInWater;
+
+	public bool needBuildInWaterTech;
+
+	public Vector3[] waterPoints;
+
+	public int[] waterTypes;
+
+	public bool multiLevel;
+
+	public Vector3 lapJoint;
+
+	public bool multiLevelAllowPortsOrSlots;
+
+	public bool multiLevelAllowRotate;
+
+	public int[] multiLevelAlternativeIds;
+
+	public bool[] multiLevelAlternativeYawTransposes;
+
+	public EAddonType addonType;
+
+	public bool veinMiner;
+
+	public bool oilMiner;
+
+	public bool dragBuild;
+
+	public bool dragBuildByGrid;
+
+	public bool dragBuildByRect;
+
+	public Vector2 dragBuildDist;
+
+	public IntVector2 dragBuildGridDistOverride;
+
+	public Vector2 blueprintBoxSize;
+
+	public float restoreTerrainCheckRadius;
+
+	public int shiftSnapGridInterval;
+
+	public Vector3 buildingGizmoCenter;
+
+	public Vector3 buildingGizmoExt;
+
+	public bool isBelt;
+
+	public int beltSpeed;
+
+	public int beltPrototype;
+
+	public bool isSplitter;
+
+	public bool isMonitor;
+
+	public bool isSpeaker;
+
+	public bool isSpraycoster;
+
+	public bool isPiler;
+
+	public bool isStorage;
+
+	public int storageCol;
+
+	public int storageRow;
+
+	public EMinerType minerType;
+
+	public int minerPeriod;
+
+	public bool isInserter;
+
+	public int inserterGrade;
+
+	public int inserterSTT;
+
+	public int inserterDelay;
+
+	public bool inserterCanStack;
+
+	public int inserterStackSize;
+
+	public bool isAssembler;
+
+	public int assemblerSpeed;
+
+	public ERecipeType assemblerRecipeType;
+
+	public bool isFractionator;
+
+	public int fracFluidInputMax;
+
+	public int fracProductOutputMax;
+
+	public int fracFluidOutputMax;
+
+	public bool isLab;
+
+	public int labAssembleSpeed;
+
+	public float labResearchSpeed;
+
+	public bool isTank;
+
+	public int fluidStorageCount;
+
+	public float anim_prepare_length;
+
+	public float anim_working_length = 1f;
+
+	public bool isPowerNode;
+
+	public float powerConnectDistance;
+
+	public float powerCoverRadius;
+
+	public Vector3 powerPoint;
+
+	public bool isPowerGen;
+
+	public bool photovoltaic;
+
+	public bool windForcedPower;
+
+	public bool gammaRayReceiver;
+
+	public bool geothermal;
+
+	public long genEnergyPerTick;
+
+	public long useFuelPerTick;
+
+	public int fuelMask;
+
+	public int powerCatalystId;
+
+	public int powerCatalystMask;
+
+	public int powerProductId;
+
+	public long powerProductHeat;
+
+	public bool isAccumulator;
+
+	public long inputEnergyPerTick;
+
+	public long outputEnergyPerTick;
+
+	public long maxAcuEnergy;
+
+	public bool isPowerConsumer;
+
+	public bool isPowerCharger;
+
+	public long workEnergyPerTick;
+
+	public long idleEnergyPerTick;
+
+	public bool isPowerExchanger;
+
+	public long exchangeEnergyPerTick;
+
+	public int emptyId;
+
+	public int fullId;
+
+	public long maxExcEnergy;
+
+	public bool isStation;
+
+	public bool isStellarStation;
+
+	public int stationMaxItemCount;
+
+	public int stationMaxItemKinds;
+
+	public int stationMaxDroneCount;
+
+	public int stationMaxShipCount;
+
+	public long stationMaxEnergyAcc;
+
+	public Vector3 stationDronePos;
+
+	public Vector3 stationShipPos;
+
+	public bool isCollectStation;
+
+	public int stationCollectSpeed;
+
+	public int[] stationCollectIds;
+
+	public bool isVeinCollector;
+
+	public bool isDispenser;
+
+	public int dispenserMaxCourierCount;
+
+	public long dispenserMaxEnergyAcc;
+
+	public bool isEjector;
+
+	public float ejectorPivotY;
+
+	public float ejectorMuzzleY;
+
+	public int ejectorChargeFrame;
+
+	public int ejectorColdFrame;
+
+	public int ejectorBulletId;
+
+	public bool isSilo;
+
+	public int siloChargeFrame;
+
+	public int siloColdFrame;
+
+	public int siloBulletId;
+
+	public int minimapType;
+
+	public Vector4 minimapScl = Vector4.zero;
+
+	public Pose[] portPoses;
+
+	public Pose[] slotPoses;
+
+	public Vector3 selectCenter = Vector3.zero;
+
+	public Vector3 selectSize = Vector3.one;
+
+	public float selectAlpha;
+
+	public float selectDistance = 35f;
+
+	public float signHeight;
+
+	public float signSize;
+
+	public Pose[] addonAreaPoses;
+
+	public Pose[] addonAreaColPoses;
+
+	public Vector3[] addonAreaSize;
+
+	public bool hasAudio;
+
+	public int audioProtoId0;
+
+	public int audioProtoId1;
+
+	public int audioProtoId2;
+
+	public int audioLogic;
+
+	public float audioRadius0;
+
+	public float audioRadius1;
+
+	public float audioFalloff;
+
+	public float audioVolume;
+
+	public float audioPitch;
+
+	public float audioDoppler;
+
+	public int monitorOffset;
+
+	public int monitorTargetCargoBytes;
+
+	public int monitorPeriodTickCount;
+
+	public int monitorPassOperator;
+
+	public int monitorPassColorId;
+
+	public int monitorFailColorId;
+
+	public int monitorSystemWarningMode;
+
+	public int monitorMode;
+
+	public int monitorCargoFilter;
+
+	public int monitorSignalId;
+
+	public int monitorSpawnOperator;
+
+	public int speakerTone;
+
+	public int speakerVolume;
+
+	public int speakerPitch;
+
+	public float speakerLength;
+
+	public bool speakerRepeat;
+
+	public int incCapacity;
+
+	public int[] incItemId;
+
+	public bool isRuin;
+
+	public int ruinOriginModelId;
+
+	public WreckageHandler wreckagePrefab;
+
+	public WreckageHandler[] wreckagePrefabs;
+
+	public WreckageFragment[][] wreckageFragments;
+
+	public bool isSpacecraft;
+
+	public bool isEnemy;
+
+	public int enemyProtoId;
+
+	public float enemySelectCircleRadius;
+
+	public int enemySandCount;
+
+	public bool isEnemyBuilder;
+
+	public int enemyMinMatter;
+
+	public int enemyMinEnergy;
+
+	public int enemyMaxMatter;
+
+	public int enemyMaxEnergy;
+
+	public int enemySpMatter;
+
+	public int enemySpEnergy;
+
+	public int enemySpMax;
+
+	public int enemyIdleEnergy;
+
+	public int enemyWorkEnergy;
+
+	public int enemyGenMatter;
+
+	public int enemyGenEnergy;
+
+	public bool isDFGroundBase;
+
+	public bool isDFGroundConnector;
+
+	public bool isDFGroundReplicator;
+
+	public int dfReplicatorProductId;
+
+	public int dfReplicatorProductSpMatter;
+
+	public int dfReplicatorProductSpEnergy;
+
+	public int dfReplicatorProductSpMax;
+
+	public int dfReplicatorTurboSpeed;
+
+	public int dfReplicatorUnitSupply;
+
+	public Vector3 dfReplicatorProductInitialPos;
+
+	public Quaternion dfReplicatorProductInitialRot;
+
+	public Vector3 dfReplicatorProductInitialVel;
+
+	public int dfReplicatorProductInitialTick;
+
+	public bool isDFGroundTurret;
+
+	public EDFTurretType dfTurretType;
+
+	public float dfTurretAttackRange;
+
+	public float dfTurretSensorRange;
+
+	public float dfTurretRangeInc;
+
+	public int dfTurretAttackEnergy;
+
+	public int dfTurretAttackInterval;
+
+	public int dfTurretAttackHeat;
+
+	public int dfTurretAttackDamage;
+
+	public int dfTurretAttackDamageInc;
+
+	public int dfTurretColdSpeed;
+
+	public int dfTurretColdSpeedInc;
+
+	public float dfTurretMuzzleY;
+
+	public bool isDFGroundShield;
+
+	public bool isDFSpaceCore;
+
+	public int dfsCoreBuildRelaySpMatter;
+
+	public int dfsCoreBuildRelaySpEnergy;
+
+	public int dfsCoreBuildRelaySpMax;
+
+	public int dfsCoreBuildTinderSpMatter;
+
+	public int dfsCoreBuildTinderSpEnergy;
+
+	public int dfsCoreBuildTinderSpMax;
+
+	public int dfsCoreBuildTinderTriggerMinTick;
+
+	public int dfsCoreBuildTinderTriggerKeyTick;
+
+	public float dfsCoreBuildTinderTriggerProbability;
+
+	public bool isDFSpaceNode;
+
+	public bool isDFSpaceConnector;
+
+	public bool isDFSpaceConnectorVertical;
+
+	public bool isDFSpaceReplicator;
+
+	public bool isDFSpaceGammaReceiver;
+
+	public bool isDFSpaceTurret;
+
+	public bool isDFRelay;
+
+	public bool isDFTinder;
+
+	public bool isEnemyUnit;
+
+	public float unitMaxMovementSpeed;
+
+	public float unitMaxMovementAcceleration;
+
+	public float unitMarchMovementSpeed;
+
+	public float unitAssaultArriveRange;
+
+	public float unitEngageArriveRange;
+
+	public float unitSensorRange;
+
+	public float unitAttackRange0;
+
+	public int unitAttackInterval0;
+
+	public int unitAttackHeat0;
+
+	public int unitAttackDamage0;
+
+	public int unitAttackDamageInc0;
+
+	public float unitAttackRange1;
+
+	public int unitAttackInterval1;
+
+	public int unitAttackHeat1;
+
+	public int unitAttackDamage1;
+
+	public int unitAttackDamageInc1;
+
+	public float unitAttackRange2;
+
+	public int unitAttackInterval2;
+
+	public int unitAttackHeat2;
+
+	public int unitAttackDamage2;
+
+	public int unitAttackDamageInc2;
+
+	public int unitColdSpeed;
+
+	public int unitColdSpeedInc;
+
+	public bool isFleet;
+
+	public float fleetInitializeUnitSpeedScale;
+
+	public float fleetSensorRange;
+
+	public float fleetMaxActiveArea;
+
+	public float fleetMaxMovementSpeed;
+
+	public float fleetMaxMovementAcceleration;
+
+	public float fleetMaxRotateAcceleration;
+
+	public int fleetMaxAssembleCount;
+
+	public int fleetMaxChargingCount;
+
+	public FleetPortDesc[] fleetPorts;
+
+	public bool isCraftUnit;
+
+	public ECraftSize craftUnitSize;
+
+	public int craftUnitInitializeSpeed;
+
+	public float craftUnitMaxMovementSpeed;
+
+	public float craftUnitMaxMovementAcceleration;
+
+	public float craftUnitMaxRotateAcceleration;
+
+	public float craftUnitAttackRange0;
+
+	public float craftUnitAttackRange1;
+
+	public float craftUnitSensorRange;
+
+	public int craftUnitROF0;
+
+	public int craftUnitROF1;
+
+	public int craftUnitRoundInterval0;
+
+	public int craftUnitRoundInterval1;
+
+	public int craftUnitMuzzleInterval0;
+
+	public int craftUnitMuzzleInterval1;
+
+	public int craftUnitMuzzleCount0;
+
+	public int craftUnitMuzzleCount1;
+
+	public int craftUnitAttackDamage0;
+
+	public int craftUnitAttackDamage1;
+
+	public int craftUnitEnergyPerTick;
+
+	public int craftUnitFireEnergy0;
+
+	public int craftUnitFireEnergy1;
+
+	public int craftUnitRepairEnergyPerHP;
+
+	public int craftUnitRepairHPPerTick;
+
+	public int craftUnitAddEnemyExppBase;
+
+	public int craftUnitAddEnemyThreatBase;
+
+	public int craftUnitAddEnemyHatredBase;
+
+	public float craftUnitAddEnemyExppCoef;
+
+	public float craftUnitAddEnemyThreatCoef;
+
+	public float craftUnitAddEnemyHatredCoef;
+
+	public bool isTurret;
+
+	public ETurretType turretType;
+
+	public EAmmoType turretAmmoType;
+
+	public VSLayerMask turretVSCaps;
+
+	public Vector3 turretDefaultDir;
+
+	public int turretROF;
+
+	public int turretRoundInterval;
+
+	public int turretMuzzleInterval;
+
+	public byte turretMuzzleCount;
+
+	public float turretMinAttackRange;
+
+	public float turretMaxAttackRange;
+
+	public float turretSpaceAttackRange;
+
+	public float turretPitchUpMax;
+
+	public float turretPitchDownMax;
+
+	public float turretDamageScale;
+
+	public float turretMuzzleY;
+
+	public float turretAimSpeed;
+
+	public float turretUniformAngleSpeed;
+
+	public float turretAngleAcc;
+
+	public int turretAddEnemyExppBase;
+
+	public int turretAddEnemyThreatBase;
+
+	public int turretAddEnemyHatredBase;
+
+	public float turretAddEnemyExppCoef;
+
+	public float turretAddEnemyThreatCoef;
+
+	public float turretAddEnemyHatredCoef;
+
+	public bool isBeacon;
+
+	public float beaconSignalRadius;
+
+	public int beaconROF;
+
+	public float beaconSpaceSignalRange;
+
+	public float beaconPitchUpMax;
+
+	public float beaconPitchDownMax;
+
+	public bool isFieldGenerator;
+
+	public long fieldGenEnergyCapacity;
+
+	public long fieldGenEnergyRequire0;
+
+	public long fieldGenEnergyRequire1;
+
+	public bool isBattleBase;
+
+	public long battleBaseMaxEnergyAcc;
+
+	public float battleBasePickRange;
+
+	public bool isAmmo;
+
+	public float AmmoBlastRadius0;
+
+	public float AmmoBlastRadius1;
+
+	public float AmmoBlastFalloff;
+
+	public float AmmoMoveAcc;
+
+	public float AmmoTurnAcc;
+
+	public int AmmoHitIndex;
+
+	public int AmmoParameter0;
+
+	public bool isConstructionModule;
+
+	public int constructionDroneCount;
+
+	public float constructionRange;
+
+	public Vector3 constructionDroneEjectPos;
+
+	public bool isConstructionDrone;
+
+	public bool isCombatModule;
+
+	public int combatModuleFleetProtoId;
+
+	public Transform[] combatModuleFleetTrans;
+
+	public VehiclePartPropertyBlock creationBlock;
+
+	public bool isMarker;
+
+	public float markerPointDefaultHeight;
+
+	public float markerPointDefaultRadius;
+
+	public PrefabDesc()
+	{
+		hasObject = false;
+		modelIndex = 0;
+		independentCollider = false;
+	}
+
+	public PrefabDesc(int _modelIndex, GameObject _prefab)
+	{
+		hasObject = false;
+		modelIndex = _modelIndex;
+		independentCollider = false;
+		ReadPrefab(_prefab, _prefab);
+	}
+
+	public PrefabDesc(int _modelIndex, GameObject _prefab, GameObject _colliderPrefab)
+	{
+		hasObject = false;
+		modelIndex = _modelIndex;
+		independentCollider = true;
+		ReadPrefab(_prefab, _colliderPrefab);
+	}
+
+	public void Free()
+	{
+		int num = 0;
+		while (lodMeshes != null && num < lodMeshes.Length)
+		{
+			if (lodMeshes[num] != null)
+			{
+				UnityEngine.Object.Destroy(lodMeshes[num]);
+			}
+			num++;
+		}
+		int num2 = 0;
+		while (lodVertas != null && num2 < lodVertas.Length)
+		{
+			if (lodVertas[num2] != null)
+			{
+				lodVertas[num2].Free();
+			}
+			num2++;
+		}
+		if (starmapVerta != null)
+		{
+			starmapVerta.Free();
+		}
+	}
+
+	private void ReadPrefab(GameObject _prefab, GameObject _colliderPrefab)
+	{
+		ItemProto[] dataArray = LDB.items.dataArray;
+		for (int i = 0; i < dataArray.Length; i++)
+		{
+			int num = dataArray[i].ModelIndex;
+			if (num != 0)
+			{
+				int num2 = dataArray[i].ModelCount;
+				if (num2 < 1)
+				{
+					num2 = 1;
+				}
+				if (num <= modelIndex && modelIndex < num + num2)
+				{
+					subId = dataArray[i].SubID;
+					break;
+				}
+			}
+		}
+		prefab = _prefab;
+		colliderPrefab = _colliderPrefab;
+		hasObject = prefab != null;
+		MeshFilter component = prefab.GetComponent<MeshFilter>();
+		if (component != null)
+		{
+			mesh = component.sharedMesh;
+		}
+		Renderer componentInChildren = prefab.GetComponentInChildren<Renderer>();
+		if (componentInChildren != null)
+		{
+			materials = componentInChildren.sharedMaterials;
+		}
+		MeshFilter[] componentsInChildren = prefab.GetComponentsInChildren<MeshFilter>(includeInactive: true);
+		meshes = new Mesh[componentsInChildren.Length];
+		for (int j = 0; j < componentsInChildren.Length; j++)
+		{
+			meshes[j] = componentsInChildren[j].sharedMesh;
+		}
+		if (meshes.Length != 0 && mesh == null)
+		{
+			mesh = meshes[0];
+		}
+		roughRadius = 0.7f;
+		roughHeight = 0.7f;
+		roughWidth = 1.4f;
+		EnemyDesc componentInChildren2 = prefab.GetComponentInChildren<EnemyDesc>(includeInactive: true);
+		if (componentInChildren2 != null)
+		{
+			roughRadius = componentInChildren2.roughRadius;
+			roughHeight = componentInChildren2.roughRadius;
+			roughWidth = componentInChildren2.roughRadius * 2f;
+		}
+		CraftDesc componentInChildren3 = prefab.GetComponentInChildren<CraftDesc>(includeInactive: true);
+		if (componentInChildren3 != null)
+		{
+			roughRadius = componentInChildren3.roughRadius;
+			roughHeight = componentInChildren3.roughRadius;
+			roughWidth = componentInChildren3.roughRadius * 2f;
+		}
+		Collider[] componentsInChildren2 = colliderPrefab.GetComponentsInChildren<Collider>(includeInactive: true);
+		colliders = new ColliderData[componentsInChildren2.Length];
+		hasBuildCollider = false;
+		buildCollider = default;
+		int num3 = 0;
+		for (int k = 0; k < componentsInChildren2.Length; k++)
+		{
+			colliders[k].InitFromCollider(componentsInChildren2[k], independentCollider);
+			if (colliders[k].usage == EColliderUsage.Build && colliders[k].shape == EColliderShape.Box)
+			{
+				buildCollider = colliders[k];
+				num3++;
+				hasBuildCollider = true;
+			}
+			else if (colliders[k].usage != EColliderUsage.Build)
+			{
+				Vector3 pos = colliders[k].pos;
+				if (pos.x < 0f)
+				{
+					pos.x = 0f - pos.x;
+				}
+				if (pos.y < 0f)
+				{
+					pos.y = 0f - pos.y;
+				}
+				if (pos.z < 0f)
+				{
+					pos.z = 0f - pos.z;
+				}
+				float num4 = 0f;
+				float num5 = pos.y;
+				float num6 = Mathf.Sqrt(pos.x * pos.x + pos.z * pos.z);
+				if (colliders[k].shape == EColliderShape.Sphere)
+				{
+					num4 = pos.magnitude + colliders[k].radius;
+					num5 += colliders[k].radius;
+					num6 += colliders[k].radius * 2f;
+				}
+				else if (colliders[k].shape == EColliderShape.Capsule)
+				{
+					num4 = pos.magnitude + colliders[k].ext.magnitude + colliders[k].radius;
+					num5 += colliders[k].ext.y + colliders[k].radius;
+					num6 += Mathf.Sqrt(colliders[k].ext.x * colliders[k].ext.x + colliders[k].ext.z * colliders[k].ext.z) * 2f + colliders[k].radius * 2f;
+				}
+				else if (colliders[k].shape == EColliderShape.Box)
+				{
+					num4 = (pos + colliders[k].ext).magnitude;
+					num5 += colliders[k].ext.y;
+					num6 += Mathf.Sqrt(colliders[k].ext.x * colliders[k].ext.x + colliders[k].ext.z * colliders[k].ext.z) * 2f * 0.7f;
+				}
+				roughRadius = ((num4 > roughRadius) ? num4 : roughRadius);
+				roughHeight = ((num5 > roughHeight) ? num5 : roughHeight);
+				roughWidth = ((num6 > roughWidth) ? num6 : roughWidth);
+			}
+		}
+		if (colliders.Length == 0)
+		{
+			colliderComplexity = 0;
+		}
+		else if (colliders.Length == 1 && colliders[0].shape == EColliderShape.Sphere)
+		{
+			colliderComplexity = 1;
+		}
+		else
+		{
+			colliderComplexity = Mathf.Max(2, colliders.Length);
+		}
+		if (num3 > 2)
+		{
+			for (int num7 = componentsInChildren2.Length - 1; num7 >= 0; num7--)
+			{
+				if (colliders[num7].usage == EColliderUsage.Build && colliders[num7].shape == EColliderShape.Box)
+				{
+					colliders[num7].ext = new Vector3(0.1f, 0.1f, 0.1f);
+					break;
+				}
+			}
+		}
+		if (num3 > 0)
+		{
+			switch (num3)
+			{
+			case 1:
+				buildColliders = new ColliderData[1];
+				break;
+			case 2:
+				buildColliders = new ColliderData[2];
+				break;
+			default:
+				buildColliders = new ColliderData[num3 - 1];
+				break;
+			}
+			int num8 = 0;
+			for (int l = 0; l < componentsInChildren2.Length; l++)
+			{
+				if (colliders[l].usage == EColliderUsage.Build && colliders[l].shape == EColliderShape.Box)
+				{
+					buildColliders[num8] = colliders[l];
+					num8++;
+					if (num8 == buildColliders.Length)
+					{
+						break;
+					}
+				}
+			}
+			float num9 = Mathf.Sqrt(buildCollider.ext.x * buildCollider.ext.x + buildCollider.ext.y * buildCollider.ext.y * 4f + buildCollider.ext.z * buildCollider.ext.z);
+			roughRadius = ((num9 > roughRadius) ? num9 : roughRadius);
+		}
+		roughRadius = roughRadius * 1.03f + 0.2f;
+		roughHeight = roughHeight * 1.03f + 0.2f;
+		roughWidth = roughWidth * 1.03f + 0.2f;
+		if (componentInChildren2 != null && componentInChildren2.colliderComplexityOverride >= 0)
+		{
+			colliderComplexity = componentInChildren2.colliderComplexityOverride;
+			if (colliderComplexity == 0)
+			{
+				roughRadius = componentInChildren2.roughRadius;
+			}
+		}
+		if (componentInChildren3 != null && componentInChildren3.colliderComplexityOverride >= 0)
+		{
+			colliderComplexity = componentInChildren3.colliderComplexityOverride;
+			if (colliderComplexity == 0)
+			{
+				roughRadius = componentInChildren3.roughRadius;
+			}
+		}
+		LODModelDesc componentInChildren4 = prefab.GetComponentInChildren<LODModelDesc>(includeInactive: true);
+		if (componentInChildren4 != null && componentInChildren4.lodMeshDatas != null && componentInChildren4.lodDistances != null && componentInChildren4.lodVertaPaths != null && componentInChildren4.lodMeshDatas.Length != 0 && componentInChildren4.lodDistances.Length != 0 && componentInChildren4.lodVertaPaths.Length != 0)
+		{
+			lodCount = componentInChildren4.lodMeshDatas.Length;
+			if (componentInChildren4.lodDistances.Length < lodCount)
+			{
+				lodCount = componentInChildren4.lodDistances.Length;
+			}
+			if (componentInChildren4.lodVertaPaths.Length < lodCount)
+			{
+				lodCount = componentInChildren4.lodVertaPaths.Length;
+			}
+			if (4 < lodCount)
+			{
+				lodCount = 4;
+			}
+			lodMeshes = new Mesh[4];
+			lodDistances = new float[4];
+			lodMaterials = new Material[4][];
+			lodBlueprintMaterials = new Material[4][];
+			lodSubmeshIgnores = new bool[4][];
+			lodVertas = new VertaBuffer[4];
+			for (int m = 0; m < lodCount; m++)
+			{
+				try
+				{
+					lodMeshes[m] = new Mesh();
+					MeshData meshData = new MeshData();
+					meshData.Load(componentInChildren4.lodMeshDatas[m]);
+					meshData.FillMesh(lodMeshes[m]);
+					meshData.Free();
+					lodDistances[m] = componentInChildren4.lodDistances[m];
+					lodMaterials[m] = new Material[componentInChildren4.lodMeshDatas[m].materials.Length];
+					Array.Copy(componentInChildren4.lodMeshDatas[m].materials, lodMaterials[m], componentInChildren4.lodMeshDatas[m].materials.Length);
+					lodBlueprintMaterials[m] = new Material[componentInChildren4.lodMeshDatas[m].materials.Length];
+					if (componentInChildren4.lodMeshDatas[m].blueprintMaterials != null)
+					{
+						Array.Copy(componentInChildren4.lodMeshDatas[m].blueprintMaterials, lodBlueprintMaterials[m], Mathf.Min(componentInChildren4.lodMeshDatas[m].blueprintMaterials.Length, lodBlueprintMaterials[m].Length));
+					}
+					lodSubmeshIgnores[m] = new bool[componentInChildren4.lodMeshDatas[m].materials.Length];
+					if (componentInChildren4.lodMeshDatas[m].blueprintSubmeshIgnores != null)
+					{
+						Array.Copy(componentInChildren4.lodMeshDatas[m].blueprintSubmeshIgnores, lodSubmeshIgnores[m], Mathf.Min(componentInChildren4.lodMeshDatas[m].blueprintSubmeshIgnores.Length, lodSubmeshIgnores[m].Length));
+					}
+					if (!string.IsNullOrEmpty(componentInChildren4.lodVertaPaths[m]))
+					{
+						VertaBuffer vertaBuffer = new VertaBuffer();
+						string text = "Verta/";
+						if (vertaBuffer.LoadFromFile(text + componentInChildren4.lodVertaPaths[m] + ".verta"))
+						{
+							lodVertas[m] = vertaBuffer;
+						}
+						else
+						{
+							Debug.LogError("verta file load error @ " + prefab.name + " " + componentInChildren4.lodVertaPaths[m]);
+						}
+					}
+					meshCollider = componentInChildren4.meshCollider;
+					physCollider = componentInChildren4.physCollider;
+					startInstCapacity = componentInChildren4.startInstCapacity;
+					batchCapacity = componentInChildren4.batchCapacity;
+					cullingHeight = componentInChildren4.cullingHeight;
+					castShadow = ((componentInChildren4.castShadowSubCount < 0) ? 99 : componentInChildren4.castShadowSubCount);
+					recvShadow = ((componentInChildren4.recvShadowSubCount < 0) ? 99 : componentInChildren4.recvShadowSubCount);
+					if (startInstCapacity < 2)
+					{
+						startInstCapacity = 2;
+					}
+					if (batchCapacity < 8)
+					{
+						batchCapacity = 8;
+					}
+					if (cullingHeight < 0.1f)
+					{
+						cullingHeight = 0.1f;
+					}
+				}
+				catch (Exception ex)
+				{
+					Debug.LogError("lod data load error @ " + prefab.name + " lod " + m + "\r\n" + ex.ToString());
+				}
+			}
+			if (componentInChildren4.starmapMesh != null)
+			{
+				starmapMesh = componentInChildren4.starmapMesh;
+				starmapMaterial = ((componentInChildren4.starmapMaterial != null) ? componentInChildren4.starmapMaterial : Configs.builtin.starmapInstancingDefaultMat);
+				disableStarmapCulling = componentInChildren4.disableCulling;
+				if (!string.IsNullOrEmpty(componentInChildren4.starmapVertaPath))
+				{
+					VertaBuffer vertaBuffer2 = new VertaBuffer();
+					string text2 = "Verta/";
+					if (vertaBuffer2.LoadFromFile(text2 + componentInChildren4.starmapVertaPath + ".verta"))
+					{
+						starmapVerta = vertaBuffer2;
+					}
+					else
+					{
+						Debug.LogError("starmap verta file load error @ " + prefab.name + " " + componentInChildren4.starmapVertaPath);
+					}
+				}
+			}
+		}
+		else
+		{
+			lodCount = 0;
+			lodMeshes = new Mesh[0];
+			lodDistances = new float[0];
+			lodMaterials = new Material[0][];
+			lodBlueprintMaterials = new Material[0][];
+			lodSubmeshIgnores = new bool[0][];
+			lodVertas = new VertaBuffer[0];
+		}
+		BuildConditionConfig componentInChildren5 = prefab.GetComponentInChildren<BuildConditionConfig>(includeInactive: true);
+		if (componentInChildren5 != null)
+		{
+			if (componentInChildren5.landPoints != null)
+			{
+				landPoints = new Vector3[componentInChildren5.landPoints.Length];
+				Array.Copy(componentInChildren5.landPoints, landPoints, landPoints.Length);
+				landOffset = componentInChildren5.landOffset;
+			}
+			else
+			{
+				landPoints = new Vector3[0];
+			}
+			allowBuildInWater = componentInChildren5.allowBuildInWater;
+			needBuildInWaterTech = allowBuildInWater && componentInChildren5.needBuildInWaterTech;
+			if (componentInChildren5.waterPoints != null)
+			{
+				waterPoints = new Vector3[componentInChildren5.waterPoints.Length];
+				Array.Copy(componentInChildren5.waterPoints, waterPoints, waterPoints.Length);
+			}
+			else
+			{
+				waterPoints = new Vector3[0];
+			}
+			if (componentInChildren5.waterTypes != null)
+			{
+				waterTypes = new int[componentInChildren5.waterTypes.Length];
+				Array.Copy(componentInChildren5.waterTypes, waterTypes, waterTypes.Length);
+			}
+			else
+			{
+				waterTypes = new int[0];
+			}
+			multiLevel = componentInChildren5.multiLevel;
+			lapJoint = componentInChildren5.lapJoint;
+			multiLevelAllowPortsOrSlots = componentInChildren5.multiLevelAllowInserter;
+			multiLevelAllowRotate = componentInChildren5.multiLevelAllowRotate;
+			multiLevelAlternativeIds = new int[componentInChildren5.multiLevelAlternativeIds.Length];
+			Array.Copy(componentInChildren5.multiLevelAlternativeIds, multiLevelAlternativeIds, multiLevelAlternativeIds.Length);
+			multiLevelAlternativeYawTransposes = new bool[componentInChildren5.multiLevelAlternativeIds.Length];
+			if (componentInChildren5.multiLevelAlternativeYawTransposes != null && componentInChildren5.multiLevelAlternativeYawTransposes.Length != 0)
+			{
+				Array.Copy(componentInChildren5.multiLevelAlternativeYawTransposes, multiLevelAlternativeYawTransposes, componentInChildren5.multiLevelAlternativeYawTransposes.Length);
+			}
+			addonType = componentInChildren5.addonType;
+			veinMiner = componentInChildren5.veinMiner;
+			oilMiner = componentInChildren5.oilMiner;
+			dragBuild = componentInChildren5.dragBuild;
+			dragBuildByGrid = componentInChildren5.dragBuildByGrid;
+			dragBuildByRect = componentInChildren5.dragBuildByRect;
+			dragBuildDist = new Vector2(buildCollider.ext.x * 2f, buildCollider.ext.z * 2f);
+			if (componentInChildren5.dragBuildDistOverride.x >= 0.25f)
+			{
+				dragBuildDist.x = componentInChildren5.dragBuildDistOverride.x;
+			}
+			if (componentInChildren5.dragBuildDistOverride.y >= 0.25f)
+			{
+				dragBuildDist.y = componentInChildren5.dragBuildDistOverride.y;
+			}
+			if (dragBuildDist.x < 0.25f || dragBuildDist.y < 0.25f)
+			{
+				dragBuild = false;
+			}
+			if (isBelt || isInserter)
+			{
+				dragBuild = false;
+			}
+			dragBuildGridDistOverride = componentInChildren5.dragBuildGridDistOverride;
+			if (dragBuildGridDistOverride.x <= 0 || dragBuildGridDistOverride.y <= 0)
+			{
+				dragBuildByGrid = false;
+			}
+			blueprintBoxSize = new Vector2(buildCollider.ext.x * 2f, buildCollider.ext.z * 2f);
+			if (componentInChildren5.blueprintBoxSizeOverride.x >= 0.25f)
+			{
+				blueprintBoxSize.x = componentInChildren5.blueprintBoxSizeOverride.x;
+			}
+			if (componentInChildren5.blueprintBoxSizeOverride.y >= 0.25f)
+			{
+				blueprintBoxSize.y = componentInChildren5.blueprintBoxSizeOverride.y;
+			}
+			restoreTerrainCheckRadius = componentInChildren5.restoreTerrainCheckRadiusOverride;
+			shiftSnapGridInterval = componentInChildren5.shiftSnapGridInterval;
+		}
+		else
+		{
+			landPoints = new Vector3[0];
+			waterPoints = new Vector3[0];
+			waterTypes = new int[0];
+		}
+		barHeight = roughHeight;
+		barWidth = roughWidth;
+		GizmoConfig componentInChildren6 = prefab.GetComponentInChildren<GizmoConfig>(includeInactive: true);
+		buildingGizmoCenter = buildCollider.pos;
+		buildingGizmoExt = buildCollider.ext;
+		if (componentInChildren6 != null)
+		{
+			if ((double)componentInChildren6.buildingGizmoCenter.sqrMagnitude - 0.001 > 0.0)
+			{
+				buildingGizmoCenter = componentInChildren6.buildingGizmoCenter;
+			}
+			if ((double)componentInChildren6.buildingGizmoExt.sqrMagnitude - 0.001 > 0.0)
+			{
+				buildingGizmoExt = componentInChildren6.buildingGizmoExt;
+			}
+		}
+		SlotConfig componentInChildren7 = prefab.GetComponentInChildren<SlotConfig>(includeInactive: true);
+		if (componentInChildren7 != null)
+		{
+			if (componentInChildren7.slotPoses != null)
+			{
+				portPoses = new Pose[componentInChildren7.slotPoses.Length];
+				for (int n = 0; n < portPoses.Length; n++)
+				{
+					portPoses[n] = new Pose(componentInChildren7.slotPoses[n].position, componentInChildren7.slotPoses[n].rotation);
+				}
+			}
+			if (componentInChildren7.insertPoses != null)
+			{
+				slotPoses = new Pose[componentInChildren7.insertPoses.Length];
+				for (int num10 = 0; num10 < slotPoses.Length; num10++)
+				{
+					slotPoses[num10] = new Pose(componentInChildren7.insertPoses[num10].position, componentInChildren7.insertPoses[num10].rotation);
+				}
+			}
+			if (componentInChildren7.addonAreaCol != null)
+			{
+				addonAreaPoses = new Pose[componentInChildren7.addonAreaCol.Length];
+				addonAreaColPoses = new Pose[componentInChildren7.addonAreaCol.Length];
+				addonAreaSize = new Vector3[componentInChildren7.addonAreaCol.Length];
+				for (int num11 = 0; num11 < componentInChildren7.addonAreaCol.Length; num11++)
+				{
+					addonAreaPoses[num11] = new Pose(componentInChildren7.addonAreaCenter[num11], componentInChildren7.addonAreaCol[num11].rotation);
+					addonAreaColPoses[num11] = new Pose(componentInChildren7.addonAreaCol[num11].position, componentInChildren7.addonAreaCol[num11].rotation);
+					addonAreaSize[num11] = componentInChildren7.addonAreaCol[num11].localScale * 0.5f;
+				}
+			}
+			selectCenter = componentInChildren7.selectCenter;
+			selectSize = componentInChildren7.selectSize;
+			selectAlpha = componentInChildren7.selectAlpha;
+			selectDistance = componentInChildren7.selectDistance;
+			signHeight = componentInChildren7.signHeight;
+			signSize = componentInChildren7.signSize;
+			if (componentInChildren7.overrideBarWidth > 0f)
+			{
+				barWidth = componentInChildren7.overrideBarWidth;
+				if (barWidth < 0.011f)
+				{
+					barWidth = 0f;
+				}
+			}
+			if (componentInChildren7.overrideBarHeight != 0f)
+			{
+				barHeight = componentInChildren7.overrideBarHeight;
+				if (barHeight < 0.011f && barHeight > -0.011f)
+				{
+					barHeight = 0f;
+				}
+			}
+		}
+		else
+		{
+			portPoses = new Pose[0];
+			slotPoses = new Pose[0];
+			addonAreaPoses = new Pose[0];
+			addonAreaColPoses = new Pose[0];
+			addonAreaSize = new Vector3[0];
+		}
+		BeltDesc componentInChildren8 = prefab.GetComponentInChildren<BeltDesc>(includeInactive: true);
+		SplitterDesc componentInChildren9 = prefab.GetComponentInChildren<SplitterDesc>(includeInactive: true);
+		StorageDesc componentInChildren10 = prefab.GetComponentInChildren<StorageDesc>(includeInactive: true);
+		TankDesc componentInChildren11 = prefab.GetComponentInChildren<TankDesc>(includeInactive: true);
+		MinerDesc componentInChildren12 = prefab.GetComponentInChildren<MinerDesc>(includeInactive: true);
+		InserterDesc componentInChildren13 = prefab.GetComponentInChildren<InserterDesc>(includeInactive: true);
+		AssemblerDesc componentInChildren14 = prefab.GetComponentInChildren<AssemblerDesc>(includeInactive: true);
+		FractionatorDesc componentInChildren15 = prefab.GetComponentInChildren<FractionatorDesc>(includeInactive: true);
+		LabDesc componentInChildren16 = prefab.GetComponentInChildren<LabDesc>(includeInactive: true);
+		StationDesc componentInChildren17 = prefab.GetComponentInChildren<StationDesc>(includeInactive: true);
+		DispenserDesc componentInChildren18 = prefab.GetComponentInChildren<DispenserDesc>(includeInactive: true);
+		MarkerDesc componentInChildren19 = prefab.GetComponentInChildren<MarkerDesc>(includeInactive: true);
+		EjectorDesc componentInChildren20 = prefab.GetComponentInChildren<EjectorDesc>(includeInactive: true);
+		SiloDesc componentInChildren21 = prefab.GetComponentInChildren<SiloDesc>(includeInactive: true);
+		AnimDesc componentInChildren22 = prefab.GetComponentInChildren<AnimDesc>(includeInactive: true);
+		MinimapConfig componentInChildren23 = prefab.GetComponentInChildren<MinimapConfig>(includeInactive: true);
+		PowerDesc componentInChildren24 = prefab.GetComponentInChildren<PowerDesc>(includeInactive: true);
+		AudioDesc componentInChildren25 = prefab.GetComponentInChildren<AudioDesc>(includeInactive: true);
+		MonitorDesc componentInChildren26 = prefab.GetComponentInChildren<MonitorDesc>(includeInactive: true);
+		SpeakerDesc componentInChildren27 = prefab.GetComponentInChildren<SpeakerDesc>(includeInactive: true);
+		SpraycoaterDesc componentInChildren28 = prefab.GetComponentInChildren<SpraycoaterDesc>(includeInactive: true);
+		PilerDesc componentInChildren29 = prefab.GetComponentInChildren<PilerDesc>(includeInactive: true);
+		if (componentInChildren8 != null)
+		{
+			beltPrototype = componentInChildren8.beltPrototype;
+			beltSpeed = componentInChildren8.speed;
+			isBelt = beltSpeed > 0;
+		}
+		else if (componentInChildren9 != null)
+		{
+			isSplitter = true;
+		}
+		else if (componentInChildren26 != null)
+		{
+			isMonitor = true;
+			monitorOffset = componentInChildren26.offset;
+			monitorTargetCargoBytes = componentInChildren26.targetCargoBytes;
+			monitorPeriodTickCount = componentInChildren26.periodTickCount;
+			monitorPassOperator = componentInChildren26.passOperator;
+			monitorPassColorId = componentInChildren26.passColorId;
+			monitorFailColorId = componentInChildren26.failColorId;
+			monitorSystemWarningMode = componentInChildren26.systemWarningMode;
+			monitorMode = componentInChildren26.monitorMode;
+			monitorCargoFilter = componentInChildren26.cargoFilter;
+			monitorSignalId = componentInChildren26.signalId;
+			monitorSpawnOperator = componentInChildren26.spawnOperator;
+		}
+		if (componentInChildren27 != null)
+		{
+			isSpeaker = true;
+			speakerTone = componentInChildren27.tone;
+			speakerVolume = componentInChildren27.volume;
+			speakerPitch = componentInChildren27.pitch;
+			speakerLength = componentInChildren27.length;
+			speakerRepeat = componentInChildren27.repeat;
+		}
+		if (componentInChildren28 != null)
+		{
+			incCapacity = componentInChildren28.incCapacity;
+			incItemId = new int[componentInChildren28.incItemId.Length];
+			Array.Copy(componentInChildren28.incItemId, incItemId, componentInChildren28.incItemId.Length);
+			isSpraycoster = true;
+		}
+		else
+		{
+			incItemId = new int[0];
+		}
+		if (componentInChildren29 != null)
+		{
+			isPiler = true;
+		}
+		if (componentInChildren10 != null)
+		{
+			storageCol = componentInChildren10.colCount;
+			storageRow = componentInChildren10.rowCount;
+			isStorage = storageCol * storageRow > 0;
+		}
+		if (componentInChildren11 != null)
+		{
+			isTank = true;
+			fluidStorageCount = componentInChildren11.fluidStorageCount;
+		}
+		if (componentInChildren12 != null)
+		{
+			minerType = componentInChildren12.minerType;
+			minerPeriod = Mathf.RoundToInt(componentInChildren12.periodf * 600000f);
+		}
+		if (componentInChildren13 != null)
+		{
+			inserterGrade = componentInChildren13.grade;
+			inserterSTT = Mathf.RoundToInt(componentInChildren13.sttf * 600000f);
+			inserterDelay = Mathf.RoundToInt(componentInChildren13.delayf * 600000f);
+			inserterCanStack = componentInChildren13.canStack;
+			inserterStackSize = componentInChildren13.stackSize;
+			isInserter = inserterSTT > 0;
+		}
+		if (componentInChildren14 != null)
+		{
+			assemblerSpeed = Mathf.RoundToInt(componentInChildren14.speedf * 10000f);
+			assemblerRecipeType = componentInChildren14.recipeType;
+			isAssembler = assemblerRecipeType != ERecipeType.None;
+		}
+		if (componentInChildren15 != null)
+		{
+			isFractionator = true;
+			fracFluidInputMax = componentInChildren15.fluidInputMax;
+			fracProductOutputMax = componentInChildren15.productOutputMax;
+			fracFluidOutputMax = componentInChildren15.fluidOutputMax;
+			assemblerRecipeType = componentInChildren15.recipeType;
+		}
+		if (componentInChildren16 != null)
+		{
+			isLab = true;
+			labAssembleSpeed = Mathf.RoundToInt(componentInChildren16.assembleSpeed * 10000f);
+			labResearchSpeed = componentInChildren16.researchSpeed;
+		}
+		if (componentInChildren17 != null)
+		{
+			isStation = true;
+			isStellarStation = componentInChildren17.isStellar;
+			stationMaxItemCount = componentInChildren17.maxItemCount;
+			stationMaxItemKinds = componentInChildren17.maxItemKinds;
+			stationMaxDroneCount = componentInChildren17.maxDroneCount;
+			stationMaxShipCount = componentInChildren17.maxShipCount;
+			stationMaxEnergyAcc = componentInChildren17.maxEnergyAcc;
+			stationDronePos = componentInChildren17.dronePoint;
+			stationShipPos = componentInChildren17.shipPoint;
+			isCollectStation = componentInChildren17.isCollector;
+			isVeinCollector = componentInChildren17.isVeinCollector;
+			stationCollectSpeed = componentInChildren17.collectSpeed;
+		}
+		if (componentInChildren18 != null)
+		{
+			isDispenser = true;
+			dispenserMaxCourierCount = componentInChildren18.maxCourierCount;
+			dispenserMaxEnergyAcc = componentInChildren18.maxEnergyAcc;
+		}
+		if (componentInChildren19 != null)
+		{
+			isMarker = true;
+			markerPointDefaultHeight = componentInChildren19.markerPointDefaultHeight;
+			markerPointDefaultRadius = componentInChildren19.markerPointDefaultRadius;
+		}
+		if (componentInChildren20 != null)
+		{
+			isEjector = true;
+			ejectorPivotY = componentInChildren20.pivotY;
+			ejectorMuzzleY = componentInChildren20.muzzleY;
+			ejectorChargeFrame = componentInChildren20.chargeFrame;
+			ejectorColdFrame = componentInChildren20.coldFrame;
+			ejectorBulletId = componentInChildren20.bulletProtoId;
+		}
+		if (componentInChildren21 != null)
+		{
+			isSilo = true;
+			siloChargeFrame = componentInChildren21.chargeFrame;
+			siloColdFrame = componentInChildren21.coldFrame;
+			siloBulletId = componentInChildren21.bulletProtoId;
+		}
+		if (componentInChildren22 != null)
+		{
+			anim_prepare_length = componentInChildren22.prepare_length;
+			anim_working_length = componentInChildren22.working_length;
+		}
+		else
+		{
+			anim_prepare_length = 0f;
+			anim_working_length = 1f;
+		}
+		if (componentInChildren24 != null)
+		{
+			isPowerNode = componentInChildren24.node;
+			powerConnectDistance = componentInChildren24.connectDistance;
+			powerCoverRadius = componentInChildren24.coverRadius;
+			powerPoint = componentInChildren24.powerPoint;
+			isPowerGen = componentInChildren24.generator;
+			photovoltaic = componentInChildren24.photovoltaic;
+			windForcedPower = componentInChildren24.wind;
+			gammaRayReceiver = componentInChildren24.gamma;
+			geothermal = componentInChildren24.geothermal;
+			genEnergyPerTick = componentInChildren24.genEnergyPerTick;
+			useFuelPerTick = componentInChildren24.useFuelPerTick;
+			fuelMask = componentInChildren24.fuelMask;
+			powerCatalystId = componentInChildren24.catalystId;
+			powerCatalystMask = componentInChildren24.catalystMask;
+			powerProductId = componentInChildren24.productId;
+			powerProductHeat = componentInChildren24.productHeat;
+			isAccumulator = componentInChildren24.accumulator;
+			inputEnergyPerTick = componentInChildren24.inputEnergyPerTick;
+			outputEnergyPerTick = componentInChildren24.outputEnergyPerTick;
+			maxAcuEnergy = componentInChildren24.maxAcuEnergy;
+			isPowerConsumer = componentInChildren24.consumer;
+			isPowerCharger = componentInChildren24.charger;
+			workEnergyPerTick = componentInChildren24.workEnergyPerTick;
+			idleEnergyPerTick = componentInChildren24.idleEnergyPerTick;
+			isPowerExchanger = componentInChildren24.exchanger;
+			exchangeEnergyPerTick = componentInChildren24.exchangeEnergyPerTick;
+			emptyId = componentInChildren24.emptyId;
+			fullId = componentInChildren24.fullId;
+			ItemProto itemProto = LDB.items.Select(fullId);
+			if (itemProto != null)
+			{
+				maxExcEnergy = itemProto.HeatValue;
+			}
+		}
+		if (componentInChildren23 != null)
+		{
+			minimapType = componentInChildren23.type;
+			minimapScl.x = selectSize.x;
+			minimapScl.y = selectSize.y;
+			minimapScl.z = selectSize.z;
+			minimapScl.w = componentInChildren23.height;
+			if (componentInChildren23.overrideSize.x > 0f)
+			{
+				minimapScl.x = componentInChildren23.overrideSize.x;
+			}
+			if (componentInChildren23.overrideSize.y > 0f)
+			{
+				minimapScl.y = componentInChildren23.overrideSize.y;
+			}
+			if (componentInChildren23.overrideSize.z > 0f)
+			{
+				minimapScl.z = componentInChildren23.overrideSize.z;
+			}
+		}
+		else
+		{
+			minimapType = 0;
+			minimapScl = Vector4.zero;
+		}
+		if (componentInChildren25 != null)
+		{
+			hasAudio = componentInChildren25.logic > 0;
+			audioProtoId0 = LDB.audios[componentInChildren25.audio0]?.ID ?? 0;
+			audioProtoId1 = LDB.audios[componentInChildren25.audio1]?.ID ?? 0;
+			audioProtoId2 = LDB.audios[componentInChildren25.audio2]?.ID ?? 0;
+			audioLogic = componentInChildren25.logic;
+			audioRadius0 = componentInChildren25.radius0;
+			audioRadius1 = componentInChildren25.radius1;
+			audioFalloff = componentInChildren25.falloff;
+			audioVolume = componentInChildren25.volume;
+			audioPitch = componentInChildren25.pitch;
+			audioDoppler = componentInChildren25.doppler;
+		}
+		else
+		{
+			hasAudio = false;
+		}
+		EnemyDesc componentInChildren30 = prefab.GetComponentInChildren<EnemyDesc>(includeInactive: true);
+		if (componentInChildren30 != null)
+		{
+			isEnemy = true;
+			enemySelectCircleRadius = componentInChildren30.selectCircleRadius;
+			enemySandCount = componentInChildren30.sandCount;
+			EnemyBuilderDesc componentInChildren31 = prefab.GetComponentInChildren<EnemyBuilderDesc>(includeInactive: true);
+			if (componentInChildren31 != null)
+			{
+				isEnemyBuilder = true;
+				enemyMinMatter = componentInChildren31.minMatter;
+				enemyMinEnergy = componentInChildren31.minEnergy;
+				enemyMaxMatter = componentInChildren31.maxMatter;
+				enemyMaxEnergy = componentInChildren31.maxEnergy;
+				enemySpMatter = componentInChildren31.spMatter;
+				enemySpEnergy = componentInChildren31.spEnergy;
+				enemySpMax = componentInChildren31.spMax;
+				enemyIdleEnergy = componentInChildren31.idleEnergy;
+				enemyWorkEnergy = componentInChildren31.workEnergy;
+				enemyGenMatter = componentInChildren31.genMatter;
+				enemyGenEnergy = componentInChildren31.genEnergy;
+			}
+			else
+			{
+				enemyMinMatter = 0;
+				enemyMinEnergy = 0;
+				enemyMaxMatter = 0;
+				enemyMaxEnergy = 0;
+				enemySpMatter = 0;
+				enemySpEnergy = 0;
+				enemySpMax = 1;
+				enemyIdleEnergy = 0;
+				enemyWorkEnergy = 0;
+				enemyGenMatter = 0;
+				enemyGenEnergy = 0;
+			}
+			if (componentInChildren30.overrideBarWidth > 0f)
+			{
+				barWidth = componentInChildren30.overrideBarWidth;
+				if (barWidth < 0.011f)
+				{
+					barWidth = 0f;
+				}
+			}
+			if (componentInChildren30.overrideBarHeight != 0f)
+			{
+				barHeight = componentInChildren30.overrideBarHeight;
+				if (barHeight < 0.011f && barHeight > -0.011f)
+				{
+					barHeight = 0f;
+				}
+			}
+		}
+		SpacecraftDesc componentInChildren32 = prefab.GetComponentInChildren<SpacecraftDesc>(includeInactive: true);
+		VehiclePartDesc componentInChildren33 = prefab.GetComponentInChildren<VehiclePartDesc>(includeInactive: true);
+		if (componentInChildren32 != null || componentInChildren33 != null)
+		{
+			isSpacecraft = true;
+		}
+		if (isSpacecraft)
+		{
+			int num12 = 0;
+			int num13 = 0;
+			for (int num14 = 0; num14 < componentsInChildren2.Length; num14++)
+			{
+				if (colliders[num14].usage == EColliderUsage.Physics)
+				{
+					num12++;
+				}
+				else if (colliders[num14].usage == EColliderUsage.Build)
+				{
+					num13++;
+				}
+			}
+			spacePhysicsColliders = new ColliderDataLF[num12];
+			spaceBuildColliders = new ColliderDataLF[num13];
+			num12 = 0;
+			num13 = 0;
+			for (int num15 = 0; num15 < componentsInChildren2.Length; num15++)
+			{
+				if (colliders[num15].usage == EColliderUsage.Physics)
+				{
+					spacePhysicsColliders[num12].InitFromCollider(componentsInChildren2[num15], independentCollider);
+					num12++;
+				}
+				else if (colliders[num15].usage == EColliderUsage.Build)
+				{
+					spaceBuildColliders[num13].InitFromCollider(componentsInChildren2[num15], independentCollider);
+					num13++;
+				}
+			}
+		}
+		if (prefab.GetComponentInChildren<DFGBaseDesc>(includeInactive: true) != null)
+		{
+			isDFGroundBase = true;
+		}
+		if (prefab.GetComponentInChildren<DFGConnectorDesc>(includeInactive: true) != null)
+		{
+			isDFGroundConnector = true;
+		}
+		DFGReplicatorDesc componentInChildren34 = prefab.GetComponentInChildren<DFGReplicatorDesc>(includeInactive: true);
+		if (componentInChildren34 != null)
+		{
+			isDFGroundReplicator = true;
+			dfReplicatorProductId = componentInChildren34.productId;
+			dfReplicatorProductSpMatter = componentInChildren34.productSpMatter;
+			dfReplicatorProductSpEnergy = componentInChildren34.productSpEnergy;
+			dfReplicatorProductSpMax = componentInChildren34.productSpMax;
+			dfReplicatorTurboSpeed = componentInChildren34.turboSpeed;
+			dfReplicatorUnitSupply = componentInChildren34.unitSupply;
+			dfReplicatorProductInitialPos = componentInChildren34.productInitialPose.localPosition;
+			dfReplicatorProductInitialRot = componentInChildren34.productInitialPose.localRotation;
+			dfReplicatorProductInitialVel = componentInChildren34.productInitialVel.forward * componentInChildren34.productInitialVel.localScale.z;
+			dfReplicatorProductInitialTick = componentInChildren34.productInitialTick;
+		}
+		DFGTurretDesc componentInChildren35 = prefab.GetComponentInChildren<DFGTurretDesc>(includeInactive: true);
+		if (componentInChildren35 != null)
+		{
+			isDFGroundTurret = true;
+			dfTurretType = componentInChildren35.type;
+			dfTurretAttackRange = componentInChildren35.attackRange;
+			dfTurretSensorRange = componentInChildren35.sensorRange;
+			dfTurretRangeInc = componentInChildren35.rangeInc;
+			dfTurretAttackEnergy = componentInChildren35.attackEnergy;
+			dfTurretAttackInterval = componentInChildren35.attackInterval;
+			dfTurretAttackHeat = componentInChildren35.attackHeat;
+			dfTurretAttackDamage = componentInChildren35.attackDamage;
+			dfTurretAttackDamageInc = componentInChildren35.attackDamageInc;
+			dfTurretColdSpeed = componentInChildren35.coldSpeed;
+			dfTurretColdSpeedInc = componentInChildren35.coldSpeedInc;
+			dfTurretMuzzleY = componentInChildren35.muzzleY;
+		}
+		if (prefab.GetComponentInChildren<DFGShieldDesc>(includeInactive: true) != null)
+		{
+			isDFGroundShield = true;
+		}
+		DFSCoreDesc componentInChildren36 = prefab.GetComponentInChildren<DFSCoreDesc>(includeInactive: true);
+		if (componentInChildren36 != null)
+		{
+			isDFSpaceCore = true;
+			dfsCoreBuildRelaySpMatter = componentInChildren36.relayBuilderDesc.spMatter;
+			dfsCoreBuildRelaySpEnergy = componentInChildren36.relayBuilderDesc.spEnergy;
+			dfsCoreBuildRelaySpMax = componentInChildren36.relayBuilderDesc.spMax;
+			dfsCoreBuildTinderSpMatter = componentInChildren36.tinderBuilderDesc.spMatter;
+			dfsCoreBuildTinderSpEnergy = componentInChildren36.tinderBuilderDesc.spEnergy;
+			dfsCoreBuildTinderSpMax = componentInChildren36.tinderBuilderDesc.spMax;
+			dfsCoreBuildTinderTriggerMinTick = componentInChildren36.tinderTriggerMinTick;
+			dfsCoreBuildTinderTriggerKeyTick = componentInChildren36.tinderTriggerKeyTick;
+			dfsCoreBuildTinderTriggerProbability = componentInChildren36.tinderTriggerProbability;
+		}
+		if (prefab.GetComponentInChildren<DFSNodeDesc>(includeInactive: true) != null)
+		{
+			isDFSpaceNode = true;
+		}
+		DFSConnectorDesc componentInChildren37 = prefab.GetComponentInChildren<DFSConnectorDesc>(includeInactive: true);
+		if (componentInChildren37 != null)
+		{
+			isDFSpaceConnector = true;
+			isDFSpaceConnectorVertical = componentInChildren37.isVertical;
+		}
+		DFSReplicatorDesc componentInChildren38 = prefab.GetComponentInChildren<DFSReplicatorDesc>(includeInactive: true);
+		if (componentInChildren38 != null)
+		{
+			isDFSpaceReplicator = true;
+			dfReplicatorProductId = componentInChildren38.productId;
+			dfReplicatorProductSpMatter = componentInChildren38.productSpMatter;
+			dfReplicatorProductSpEnergy = componentInChildren38.productSpEnergy;
+			dfReplicatorProductSpMax = componentInChildren38.productSpMax;
+			dfReplicatorTurboSpeed = componentInChildren38.turboSpeed;
+			dfReplicatorUnitSupply = componentInChildren38.unitSupply;
+			dfReplicatorProductInitialPos = componentInChildren38.productInitialPose.localPosition;
+			dfReplicatorProductInitialRot = componentInChildren38.productInitialPose.localRotation;
+			dfReplicatorProductInitialVel = componentInChildren38.productInitialVel.forward * componentInChildren38.productInitialVel.localScale.z;
+			dfReplicatorProductInitialTick = componentInChildren38.productInitialTick;
+		}
+		if (prefab.GetComponentInChildren<DFSGammaDesc>(includeInactive: true) != null)
+		{
+			isDFSpaceGammaReceiver = true;
+		}
+		DFSTurretDesc componentInChildren39 = prefab.GetComponentInChildren<DFSTurretDesc>(includeInactive: true);
+		if (componentInChildren39 != null)
+		{
+			isDFSpaceTurret = true;
+			dfTurretType = componentInChildren39.type;
+			dfTurretAttackRange = componentInChildren39.attackRange;
+			dfTurretSensorRange = componentInChildren39.sensorRange;
+			dfTurretRangeInc = componentInChildren39.rangeInc;
+			dfTurretAttackEnergy = componentInChildren39.attackEnergy;
+			dfTurretAttackInterval = componentInChildren39.attackInterval;
+			dfTurretAttackHeat = componentInChildren39.attackHeat;
+			dfTurretAttackDamage = componentInChildren39.attackDamage;
+			dfTurretAttackDamageInc = componentInChildren39.attackDamageInc;
+			dfTurretColdSpeed = componentInChildren39.coldSpeed;
+			dfTurretColdSpeedInc = componentInChildren39.coldSpeedInc;
+			dfTurretMuzzleY = componentInChildren39.muzzleY;
+		}
+		if (prefab.GetComponentInChildren<DFRelayDesc>(includeInactive: true) != null)
+		{
+			isDFRelay = true;
+		}
+		if (prefab.GetComponentInChildren<DFTinderDesc>(includeInactive: true) != null)
+		{
+			isDFTinder = true;
+		}
+		EnemyUnitDesc componentInChildren40 = prefab.GetComponentInChildren<EnemyUnitDesc>(includeInactive: true);
+		if (componentInChildren40 != null)
+		{
+			isEnemyUnit = true;
+			unitMaxMovementSpeed = componentInChildren40.maxMovementSpeed;
+			unitMaxMovementAcceleration = componentInChildren40.maxMovementAcceleration;
+			unitMarchMovementSpeed = componentInChildren40.marchMovementSpeed;
+			unitAssaultArriveRange = componentInChildren40.assaultArriveRange;
+			unitEngageArriveRange = componentInChildren40.engageArriveRange;
+			unitSensorRange = componentInChildren40.sensorRange;
+			unitAttackRange0 = componentInChildren40.attackRange0;
+			unitAttackInterval0 = componentInChildren40.attackInterval0;
+			unitAttackHeat0 = componentInChildren40.attackHeat0;
+			unitAttackDamage0 = componentInChildren40.attackDamage0;
+			unitAttackDamageInc0 = componentInChildren40.attackDamageInc0;
+			unitAttackRange1 = componentInChildren40.attackRange1;
+			unitAttackInterval1 = componentInChildren40.attackInterval1;
+			unitAttackHeat1 = componentInChildren40.attackHeat1;
+			unitAttackDamage1 = componentInChildren40.attackDamage1;
+			unitAttackDamageInc1 = componentInChildren40.attackDamageInc1;
+			unitAttackRange2 = componentInChildren40.attackRange2;
+			unitAttackInterval2 = componentInChildren40.attackInterval2;
+			unitAttackHeat2 = componentInChildren40.attackHeat2;
+			unitAttackDamage2 = componentInChildren40.attackDamage2;
+			unitAttackDamageInc2 = componentInChildren40.attackDamageInc2;
+			unitColdSpeed = componentInChildren40.coldSpeed;
+			unitColdSpeedInc = componentInChildren40.coldSpeedInc;
+		}
+		FleetDesc componentInChildren41 = prefab.GetComponentInChildren<FleetDesc>(includeInactive: true);
+		if (componentInChildren41 != null)
+		{
+			isFleet = true;
+			fleetInitializeUnitSpeedScale = componentInChildren41.initializeUnitSpeedScale;
+			fleetSensorRange = componentInChildren41.sensorRange;
+			fleetMaxActiveArea = componentInChildren41.maxActiveArea;
+			fleetMaxMovementSpeed = componentInChildren41.maxMovementSpeed;
+			fleetMaxMovementAcceleration = componentInChildren41.maxMovementAcceleration;
+			fleetMaxRotateAcceleration = componentInChildren41.maxRotateAcceleration;
+			fleetMaxAssembleCount = componentInChildren41.maxAssembleCount;
+			fleetMaxChargingCount = componentInChildren41.maxChargingCount;
+			int num16 = componentInChildren41.ports.Length;
+			fleetPorts = new FleetPortDesc[num16];
+			for (int num17 = 0; num17 < num16; num17++)
+			{
+				fleetPorts[num17] = componentInChildren41.ports[num17];
+				fleetPorts[num17].pose.position = componentInChildren41.portTrans[num17].localPosition;
+				fleetPorts[num17].pose.rotation = componentInChildren41.portTrans[num17].localRotation;
+			}
+		}
+		UnitDesc componentInChildren42 = prefab.GetComponentInChildren<UnitDesc>(includeInactive: true);
+		if (componentInChildren42 != null)
+		{
+			isCraftUnit = true;
+			craftUnitSize = componentInChildren42.craftSize;
+			craftUnitInitializeSpeed = componentInChildren42.initializeSpeed;
+			craftUnitMaxMovementSpeed = componentInChildren42.maxMovementSpeed;
+			craftUnitMaxMovementAcceleration = componentInChildren42.maxMovementAcceleration;
+			craftUnitMaxRotateAcceleration = componentInChildren42.maxRotateAcceleration;
+			craftUnitAttackRange0 = componentInChildren42.attackRange0;
+			craftUnitAttackRange1 = componentInChildren42.attackRange1;
+			craftUnitSensorRange = componentInChildren42.sensorRange;
+			craftUnitROF0 = componentInChildren42.ROF0;
+			craftUnitROF1 = componentInChildren42.ROF1;
+			craftUnitRoundInterval0 = componentInChildren42.roundInterval0;
+			craftUnitRoundInterval1 = componentInChildren42.roundInterval1;
+			craftUnitMuzzleInterval0 = componentInChildren42.muzzleInterval0;
+			craftUnitMuzzleInterval1 = componentInChildren42.muzzleInterval1;
+			craftUnitMuzzleCount0 = componentInChildren42.muzzleCount0;
+			craftUnitMuzzleCount1 = componentInChildren42.muzzleCount1;
+			craftUnitAttackDamage0 = componentInChildren42.attackDamage0;
+			craftUnitAttackDamage1 = componentInChildren42.attackDamage1;
+			craftUnitEnergyPerTick = componentInChildren42.energyPerTick;
+			craftUnitFireEnergy0 = componentInChildren42.fireEnergy0;
+			craftUnitFireEnergy1 = componentInChildren42.fireEnergy1;
+			craftUnitRepairEnergyPerHP = componentInChildren42.repairEnergyPerHP;
+			craftUnitRepairHPPerTick = componentInChildren42.repairHPPerTick;
+			craftUnitAddEnemyExppBase = componentInChildren42.addEnemyExppBase;
+			craftUnitAddEnemyThreatBase = componentInChildren42.addEnemyThreatBase;
+			craftUnitAddEnemyHatredBase = componentInChildren42.addEnemyHatredBase;
+			craftUnitAddEnemyExppCoef = componentInChildren42.addEnemyExppCoef;
+			craftUnitAddEnemyThreatCoef = componentInChildren42.addEnemyThreatCoef;
+			craftUnitAddEnemyHatredCoef = componentInChildren42.addEnemyHatredCoef;
+		}
+		TurretDesc componentInChildren43 = prefab.GetComponentInChildren<TurretDesc>(includeInactive: true);
+		if (componentInChildren43 != null)
+		{
+			isTurret = true;
+			turretType = componentInChildren43.type;
+			turretAmmoType = componentInChildren43.ammoType;
+			turretVSCaps = componentInChildren43.vsCaps;
+			turretDefaultDir = componentInChildren43.defaultDir;
+			turretROF = componentInChildren43.ROF;
+			turretMuzzleCount = componentInChildren43.muzzleCount;
+			turretRoundInterval = componentInChildren43.roundInterval;
+			turretMuzzleInterval = componentInChildren43.muzzleInterval;
+			turretMinAttackRange = componentInChildren43.minAttackRange;
+			turretMaxAttackRange = componentInChildren43.maxAttackRange;
+			turretSpaceAttackRange = componentInChildren43.spaceAttackRange;
+			turretPitchUpMax = componentInChildren43.pitchUpMax;
+			turretPitchDownMax = componentInChildren43.pitchDownMax;
+			turretDamageScale = componentInChildren43.damageScale;
+			turretMuzzleY = componentInChildren43.muzzleY;
+			turretAimSpeed = componentInChildren43.aimSpeed;
+			turretUniformAngleSpeed = componentInChildren43.uniformAngleSpeed;
+			turretAngleAcc = componentInChildren43.angleAcc;
+			turretAddEnemyExppBase = componentInChildren43.addEnemyExppBase;
+			turretAddEnemyThreatBase = componentInChildren43.addEnemyThreatBase;
+			turretAddEnemyHatredBase = componentInChildren43.addEnemyHatredBase;
+			turretAddEnemyExppCoef = componentInChildren43.addEnemyExppCoef;
+			turretAddEnemyThreatCoef = componentInChildren43.addEnemyThreatCoef;
+			turretAddEnemyHatredCoef = componentInChildren43.addEnemyHatredCoef;
+		}
+		AmmoDesc componentInChildren44 = prefab.GetComponentInChildren<AmmoDesc>(includeInactive: true);
+		if (componentInChildren44 != null)
+		{
+			isAmmo = true;
+			AmmoBlastRadius0 = componentInChildren44.blastRadius0;
+			AmmoBlastRadius1 = componentInChildren44.blastRadius1;
+			AmmoBlastFalloff = componentInChildren44.blastFalloff;
+			AmmoMoveAcc = componentInChildren44.moveAcc;
+			AmmoTurnAcc = componentInChildren44.turnAcc;
+			AmmoHitIndex = componentInChildren44.hitIndex;
+			AmmoParameter0 = componentInChildren44.parameter0;
+		}
+		BeaconDesc componentInChildren45 = prefab.GetComponentInChildren<BeaconDesc>(includeInactive: true);
+		if (componentInChildren45 != null)
+		{
+			isBeacon = true;
+			beaconSignalRadius = componentInChildren45.signalRadius;
+			beaconROF = componentInChildren45.ROF;
+			beaconSpaceSignalRange = componentInChildren45.spaceSignalRange;
+			beaconPitchUpMax = componentInChildren45.pitchUpMax;
+			beaconPitchDownMax = componentInChildren45.pitchDownMax;
+		}
+		FieldGeneratorDesc componentInChildren46 = prefab.GetComponentInChildren<FieldGeneratorDesc>(includeInactive: true);
+		if (componentInChildren46 != null)
+		{
+			isFieldGenerator = true;
+			fieldGenEnergyCapacity = componentInChildren46.energyCapacity;
+			fieldGenEnergyRequire0 = componentInChildren46.energyRequire0;
+			fieldGenEnergyRequire1 = componentInChildren46.energyRequire1;
+		}
+		BattleBaseDesc componentInChildren47 = prefab.GetComponentInChildren<BattleBaseDesc>(includeInactive: true);
+		if (componentInChildren47 != null)
+		{
+			isBattleBase = true;
+			battleBaseMaxEnergyAcc = componentInChildren47.maxEnergyAcc;
+			battleBasePickRange = componentInChildren47.pickRange;
+		}
+		ConstructionModuleDesc componentInChildren48 = prefab.GetComponentInChildren<ConstructionModuleDesc>(includeInactive: true);
+		if (componentInChildren48 != null)
+		{
+			isConstructionModule = true;
+			constructionDroneCount = componentInChildren48.droneCount;
+			constructionRange = componentInChildren48.buildRange;
+			constructionDroneEjectPos = componentInChildren48.droneEjectPos;
+		}
+		CombatModuleDesc componentInChildren49 = prefab.GetComponentInChildren<CombatModuleDesc>(includeInactive: true);
+		if (componentInChildren49 != null)
+		{
+			isCombatModule = true;
+			combatModuleFleetProtoId = componentInChildren49.fleetProtoId;
+			combatModuleFleetTrans = componentInChildren49.fleetTrans;
+		}
+		if (prefab.GetComponentInChildren<DroneDesc>(includeInactive: true) != null)
+		{
+			isConstructionDrone = true;
+		}
+		VehiclePartDesc componentInChildren50 = prefab.GetComponentInChildren<VehiclePartDesc>(includeInactive: true);
+		if (componentInChildren50 != null)
+		{
+			creationBlock = new VehiclePartPropertyBlock();
+			creationBlock.mass = componentInChildren50.mass;
+			if (creationBlock.mass < 0.1f)
+			{
+				creationBlock.mass = 0.1f;
+				Debug.LogWarning("[" + prefab.name + "] 部件质量太小 VehiclePartDesc.mass");
+			}
+			creationBlock.hpMax = LDB.models.modelArray[modelIndex].HpMax;
+			creationBlock.spMultiplier = componentInChildren50.spMultiplier;
+			if (prefab.GetComponentInChildren<ConstructAnchorDesc>(includeInactive: true) != null)
+			{
+				creationBlock.type = EVehiclePart.ConstructAnchor;
+			}
+			if (prefab.GetComponentInChildren<VStructureDesc>(includeInactive: true) != null)
+			{
+				creationBlock.type = EVehiclePart.VStructure;
+			}
+			if (prefab.GetComponentInChildren<VDCockpitDesc>(includeInactive: true) != null)
+			{
+				creationBlock.type = EVehiclePart.VDCockpit;
+			}
+			if (prefab.GetComponentInChildren<VDGyroscopeDesc>(includeInactive: true) != null)
+			{
+				creationBlock.type = EVehiclePart.VDGyroscope;
+			}
+			if (prefab.GetComponentInChildren<VDTyreDesc>(includeInactive: true) != null)
+			{
+				creationBlock.type = EVehiclePart.VDTyre;
+			}
+			if (prefab.GetComponentInChildren<VDSuspensionDesc>(includeInactive: true) != null)
+			{
+				creationBlock.type = EVehiclePart.VDSuspension;
+			}
+			if (prefab.GetComponentInChildren<VDEngineDesc>(includeInactive: true) != null)
+			{
+				creationBlock.type = EVehiclePart.VDEngine;
+			}
+			if (prefab.GetComponentInChildren<VDWarpDesc>(includeInactive: true) != null)
+			{
+				creationBlock.type = EVehiclePart.VDWarp;
+			}
+			if (prefab.GetComponentInChildren<VDBatteryDesc>(includeInactive: true) != null)
+			{
+				creationBlock.type = EVehiclePart.VDBattery;
+			}
+			if (prefab.GetComponentInChildren<VDStorageDesc>(includeInactive: true) != null)
+			{
+				creationBlock.type = EVehiclePart.VDStorage;
+			}
+			if (prefab.GetComponentInChildren<VDFuelStorageDesc>(includeInactive: true) != null)
+			{
+				creationBlock.type = EVehiclePart.VDFuelStorage;
+			}
+			if (prefab.GetComponentInChildren<VDTankDesc>(includeInactive: true) != null)
+			{
+				creationBlock.type = EVehiclePart.VDTank;
+			}
+			if (prefab.GetComponentInChildren<VDConnectorDesc>(includeInactive: true) != null)
+			{
+				creationBlock.type = EVehiclePart.VDConnector;
+			}
+			if (prefab.GetComponentInChildren<VWGaussDesc>(includeInactive: true) != null)
+			{
+				creationBlock.type = EVehiclePart.VWGauss;
+			}
+			if (prefab.GetComponentInChildren<VWLaserDesc>(includeInactive: true) != null)
+			{
+				creationBlock.type = EVehiclePart.VWLaser;
+			}
+			if (prefab.GetComponentInChildren<VWCannonDesc>(includeInactive: true) != null)
+			{
+				creationBlock.type = EVehiclePart.VWCannon;
+			}
+			if (prefab.GetComponentInChildren<VWMissileDesc>(includeInactive: true) != null)
+			{
+				creationBlock.type = EVehiclePart.VWMissile;
+			}
+			if (prefab.GetComponentInChildren<VWPlasmaDesc>(includeInactive: true) != null)
+			{
+				creationBlock.type = EVehiclePart.VWPlasma;
+			}
+			if (prefab.GetComponentInChildren<VWDisturbDesc>(includeInactive: true) != null)
+			{
+				creationBlock.type = EVehiclePart.VWDisturb;
+			}
+			if (prefab.GetComponentInChildren<VWThrowDesc>(includeInactive: true) != null)
+			{
+				creationBlock.type = EVehiclePart.VWThrow;
+			}
+			if (prefab.GetComponentInChildren<VWShieldDesc>(includeInactive: true) != null)
+			{
+				creationBlock.type = EVehiclePart.VWShield;
+			}
+		}
+		else
+		{
+			creationBlock = null;
+		}
+	}
+}
