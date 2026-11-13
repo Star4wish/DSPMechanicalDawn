@@ -60,6 +60,13 @@ namespace DSPMechDawn.Features.MassDriver
         /// <summary>每帧扫描实体的间隔（tick）。</summary>
         internal const int ScanIntervalTicks = 60;
 
+        /// <summary>
+        /// E（真发射排障）：ejector.localRot 的本地 Y 与地表法线夹角超过该值就认为安装坐标系被摆歪
+        /// （DevConsole `build` 用 LookRotation 摆放时会出现），此时用 Maths.SphericalRotation 校正。
+        /// 正常建造出来的建筑本地 Y = 地表法线（夹角≈0），不会被改。15° 以内视为正常容差。
+        /// </summary>
+        internal const float LocalFrameMaxAngleDeg = 15f;
+
         /// <summary>同一台驱动的状态日志最短间隔（tick）。</summary>
         internal const int StatusLogIntervalTicks = 600;
 
@@ -178,6 +185,11 @@ namespace DSPMechDawn.Features.MassDriver
         LaunchTimeout = 7,
         /// <summary>网模式不可用：目标塔没有减速网（且帆不足以走帆模式）。</summary>
         NoNet = 8,
+        /// <summary>
+        /// 等待发射窗口 / 发射受阻：已装填并喂了 1 张真帆，但超过 180/1800 tick 仍未观测到原版真实发射。
+        /// 此时**不扣帆、不伪造交付**，帆与货物保留在缓冲里（可取出），到 LaunchTimeout 才取消并全额退帆。
+        /// </summary>
+        LaunchBlocked = 9,
     }
 
     /// <summary>

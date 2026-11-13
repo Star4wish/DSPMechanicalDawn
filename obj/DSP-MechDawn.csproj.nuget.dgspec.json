@@ -1,25 +1,21 @@
 {
   "format": 1,
   "restore": {
-    "C:\\XCM\\DSP MOD\\DSP-MechDawn\\DSP-MechDawn.csproj": {}
+    "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj": {}
   },
   "projects": {
-    "C:\\XCM\\DSP MOD\\DSP-MechDawn\\DSP-MechDawn.csproj": {
-      "version": "0.1.0",
+    "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj": {
+      "version": "0.2.1",
       "restore": {
-        "projectUniqueName": "C:\\XCM\\DSP MOD\\DSP-MechDawn\\DSP-MechDawn.csproj",
+        "projectUniqueName": "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
         "projectName": "DSP-MechDawn",
-        "projectPath": "C:\\XCM\\DSP MOD\\DSP-MechDawn\\DSP-MechDawn.csproj",
-        "packagesPath": "C:\\XCM\\DSP MOD\\tools\\nuget-packages",
-        "outputPath": "C:\\XCM\\DSP MOD\\DSP-MechDawn\\obj\\",
+        "projectPath": "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
+        "packagesPath": "C:\\WorkWork\\DSP MOD\\DSP-MPD-runtime-debug\\tools\\nuget-packages",
+        "outputPath": "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\obj\\",
         "projectStyle": "PackageReference",
-        "fallbackFolders": [
-          "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
-        ],
         "configFilePaths": [
-          "C:\\XCM\\DSP MOD\\DSP-MechDawn\\NuGet.Config",
-          "C:\\Users\\Administrator\\AppData\\Roaming\\NuGet\\NuGet.Config",
-          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
+          "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\NuGet.Config",
+          "C:\\Users\\徐春明\\AppData\\Roaming\\NuGet\\NuGet.Config",
           "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
         ],
         "originalTargetFrameworks": [
@@ -27,6 +23,7 @@
         ],
         "frameworks": {
           "net472": {
+            "framework": "net472",
             "targetAlias": "net472",
             "projectReferences": {}
           }
@@ -41,10 +38,11 @@
           "auditLevel": "low",
           "auditMode": "direct"
         },
-        "SdkAnalysisLevel": "9.0.300"
+        "SdkAnalysisLevel": "10.0.400"
       },
       "frameworks": {
         "net472": {
+          "framework": "net472",
           "targetAlias": "net472",
           "dependencies": {
             "BepInEx.Analyzers": {
@@ -82,7 +80,7 @@
               "version": "[1.0.2, )"
             }
           },
-          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\9.0.318\\RuntimeIdentifierGraph.json"
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.402\\RuntimeIdentifierGraph.json"
         }
       }
     }

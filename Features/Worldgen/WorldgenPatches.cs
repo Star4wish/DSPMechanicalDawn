@@ -104,5 +104,21 @@ namespace DSPMechDawn.Features.Worldgen
                 Plugin.Log.LogError("[Worldgen] SummarizeVeinGroupsPostfix 失败：" + ex);
             }
         }
+
+        /// <summary>
+        /// Postfix PlanetData.NotifyFactoryLoaded：工厂 facting 完成后的稀有矿诊断校验（只读，不改数据）。
+        /// 方法不存在时 WorldgenFeature.Install 会跳过挂载并告警，不影响插件加载。
+        /// </summary>
+        private static void NotifyFactoryLoadedPostfix(PlanetData __instance)
+        {
+            try
+            {
+                WorldgenFeature.OnFactoryLoaded(__instance);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError("[Worldgen] NotifyFactoryLoadedPostfix 失败（已隔离，游戏继续）：" + ex);
+            }
+        }
     }
 }

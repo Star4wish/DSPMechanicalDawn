@@ -7,7 +7,12 @@ using HarmonyLib;
 namespace DSPMechDawn.Features.MaterialReformer
 {
     /// <summary>
-    /// 2705 物质重组炉的全部 Harmony 补丁（由 Plugin.Awake 的 PatchAll 统一挂载）。
+    /// 2705 物质重组炉的全部 Harmony 补丁：
+    ///   · 行为补丁（投料/取货/needs/生产循环）是 `[HarmonyPatch]` 属性类，由 `Plugin.Awake` 的 `PatchAll` 统一挂载；
+    ///   · **工厂私有段不再由本类挂 `FactorySystem.Export/Import`**，而是通过 `RegisterFactorySaveSection()`
+    ///     注册到 `Core/FactorySaveSection` 统一容器（magic `MDSE`，本特性 featureMagic = `MRFN`）。
+    ///     原因：每个特性各自 Postfix 时，2705/2706 的补丁注册时机不同，Export 追加顺序与 Import 读取顺序
+    ///     不能保证一致，会读错段长度导致后续引擎数据整体错位（0.2.0 实测坏档）。
     ///
     /// 每个补丁都遵守两条铁律：
     /// 1. 配置开关 Features/EnableMaterialReformer 为 false 时，等价于补丁不存在（直接放行原逻辑）；
@@ -310,112 +315,98 @@ namespace DSPMechDawn.Features.MaterialReformer
             }
         }
 
-        // ────────────────────────────── 存档侧表 ──────────────────────────────
+        // ────────────────────────────── 存档侧表（统一容器） ──────────────────────────────
 
         /// <summary>
-        /// 在 FactorySystem 存档段末尾追加本特性的私有段。
-        /// 对称点：FactorySystem.Export 与 FactorySystem.Import 在大段数据流的同一层，
-        /// 写多少读多少，跟在后面的 enemySystem 等段不会受影响（见 NOTES.md 取证）。
+        /// 向 Core/FactorySaveSection 注册 2705 的工厂私有段（featureMagic = `MRFN`）。
+        /// 本类**不再**自己挂 FactorySystem.Export/Import：如果每个特性各自做 Postfix，补丁注册时机
+        /// （PatchAll vs 运行时 harmony.Patch）不能保证 Export 追加顺序与 Import 读取顺序一致，
+        /// 顺序一错就会把别的段当自己的数据读 → 后续引擎数据错位坏档（实测 0.2.0）。
+        /// 容器固定注册顺序 + 读侧按 magic 分派，彻底消除该风险。
+        /// 关闭特性时 write 回调直接返回 → 容器跳过该段；read 回调仍执行（与旧 Import 语义一致：
+        /// 读到的状态先恢复，特性重新开启时还能用；字节由容器消费，不影响后续段）。
         /// </summary>
-        [HarmonyPatch(typeof(FactorySystem), "Export", new Type[] { typeof(BinaryWriter) })]
-        internal static class PatchFactorySystemExport
+        internal static void RegisterFactorySaveSection()
         {
-            private static void Postfix(FactorySystem __instance, BinaryWriter w)
+            try
             {
-                try
-                {
-                    if (!MaterialReformerConfig.Enabled || __instance == null || w == null)
+                FactorySaveSection.Register(
+                    MaterialReformerConsts.SaveMagic,
+                    "MaterialReformer(2705)",
+                    delegate(BinaryWriter w, FactorySystem fs)
                     {
-                        return;
-                    }
-                    MaterialReformerSave.Write(w, __instance);
-                }
-                catch (Exception e)
-                {
-                    Warn("FactorySystem.Export", e);
-                }
+                        if (!MaterialReformerConfig.Enabled)
+                        {
+                            return;
+                        }
+                        MaterialReformerSave.Write(w, fs);
+                    },
+                    delegate(BinaryReader r, FactorySystem fs)
+                    {
+                        string reason;
+                        bool ok = MaterialReformerSave.TryRead(r, fs, out reason);
+                        if (ok)
+                        {
+                            if (MaterialReformerConfig.VerboseLog)
+                            {
+                                Plugin.Log.LogInfo(MaterialReformerConsts.LogTag + " 存档私有段已恢复：" + reason);
+                            }
+                            // 老存档里 careNeeds 是按原版规则存下来的（目标 2705 时可能为 true），
+                            // 读档后不会重新调 SetInserterInsertTarget，所以这里扫一遍注入器自己修。
+                            FixupInserterCareNeeds(fs);
+                        }
+                        else if (MaterialReformerConfig.VerboseLog)
+                        {
+                            Plugin.Log.LogInfo(MaterialReformerConsts.LogTag + " 存档私有段未读取（" + reason + "），按空状态启动。");
+                        }
+                    });
+            }
+            catch (Exception e)
+            {
+                Warn("RegisterFactorySaveSection", e);
             }
         }
 
         /// <summary>
-        /// 对称读取私有段；magic 不匹配时回退读取位置（旧档/保存时关闭过特性）。
-        /// 注意：这里的读取**不能**受 Config.Enabled 控制 —— 写段是受开关控制的，
-        /// 若存档时开关为 true 而读档时开关为 false，不把这段字节读走会让后续 enemySystem 等段整体错位，
-        /// 直接损坏存档。所以无论开关如何都要尝试读（读到就丢弃状态即可），TryRead 内部有 magic + 回滚兜底。
+        /// 老存档里 careNeeds 是按原版规则存下来的（目标 2705 时可能为 true），
+        /// 读档后不会重新调 SetInserterInsertTarget，所以这里扫一遍注入器自己修。
         /// </summary>
-        [HarmonyPatch(typeof(FactorySystem), "Import", new Type[] { typeof(BinaryReader) })]
-        internal static class PatchFactorySystemImport
+        private static void FixupInserterCareNeeds(FactorySystem fs)
         {
-            private static void Postfix(FactorySystem __instance, BinaryReader r)
+            try
             {
-                try
+                InserterComponent[] pool = fs.inserterPool;
+                if (pool == null)
                 {
-                    if (__instance == null || r == null)
+                    return;
+                }
+                int fixedCount = 0;
+                for (int i = 1; i < pool.Length; i++)
+                {
+                    if (pool[i].id != i)
                     {
-                        return;
+                        continue;
                     }
-                    string reason;
-                    bool ok = MaterialReformerSave.TryRead(r, __instance, out reason);
-                    if (ok)
+                    int target = pool[i].insertTarget;
+                    if (target <= 0 || !MaterialReformerLogic.IsReformerEntity(fs.factory, target))
                     {
-                        if (MaterialReformerConfig.VerboseLog)
-                        {
-                            Plugin.Log.LogInfo(MaterialReformerConsts.LogTag + " 存档私有段已恢复：" + reason);
-                        }
-                        FixupInserterCareNeeds(__instance);
+                        continue;
                     }
-                    else if (MaterialReformerConfig.VerboseLog)
+                    if (pool[i].careNeeds)
                     {
-                        Plugin.Log.LogInfo(MaterialReformerConsts.LogTag + " 存档私有段未读取（" + reason + "），按空状态启动。");
+                        pool[i].careNeeds = false;
+                        fixedCount++;
                     }
                 }
-                catch (Exception e)
+                if (fixedCount > 0)
                 {
-                    Warn("FactorySystem.Import", e);
+                    Plugin.Log.LogInfo(MaterialReformerConsts.LogTag +
+                        " 读档后修正 " + fixedCount + " 个注入器的 careNeeds（目标为 2705）。");
                 }
             }
-
-            /// <summary>
-            /// 老存档里 careNeeds 是按原版规则存下来的（目标 2705 时可能为 true），
-            /// 读档后不会重新调 SetInserterInsertTarget，所以这里扫一遍注入器自己修。
-            /// </summary>
-            private static void FixupInserterCareNeeds(FactorySystem fs)
+            catch (Exception e)
             {
-                try
-                {
-                    InserterComponent[] pool = fs.inserterPool;
-                    if (pool == null)
-                    {
-                        return;
-                    }
-                    int fixedCount = 0;
-                    for (int i = 1; i < pool.Length; i++)
-                    {
-                        if (pool[i].id != i)
-                        {
-                            continue;
-                        }
-                        int target = pool[i].insertTarget;
-                        if (target <= 0 || !MaterialReformerLogic.IsReformerEntity(fs.factory, target))
-                        {
-                            continue;
-                        }
-                        if (pool[i].careNeeds)
-                        {
-                            pool[i].careNeeds = false;
-                            fixedCount++;
-                        }
-                    }
-                    if (fixedCount > 0)
-                    {
-                        Plugin.Log.LogInfo(MaterialReformerConsts.LogTag +
-                            " 读档后修正 " + fixedCount + " 个注入器的 careNeeds（目标为 2705）。");
-                    }
-                }
-                catch (Exception e)
-                {
-                    Warn("FixupInserterCareNeeds", e);
-                }
+                Warn("FixupInserterCareNeeds", e);
             }
         }
     }

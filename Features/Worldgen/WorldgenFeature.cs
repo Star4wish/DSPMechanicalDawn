@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
@@ -53,6 +53,10 @@ namespace DSPMechDawn.Features.Worldgen
         {
             _callerKnown = true;
             _isSaveLoad = false;
+            _rebuildSavedLayout = false;
+            ModWorldgenSaveOrigin = false;
+            // 开新档时清掉上一次读档残留的标记状态（避免串档）。
+            WorldgenSaveFlag.ResetForNewGame();
         }
 
         /// <summary>由 GameMain.Import 前缀调用：标记「接下来这次 CreateGalaxy 属于读旧档」。</summary>
@@ -65,6 +69,24 @@ namespace DSPMechDawn.Features.Worldgen
         // ---- 汇总后核对日志 ----
         private static volatile bool _awaitSummaryLog;
         private static volatile int _awaitSummaryPlanetId;
+
+        // ---- §6.2 / §22.8⑦：稀有矿只在「地中海类型」星球生成（E.1 v1.8⑤、v1.11①）----
+        // 生成阶段按星球过滤 PlanetRawData.veinPool；统计按星球 id 记录，工厂加载时打印给 Lead 核对。
+        private static readonly object _rareStateLock = new object();
+        private static readonly Dictionary<int, RareFilterStat> _rareStats = new Dictionary<int, RareFilterStat>();
+        private static readonly HashSet<int> _rareStageLogged = new HashSet<int>();
+        private static readonly HashSet<int> _factoryLoggedOther = new HashSet<int>();
+
+        // ---- P0：本 MOD 存档的读档重建（GameData 尾部标记，见 WorldgenSaveFlag）----
+        /// <summary>本次 CreateGalaxy 是「读档 + 存档标记要求固定 6 轨」→ 必须重建同样布局。</summary>
+        private static volatile bool _rebuildSavedLayout;
+        private static string _themeOverridesText = "";
+
+        /// <summary>
+        /// 当前这局的存档是否「本 MOD 世界生成的产物」：新宇宙=true；读本 MOD 档=沿用存档标记；读原版旧档=false。
+        /// 写存档标记时用它决定 rareFilter 位，避免把原版旧档「洗」成本 MOD 档后下次读档误开过滤。
+        /// </summary>
+        internal static bool ModWorldgenSaveOrigin;
 
         private const float NearLandingSpread = 0.10f;
         private const float FarSpread = 0.0f; // 远处随机方向
@@ -92,6 +114,25 @@ namespace DSPMechDawn.Features.Worldgen
                 bool moveAsterBelt = cfg.Bind("Features", "Worldgen.MoveAsterBelt", true,
                     "重建 6 轨后把原版按旧布局算的小行星带挪到空闲轨道（避免与小行星轨道重叠）。").Value;
                 BirthGalaxy.Configure(fixedBirthSystem, themeOverrides, moveAsterBelt);
+                _themeOverridesText = themeOverrides ?? "";
+
+                // ---- §6.2 / §22.8⑦：稀有矿只在地中海（v1.8⑤ / v1.11①）----
+                bool onlyMediterraneanRareVeins = cfg.Bind("Features", "Worldgen.OnlyMediterraneanRareVeins", true,
+                    "§6.2：稀有矿只在「地中海类型」星球生成；其他星球在生成阶段移除全部稀有矿脉（普通矿保留）。只影响新宇宙，不回溯旧档。").Value;
+                string mediterraneanThemes = cfg.Bind("Features", "Worldgen.MediterraneanThemes", "",
+                    "显式指定「地中海类型」主题 id（逗号分隔），优先级最高；留空 = 按主题分布/星球类型/名称自动判定。").Value;
+                bool mediterraneanByDistribute = cfg.Bind("Features", "Worldgen.MediterraneanByDistribute", true,
+                    "自动判定依据之一：主题分布 = Birth（引擎里全库唯一，原版地中海主题 id=1 即 Birth 分布）。").Value;
+                bool mediterraneanByPlanetType = cfg.Bind("Features", "Worldgen.MediterraneanByPlanetType", true,
+                    "自动判定依据之一：主题的 PlanetType = Ocean（引擎侧「地中海类型」= Ocean 星球）。").Value;
+                int rareVeinMinType = cfg.Bind("Features", "Worldgen.RareVeinMinType", (int)EVeinType.Fireice,
+                    "稀有矿脉的类型下限（EVeinType 数值）：>=8（Fireice）为原版珍奇矿；普通矿 Iron=1..Oil=7 永不删除。").Value;
+                string rareVeinProducts = cfg.Bind("Features", "Worldgen.RareVeinProducts", "1011,1012,1013,1014,1016,6180",
+                    "按产物 item 判定稀有矿（设计 §6.2 的 6 种：陨铁/金伯利/分形硅/光栅石/单极磁石/天然铜）；与类型判定取并集。").Value;
+                string mediterraneanNameKeywords = cfg.Bind("Features", "Worldgen.MediterraneanNameKeywords", "地中海,mediterranean",
+                    "主题名关键词（DisplayName/Name/SID 任一命中即视为地中海类型）。").Value;
+                RareVeinPolicy.Configure(onlyMediterraneanRareVeins, rareVeinMinType, mediterraneanByDistribute,
+                    mediterraneanByPlanetType, mediterraneanThemes, rareVeinProducts, mediterraneanNameKeywords);
 
                 if (!Enabled)
                 {
@@ -99,10 +140,21 @@ namespace DSPMechDawn.Features.Worldgen
                     return;
                 }
 
+                // P0：存档标记。本 MOD 的固定 6 轨档必须能在读档时被识别并重建同样布局，
+                // 否则 GameData.Import 里 ImportRuntimeData 找不到非 4 轨的 astroId → 字节流错位坏档。
+                bool saveFlagReady = WorldgenSaveFlag.InstallPatches(harmony);
+                if (!saveFlagReady)
+                {
+                    // 没有标记就不能安全地生成 6 轨档（存盘后读不回来）→ 宁可关闭固定开局星系。
+                    Plugin.Log.LogError("[Worldgen] 存档标记补丁未就绪 → 自动关闭固定开局星系（§6.3）；矿脉改造仍生效。");
+                    BirthGalaxy.Configure(false, themeOverrides, moveAsterBelt);
+                }
+
                 VeinRule[] table = WorldgenRules.Get(_tableName);
                 Plugin.Log.LogInfo(string.Format(
                     "[Worldgen] 安装中：Table={0}（{1}）Mode={2} Verbose={3}",
                     _tableName, WorldgenRules.Describe(table), _replaceMode ? "Replace" : "AddOnly", Verbose));
+                Plugin.Log.LogInfo("[Worldgen] 稀有矿过滤（§6.2）：" + RareVeinPolicy.DescribeConfig());
 
                 MethodInfo createGalaxy = null;
                 try
@@ -184,9 +236,26 @@ namespace DSPMechDawn.Features.Worldgen
                     prefix: new HarmonyMethod(summarizePrefix),
                     postfix: new HarmonyMethod(summarizePostfix));
 
-                // 固定开局星系：StarGen.CreateStarPlanets 的 Postfix（只在 star.index==0 且正在生成新宇宙时生效）。
+                // §6.2 / §22.8⑦：工厂加载后的诊断校验（只读，不修改 factory 数据）。
+                // 真正的稀有矿移除在生成阶段（SummarizeVeinGroups 前缀）完成——那时工厂还不存在，
+                // 改的是 PlanetRawData.veinPool，PlanetFactory.Init 会整体拷进工厂并随存档持久化。
+                // 挂 NotifyFactoryLoaded 只为实机核对「星球 id / theme / 是否地中海 / 移除 N 组 / factory 残留」。
+                MethodInfo notifyFactoryLoaded = AccessTools.Method(typeof(PlanetData), "NotifyFactoryLoaded", new Type[0]);
+                MethodInfo factoryLoadedPostfix = AccessTools.Method(typeof(WorldgenPatches), "NotifyFactoryLoadedPostfix");
+                bool factoryDiagPatched = false;
+                if (notifyFactoryLoaded == null || factoryLoadedPostfix == null)
+                {
+                    Plugin.Log.LogWarning("[Worldgen] 找不到 PlanetData.NotifyFactoryLoaded，工厂加载诊断日志未安装（稀有矿过滤仍在生成阶段生效）。");
+                }
+                else
+                {
+                    harmony.Patch(notifyFactoryLoaded, postfix: new HarmonyMethod(factoryLoadedPostfix));
+                    factoryDiagPatched = true;
+                }
+
+                // 固定开局星系：StarGen.CreateStarPlanets 的 Postfix（只在 star.index==0 且正在生成新宇宙/读档重建时生效）。
                 bool birthSystemPatched = false;
-                if (fixedBirthSystem)
+                if (fixedBirthSystem && saveFlagReady)
                 {
                     MethodInfo createStarPlanets = AccessTools.Method(typeof(StarGen), "CreateStarPlanets",
                         new Type[3] { typeof(GalaxyData), typeof(StarData), typeof(GameDesc) });
@@ -208,7 +277,8 @@ namespace DSPMechDawn.Features.Worldgen
                 }
 
                 Plugin.Log.LogInfo(string.Format(
-                    "[Worldgen] 补丁已应用：UniverseGen.CreateGalaxy + PlanetData.SummarizeVeinGroups{0}。",
+                    "[Worldgen] 补丁已应用：UniverseGen.CreateGalaxy + PlanetData.SummarizeVeinGroups{0}{1}。",
+                    factoryDiagPatched ? " + PlanetData.NotifyFactoryLoaded（诊断）" : "",
                     birthSystemPatched ? " + StarGen.CreateStarPlanets" : ""));
             }
             catch (Exception ex)
@@ -219,21 +289,39 @@ namespace DSPMechDawn.Features.Worldgen
 
         // ================= 补丁回调 =================
 
-        /// <summary>Prefix UniverseGen.CreateGalaxy：标记「正在生成新宇宙」（读旧档不会走这里）。</summary>
+        /// <summary>Prefix UniverseGen.CreateGalaxy：标记「正在生成新宇宙 / 正在按存档标记重建」。</summary>
         internal static void OnGalaxyCreationStarting()
         {
             // 调用方判定：优先用 GameMain.NewGame / GameMain.Import 前缀置的标记（确定性），
             // 没有标记时才退回调用栈探测（例如预览/沙盒等非常规入口）。
             _isSaveLoad = _callerKnown ? _isSaveLoad : DetectSaveLoadByCallStack();
-            _generatingNewUniverse = Enabled && !_isSaveLoad;
+
+            // P0：读档时不能一律跳过布局重建。存档尾部有本 MOD 的世界生成标记且 fixedLayout=1 时，
+            // 必须重建与存档相同的固定 6 轨，否则 GameData.Import 里 ImportRuntimeData 找不到 astroId → 坏档。
+            bool savedFixedLayout = _isSaveLoad && WorldgenSaveFlag.SavedFixedLayout;
+            _rebuildSavedLayout = Enabled && savedFixedLayout;
+            _generatingNewUniverse = Enabled && (!_isSaveLoad || _rebuildSavedLayout);
+
             if (Enabled && Verbose)
             {
                 Plugin.Log.LogInfo("[Worldgen] CreateGalaxy 调用栈：" + DescribeCallStack()
-                    + "；判定=" + (_isSaveLoad ? "读档" : "新宇宙"));
+                    + "；判定=" + (_isSaveLoad ? "读档" : "新宇宙")
+                    + (_isSaveLoad ? ("；存档标记 fixedLayout=" + (savedFixedLayout ? 1 : 0)) : ""));
             }
             if (_isSaveLoad && Enabled)
             {
-                Plugin.Log.LogInfo("[Worldgen] 读取存档（GameMain.Import）：跳过开局星系重建与矿脉注入，保持存档原样。");
+                if (_rebuildSavedLayout)
+                {
+                    Plugin.Log.LogInfo(string.Format(
+                        "[Worldgen] 读档：检测到本 MOD 存档标记（homePlanetCount={0}）→ 按存档标记重建固定 6 轨（与新建档同一套 BirthGalaxy/主题解析）。"
+                        + "当前配置 Table={1} Mode={2} ThemeOverrides=\"{3}\"；若改过配置，矿脉/主题可能与存档时不同（矿脉以存档工厂数据为准）。",
+                        WorldgenSaveFlag.SavedHomePlanetCount, _tableName,
+                        _replaceMode ? "Replace" : "AddOnly", _themeOverridesText));
+                }
+                else
+                {
+                    Plugin.Log.LogInfo("[Worldgen] 读取存档（GameMain.Import）：未检测到本 MOD 世界生成标记（原版旧档）→ 跳过开局星系重建、矿脉注入与稀有矿过滤（§16.1 旧档不补刷、不删不补），保持存档原样。");
+                }
             }
             BirthGalaxy.OnNewUniverseStarting();
         }
@@ -310,7 +398,15 @@ namespace DSPMechDawn.Features.Worldgen
                 {
                     return;
                 }
-                BirthGalaxy.Rebuild(star, gameDesc);
+                if (_rebuildSavedLayout)
+                {
+                    // 读档：即使当前 Worldgen.FixedBirthSystem=false 也必须重建（匹配存档形状），否则必坏档。
+                    BirthGalaxy.RebuildForSavedLayout(star, gameDesc);
+                }
+                else
+                {
+                    BirthGalaxy.Rebuild(star, gameDesc);
+                }
             }
             catch (Exception ex)
             {
@@ -327,8 +423,44 @@ namespace DSPMechDawn.Features.Worldgen
                 _generatingNewUniverse = false;
                 if (_isSaveLoad)
                 {
-                    // 读档重建星系：不登记为「本次新宇宙」，后续矿脉注入一律跳过。
+                    // P0：读档时按存档标记决定是否重建固定 6 轨（重建在 CreateStarPlanets Postfix 里已完成）。
+                    bool requestedRebuild = _rebuildSavedLayout;
+                    bool rebuiltLayout = requestedRebuild && BirthGalaxy.LastRebuildSucceeded;
+                    _rebuildSavedLayout = false;
+
+                    // 读档不重跑 §6.5 规则表注入：出生星矿脉以存档里的工厂数据为准，避免与存档不一致。
+                    // （_pendingUniverse=false 只关闭注入；稀有矿过滤由下面的 _pendingGalaxy 单独控制。）
                     _pendingUniverse = false;
+
+                    // 本 MOD 存档：读档后落地/扫描会重新生成 raw（vanilla 矿脉），继续做稀有矿过滤，
+                    // 让「稀有矿只在地中海」在读档后的星球上也成立；原版旧档（无标记）保持零影响（§16.1）。
+                    bool continueRareFilter = WorldgenSaveFlag.SavedRareFilter && RareVeinPolicy.Enabled;
+                    if (continueRareFilter && galaxy != null)
+                    {
+                        _pendingGalaxy = galaxy;
+                        _pendingBirthPlanetId = galaxy.birthPlanetId;
+                        Plugin.Log.LogInfo("[Worldgen] 读档：本 MOD 存档标记允许继续做稀有矿过滤（只删非地中海星球的稀有矿；不重新注入 §6.5 矿表，矿脉以存档为准）。");
+                    }
+                    else
+                    {
+                        _pendingGalaxy = null;
+                    }
+                    // 本档是否「本 MOD 世界生成的产物」：固定 6 轨重建过 或 保存时开启了稀有矿过滤。
+                    ModWorldgenSaveOrigin = requestedRebuild || WorldgenSaveFlag.SavedRareFilter;
+                    WorldgenSaveFlag.ClearAfterUse();
+                    ResetRareState();
+
+                    if (requestedRebuild)
+                    {
+                        if (rebuiltLayout)
+                        {
+                            Plugin.Log.LogInfo("[Worldgen] 读档：固定 6 轨布局已重建，等待存档 runtime/工厂数据导入。");
+                        }
+                        else
+                        {
+                            Plugin.Log.LogError("[Worldgen] 读档：固定 6 轨布局重建失败（主题解析/配置异常）→ 存档形状不匹配，读档可能失败；可用 Worldgen.ThemeOverrides 显式指定主题后重试。");
+                        }
+                    }
                     return;
                 }
                 if (!Enabled || galaxy == null)
@@ -339,6 +471,8 @@ namespace DSPMechDawn.Features.Worldgen
                 _pendingBirthPlanetId = galaxy.birthPlanetId;
                 _injectionAttempts = 0;
                 _pendingUniverse = true;
+                ModWorldgenSaveOrigin = true;
+                ResetRareState();
 
                 if (Verbose)
                 {
@@ -353,26 +487,43 @@ namespace DSPMechDawn.Features.Worldgen
             }
         }
 
-        /// <summary>Prefix PlanetData.SummarizeVeinGroups：聚合前改写 veinPool。</summary>
+        /// <summary>
+        /// Prefix PlanetData.SummarizeVeinGroups：聚合前改写 raw 矿脉池。这是本工程唯一被验证过的矿脉注入点
+        /// （见 NOTES §2/§4.1）：此时工厂尚未创建，改的是 PlanetRawData.veinPool，
+        /// 随后的 SummarizeVeinGroups / PlanetFactory.Init / 哈希 / 矿机 / 存档全部自动继承。
+        ///  * 出生星球（地中海）：按 §6.5 规则表注入（原有逻辑）；
+        ///  * 其他星球：§6.2 稀有矿只在地中海 → 移除稀有矿、保留普通矿（本阶段新增）。
+        /// 只处理「本次会话新建的那个 GalaxyData 实例」里的星球；读档出来的星系是另一个实例，天然跳过。
+        /// </summary>
         internal static void BeforeSummarizeVeinGroups(PlanetData planet)
         {
             try
             {
-                if (!Enabled || !_pendingUniverse || planet == null || _isSaveLoad)
+                if (!Enabled || planet == null)
                 {
                     return;
                 }
 
-                // 只处理「本次新建的那个星系」里的出生星球；读档出来的星系是另一个实例，直接跳过。
+                // 新宇宙判据：GalaxyData 实例引用（读旧档会反序列化出另一个实例）→ 不在本次新宇宙的直接跳过。
+                // 注意：本 MOD 存档读档后 _pendingGalaxy 也会指向该实例（允许继续稀有矿过滤），此时 _pendingUniverse=false。
                 GalaxyData galaxy = planet.galaxy;
                 GalaxyData pending = _pendingGalaxy;
                 if (galaxy == null || pending == null || !ReferenceEquals(galaxy, pending))
                 {
                     return;
                 }
+
+                // §6.2：非出生星球 —— 稀有矿只在「地中海类型」星球生成，其他星球在这里过滤 raw 池。
                 if (planet.id != _pendingBirthPlanetId)
                 {
-                    return; // MVP 只处理出生星球
+                    TryFilterRareVeins(planet);
+                    return;
+                }
+
+                // 出生星球（地中海）：§6.5 规则表注入（幂等 / 重试上限见 _pendingUniverse）。
+                if (!_pendingUniverse)
+                {
+                    return;
                 }
 
                 PlanetRawData raw = planet.data;
@@ -526,6 +677,227 @@ namespace DSPMechDawn.Features.Worldgen
             catch (Exception ex)
             {
                 Plugin.Log.LogError("[Worldgen] AfterSummarizeVeinGroups 失败：" + ex);
+            }
+        }
+
+        // ================= §6.2 稀有矿过滤（生成阶段）=================
+
+        /// <summary>
+        /// 非出生星球：在聚合前把 raw 池里的稀有矿去掉（普通矿保留）。幂等，可被反复调用。
+        /// 地中海类型（非出生星球）保留其原版珍奇矿；本轮不复制 §6.5 矿表（设计参数，留待后续阶段）。
+        /// 任何异常都不会让 raw 半改（两阶段提交在 RareVeinPolicy.FilterRaw 内）。
+        /// </summary>
+        private static void TryFilterRareVeins(PlanetData planet)
+        {
+            if (!RareVeinPolicy.Enabled)
+            {
+                return;
+            }
+            PlanetRawData raw = planet.data;
+            if (raw == null || raw.veinPool == null)
+            {
+                return;
+            }
+
+            RareVeinPolicy.MedVerdict verdict = RareVeinPolicy.Evaluate(planet);
+            if (verdict.Is)
+            {
+                LogRareStage(planet, verdict, null);
+                return;
+            }
+
+            RareFilterStat stat;
+            try
+            {
+                stat = RareVeinPolicy.FilterRaw(raw);
+            }
+            catch (Exception ex)
+            {
+                // 过滤失败时 raw 保持原样（FilterRaw 两阶段提交），稀有矿会留在该星球；只报错不崩。
+                Plugin.Log.LogError("[Worldgen] 稀有矿过滤失败（raw 未改动，游戏继续）：" + ex);
+                return;
+            }
+            if (stat == null || stat.OriginalCells == 0)
+            {
+                return;
+            }
+
+            lock (_rareStateLock)
+            {
+                RareFilterStat existing;
+                if (_rareStats.TryGetValue(planet.id, out existing))
+                {
+                    existing.Merge(stat);
+                    stat = existing;
+                }
+                else
+                {
+                    stat.RunCount = 1;
+                    _rareStats[planet.id] = stat;
+                }
+            }
+            LogRareStage(planet, verdict, stat);
+        }
+
+        /// <summary>生成阶段过滤日志：首次必打（有移除时），其余受 Verbose 控制，避免重算刷屏。</summary>
+        private static void LogRareStage(PlanetData planet, RareVeinPolicy.MedVerdict verdict, RareFilterStat stat)
+        {
+            if (stat == null)
+            {
+                if (!Verbose)
+                {
+                    return;
+                }
+                bool firstMed;
+                lock (_rareStateLock)
+                {
+                    firstMed = _rareStageLogged.Add(planet.id);
+                }
+                if (firstMed)
+                {
+                    Plugin.Log.LogInfo(string.Format(
+                        "[Worldgen] 稀有矿过滤：星球 id={0} {1} 是否地中海=是（{2}）→ 保留珍奇矿（本轮不复制 §6.5 矿表）。",
+                        planet.id, RareVeinPolicy.DescribePlanet(planet), verdict.Reason));
+                }
+                return;
+            }
+
+            bool first;
+            lock (_rareStateLock)
+            {
+                first = _rareStageLogged.Add(planet.id);
+            }
+            if (!first && !Verbose)
+            {
+                return;
+            }
+
+            string message = string.Format(
+                "[Worldgen] 稀有矿过滤（生成阶段）：星球 id={0} {1} 是否地中海=否（{2}）→ 移除稀有矿 {3} 组 / {4} 细胞 / {5:N0}；保留普通矿 {6} 组 / {7} 细胞。",
+                planet.id, RareVeinPolicy.DescribePlanet(planet), verdict.Reason,
+                stat.RemovedGroups, stat.RemovedCells, stat.RemovedAmount, stat.KeptGroups, stat.KeptCells);
+            if (stat.RemovedCells == 0)
+            {
+                message += "（本次生成没有稀有矿，raw 未改动）";
+            }
+            if (first)
+            {
+                Plugin.Log.LogInfo(message);
+            }
+            else
+            {
+                Plugin.Log.LogInfo(message + "【重算第 " + stat.RunCount + " 次】");
+            }
+
+            if (Verbose && stat.RemovedByProduct.Count > 0)
+            {
+                Plugin.Log.LogInfo("[Worldgen] 稀有矿明细（已移除）：" + RareVeinPolicy.DescribeRemovedProducts(stat));
+            }
+        }
+
+        /// <summary>
+        /// Postfix PlanetData.NotifyFactoryLoaded（facting 完成、矿脉模型/哈希都已建好）：只读校验 + 诊断日志。
+        /// 真正的移除在生成阶段完成（那时工厂还不存在）；这里不改任何 factory 数据，
+        /// 只在「非地中海星球仍残留稀有矿」时告警（通常意味着该数据早于补丁生效，属旧档口径）。
+        /// </summary>
+        internal static void OnFactoryLoaded(PlanetData planet)
+        {
+            try
+            {
+                if (!Enabled || planet == null || planet.factory == null)
+                {
+                    return;
+                }
+
+                RareVeinPolicy.MedVerdict verdict = RareVeinPolicy.Evaluate(planet);
+                int rareGroups;
+                int rareCells;
+                long rareAmount;
+                int normalGroups;
+                int normalCells;
+                RareVeinPolicy.CountFactoryVeins(planet.factory.veinPool, planet.factory.veinCursor,
+                    out rareGroups, out rareCells, out rareAmount, out normalGroups, out normalCells);
+
+                GalaxyData galaxy = planet.galaxy;
+                GalaxyData tracked = _pendingGalaxy;
+                bool inNewUniverse = galaxy != null && tracked != null && ReferenceEquals(galaxy, tracked);
+                if (!inNewUniverse)
+                {
+                    // 旧档 / 读档：完全不碰（§16.1），每个星球只提示一次，避免刷屏。
+                    if (Verbose)
+                    {
+                        bool firstOther;
+                        lock (_rareStateLock)
+                        {
+                            firstOther = _factoryLoggedOther.Add(planet.id);
+                        }
+                        if (firstOther)
+                        {
+                            Plugin.Log.LogInfo(string.Format(
+                                "[Worldgen] 工厂加载：星球 id={0} {1} 不属于本次新宇宙（旧档/读档）→ 保持原样；factory 稀有矿 {2} 组 / {3} 细胞。",
+                                planet.id, RareVeinPolicy.DescribePlanet(planet), rareGroups, rareCells));
+                        }
+                    }
+                    return;
+                }
+
+                RareFilterStat stat = null;
+                lock (_rareStateLock)
+                {
+                    _rareStats.TryGetValue(planet.id, out stat);
+                }
+
+                string action;
+                if (!RareVeinPolicy.Enabled)
+                {
+                    action = "稀有矿过滤未启用";
+                }
+                else if (verdict.Is && planet.id == _pendingBirthPlanetId)
+                {
+                    action = _pendingUniverse
+                        ? "出生星球：按 §6.5 注入规则表（珍奇矿允许，不参与过滤）"
+                        : "出生星球（读档）：矿脉以存档为准，未重新注入 §6.5 矿表";
+                }
+                else if (verdict.Is)
+                {
+                    action = "地中海类型：保留珍奇矿（本轮不复制 §6.5 矿表）";
+                }
+                else if (stat != null && stat.RunCount > 0)
+                {
+                    action = string.Format("生成阶段已移除稀有矿 {0} 组 / {1} 细胞 / {2:N0}（过滤 {3} 次）",
+                        stat.RemovedGroups, stat.RemovedCells, stat.RemovedAmount, stat.RunCount);
+                }
+                else
+                {
+                    action = "生成阶段未记录到过滤（可能为气态巨星或矿脉池为空）";
+                }
+
+                Plugin.Log.LogInfo(string.Format(
+                    "[Worldgen] 工厂加载：星球 id={0} {1} 是否地中海={2}（{3}）→ {4}；factory 稀有矿 {5} 组 / {6} 细胞 / {7:N0}；普通矿 {8} 组 / {9} 细胞。",
+                    planet.id, RareVeinPolicy.DescribePlanet(planet), verdict.Is ? "是" : "否", verdict.Reason,
+                    action, rareGroups, rareCells, rareAmount, normalGroups, normalCells));
+
+                if (RareVeinPolicy.Enabled && !verdict.Is && rareCells > 0 && planet.type != EPlanetType.Gas)
+                {
+                    Plugin.Log.LogWarning(string.Format(
+                        "[Worldgen] ⚠ 星球 id={0} 非地中海但 factory 仍有 {1} 组稀有矿：若为读档前旧生成结果属预期（§16.1 旧档不回溯）；新宇宙内出现请上报 Lead。",
+                        planet.id, rareGroups));
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError("[Worldgen] 工厂加载诊断失败（已隔离，游戏继续）：" + ex);
+            }
+        }
+
+        /// <summary>开新宇宙 / 读档时清空稀有矿过滤统计（同一进程内第二次开档不会读到上一次的数）。</summary>
+        private static void ResetRareState()
+        {
+            lock (_rareStateLock)
+            {
+                _rareStats.Clear();
+                _rareStageLogged.Clear();
+                _factoryLoggedOther.Clear();
             }
         }
 

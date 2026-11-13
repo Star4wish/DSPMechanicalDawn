@@ -45,7 +45,10 @@ namespace DSPMechDawn.Features.MaterialReformer
         /// <summary>停机（待机）功率按 1/10 计，约 2 MW。</summary>
         internal const long IdleEnergyPerTick = 33333L;
 
-        /// <summary>存档私有段魔数（"MRFN"），用于识别本特性追加的段并兼容旧档。</summary>
+        /// <summary>
+        /// 工厂私有段的 featureMagic（"MRFN"）：由 `Core/FactorySaveSection` 容器在 `MDSE` 段内识别本特性
+        /// （容器按 magic 分派读写，见 Core/IMPLEMENTATION-工厂存档容器.md）。
+        /// </summary>
         internal const uint SaveMagic = 0x4D52464E;
 
         /// <summary>存档私有段版本号。</summary>

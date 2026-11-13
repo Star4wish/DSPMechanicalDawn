@@ -5,6 +5,8 @@ using BepInEx.Logging;
 using CommonAPI;
 using CommonAPI.Systems;
 using CommonAPI.Systems.ModLocalization;
+using DSPMechDawn.Features.MassDriver;
+using DSPMechDawn.Features.MaterialReformer;
 using HarmonyLib;
 using UnityEngine;
 
@@ -39,9 +41,21 @@ namespace DSPMechDawn
             }
 
             Log.LogInfo(string.Format(
-                "{0} {1} loading... | 路径={2} | ID 规划：物品 6100–6197 / 建筑 2701–2713 / 模型 700–708 / 配方 46xxx / 科技 19xx",
+                "{0} {1} loading... | 路径={2} | ID 规划：物品 6100–6197 / 建筑 2701–2713 / 模型 700–708 / 配方 46xxx（运行期映射 8001–8198）/ 科技 19xx",
                 MechDawnConst.Name, MechDawnConst.Version, location));
 
+            // 必须在注册原型之前挂 LDBTool.IdBind 自愈补丁：LDBTool 会用
+            // LDBTool.CustomID.cfg 里持久化的旧 ID（0.2.0 遗留 46xxx）覆盖我们传入的运行期映射 ID。
+            // 独立 Harmony 实例 + 独立 try/catch：失败只降级为「旧配置可能回退」，不影响加载。
+            try
+            {
+                Harmony earlyHarmony = new Harmony(MechDawnConst.Guid + ".ldbtoolid");
+                LDBToolIdCompat.Install(earlyHarmony);
+            }
+            catch (Exception idEx)
+            {
+                Log.LogError("[LDBToolID兼容] 早期挂载失败（已隔离）：" + idEx);
+            }
             using (ProtoRegistry.StartModLoad(MechDawnConst.Guid))
             {
                 Injector.RegisterAll();
@@ -51,6 +65,19 @@ namespace DSPMechDawn
             {
                 Harmony harmony = new Harmony(MechDawnConst.Guid);
                 harmony.PatchAll(typeof(Plugin).Assembly);
+                // 工厂级私有存档段的唯一容器：先挂补丁，再按固定顺序注册各特性段（MRFN → MDRV）。
+                // 必须在任何存档/读档开始前完成；特性开关不影响注册（关闭时该特性写出 0 字节 → 容器跳过该段）。
+                // 独立 try/catch：容器失败只降级为「私有段不落盘」，不能影响其它特性加载。
+                try
+                {
+                    FactorySaveSection.Install(harmony);
+                    MaterialReformerPatches.RegisterFactorySaveSection();
+                    MassDriverPatches.RegisterFactorySaveSection();
+                }
+                catch (Exception sectionEx)
+                {
+                    Log.LogError("[工厂存档容器] 初始化失败（已隔离，私有段不落盘；其它功能不受影响）：" + sectionEx);
+                }
                 Log.LogInfo("Harmony 补丁已应用。");
                 FeatureRegistry.InstallAll(harmony);
             }
@@ -58,6 +85,12 @@ namespace DSPMechDawn
             {
                 Log.LogError("Harmony 补丁应用失败：" + ex);
             }
+
+            // 配方 ID 序列化兼容（AssemblerComponent / BlueprintBuilding 的 `(short)recipeId`）：
+            // 0.2.1 起配方运行期 ID 已映射到 8001–8198（<32767），short 截断问题从根上消失，
+            // 因此该兼容层**默认停用**（保留源码供旧档读取参考；启用会给 20xxx 号段带来误判风险）。
+            // 旧 0.2.0 测试档里的 20xxx 占位符不会被解码，机器配方会置空——0.2.0 档请重开。
+            // try { RecipeIdSerializationCompat.Install(); } catch (Exception ex) { Log.LogError("[配方ID兼容] 挂载失败（已隔离）：" + ex); }
 
             ProtoRegistry.onLoadingFinished += OnLoadingFinished;
             DevAutoLoad.Init(Config);

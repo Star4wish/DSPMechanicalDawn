@@ -220,12 +220,14 @@ namespace DSPMechDawn.Features.MaterialReformer
     }
 
     /// <summary>
-    /// 存档私有段的读写（挂在 FactorySystem.Export/Import 的尾部，见 MaterialReformerPatches）。
-    /// 格式：magic(4) | version(1) | count(4) | count × {
-    ///   entityId(4) core(4) progress(4) lastIn(4) lastOut(4)
-    ///   inputCount(4) inputCount × (itemId(4) count(4))
-    ///   outputCount(4) outputCount × (itemId(4) count(4)) }
-    /// 读侧先看 magic，不是本特性的段就回退 4 字节（兼容未装/曾关闭特性保存的旧档）。
+    /// 存档私有段的读写（**由 Core/FactorySaveSection 统一容器按 magic `MRFN` 分派调用**，
+    /// 本类不再自己挂 FactorySystem.Export/Import）。
+    /// 特性段 payload 格式（容器已负责 magic/长度）：
+    ///   version(1) | count(4) | count × {
+    ///     entityId(4) core(4) progress(4) lastIn(4) lastOut(4)
+    ///     inputCount(4) inputCount × (itemId(4) count(4))
+    ///     outputCount(4) outputCount × (itemId(4) count(4)) }
+    /// count = -1 表示「本工厂没有物质重组炉状态」（区分空段与无段）。
     /// </summary>
     internal static class MaterialReformerSave
     {
@@ -235,19 +237,16 @@ namespace DSPMechDawn.Features.MaterialReformer
             {
                 return;
             }
+            // 容器用 featureMagic(MRFN) 标识本段；特性 payload 内只写自己的版本号。
+            w.Write(MaterialReformerConsts.SaveVersion);
             FactoryReformerState all;
             if (!MaterialReformerStateStore.TryGetFactory(factorySystem, out all) || all.ByEntity.Count == 0)
             {
-                // 没有状态也要写段头：否则读侧无法判断"本档是否含本特性的段"。
-                w.Write(MaterialReformerConsts.SaveMagic);
-                w.Write(MaterialReformerConsts.SaveVersion);
-                w.Write(-1); // -1 = 本工厂没有物质重组炉状态（区分"空段"与"无段"）
+                w.Write(-1); // -1 = 本工厂没有物质重组炉状态
                 return;
             }
 
             List<KeyValuePair<int, ReformerState>> entries = new List<KeyValuePair<int, ReformerState>>(all.ByEntity);
-            w.Write(MaterialReformerConsts.SaveMagic);
-            w.Write(MaterialReformerConsts.SaveVersion);
             w.Write(entries.Count);
             for (int i = 0; i < entries.Count; i++)
             {
@@ -263,7 +262,10 @@ namespace DSPMechDawn.Features.MaterialReformer
             }
         }
 
-        /// <summary>读私有段；magic 不匹配时回退读取位置并返回 false（这不是错误，是旧档/关特性存档）。</summary>
+        /// <summary>
+        /// 读取本特性的 payload。仅由容器在 magic 匹配后调用；失败返回 false（容器会消费掉这段字节，
+        /// 不会影响其它特性/引擎后续段，本特性按空状态启动）。
+        /// </summary>
         internal static bool TryRead(BinaryReader r, FactorySystem factorySystem, out string reason)
         {
             reason = null;
@@ -272,27 +274,17 @@ namespace DSPMechDawn.Features.MaterialReformer
                 reason = "空读/空工厂";
                 return false;
             }
-            long start = r.BaseStream.Position;
             try
             {
-                if (r.BaseStream.Length - start < 4)
+                if (r.BaseStream.Length - r.BaseStream.Position < 5)
                 {
-                    reason = "剩余数据不足 4 字节";
-                    r.BaseStream.Position = start;
-                    return false;
-                }
-                uint magic = r.ReadUInt32();
-                if (magic != MaterialReformerConsts.SaveMagic)
-                {
-                    r.BaseStream.Position = start;
-                    reason = "未找到本特性的存档段（旧档或保存时特性被关闭）";
+                    reason = "payload 过短（不足 version+count）";
                     return false;
                 }
                 byte version = r.ReadByte();
                 if (version != MaterialReformerConsts.SaveVersion)
                 {
-                    r.BaseStream.Position = start;
-                    reason = "存档段版本不匹配：" + version;
+                    reason = "段版本不匹配：" + version;
                     return false;
                 }
                 int count = r.ReadInt32();
@@ -305,7 +297,6 @@ namespace DSPMechDawn.Features.MaterialReformer
                 }
                 if (count > 100000)
                 {
-                    r.BaseStream.Position = start;
                     reason = "存档段条目数异常：" + count;
                     return false;
                 }
@@ -317,8 +308,8 @@ namespace DSPMechDawn.Features.MaterialReformer
                     int entityId = r.ReadInt32();
                     if (entityId <= 0)
                     {
+                        MaterialReformerStateStore.ForFactory(factorySystem).ByEntity.Clear();
                         reason = "存档段出现非法 entityId：" + entityId;
-                        r.BaseStream.Position = start;
                         return false;
                     }
                     ReformerState state = all.GetOrCreate(entityId);
@@ -337,15 +328,7 @@ namespace DSPMechDawn.Features.MaterialReformer
             }
             catch (Exception e)
             {
-                try
-                {
-                    r.BaseStream.Position = start;
-                }
-                catch
-                {
-                    // ignore
-                }
-                reason = "读取异常（已回退）：" + e.Message;
+                reason = "读取异常：" + e.Message;
                 return false;
             }
         }

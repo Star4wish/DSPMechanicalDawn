@@ -204,6 +204,7 @@ num27 = round(0.2 * 100000 * num8)；出生星 num8 = star.resourceCoef(0.6) * 2
 
 1. **固定开局 6 轨**：已在第二阶段实现（`BirthGalaxy.cs` + `StarGen.CreateStarPlanets` Postfix），证据、映射表与剩余风险见 §11。**注意**：行星 id 由 `star.astroId + index + 1` 决定（`StarData.astroId => id * 100`），母星系替换行星表**不会**平移其他恒星/行星的 id，所以不需要重建整个 galaxy。
 2. **「其他星球 0 珍奇 / 只生成 5 普通矿」**：同一 prefix 里就能筛 `type >= EVeinType.Fireice` 的细胞并重排 groupIndex，但会重新编号所有星球的矿脉组，blast radius 大 → Phase 2，单独开开关。
+   - **2026-11-10 已实现「非地中海 = 0 稀有矿」**：`RareVeinPolicy.cs`（判定 + 两阶段过滤）挂在同一 `SummarizeVeinGroups` Prefix 上，只筛稀有矿、普通矿全保留；工厂加载后挂 `NotifyFactoryLoaded` 只读诊断。判定依据/日志/验证步骤见 `IMPLEMENTATION-20261110.md`。「其他地中海星球复制 §6.5 矿表」仍未做。
 3. **地中海「珍奇-only」的完整达标**只在出生星实现；母星系其余 3 颗行星仍是原版随机（其珍奇矿仍在）。
 4. **极寒冻土预置分子装配枢纽（6007）**：生成阶段无 `PlanetFactory`，加实体必须等 `planet.onFactoryLoaded` 之后（见 `_analysis/spec-world.md` §6.1 行 327-329 的旧实验结论）→ 不是矿脉改造，归建筑/遗迹线。
 5. **珍奇矿「按星球类型判定」**需要改主题判定（`SetPlanetTheme`），MVP 只改出生星。
@@ -354,4 +355,12 @@ num27 = round(0.2 * 100000 * num8)；出生星 num8 = star.resourceCoef(0.6) * 2
 - [ ] 造戴森球/发射太阳帆时 6 轨轨道半径不重叠（新 planet 的 `orbitRadius` 由 `StarGen.orbitRadius[orbitIndex]*orbitScaler` 给出，1..5 递增，预期正常）。
 - [ ] 同一进程内开第二个新宇宙，`固定开局星系重建完成` 日志应再次出现（`OnNewUniverseStarting` 会清 `_done`）。
 - [ ] 读旧存档：不应出现任何布局重建日志。
+
+## 12. P0 读档重建（2026-11-10）
+
+- **症状**：本 MOD 新档（固定 6 轨）存盘后重启读档，在 `GameStatData.Import` 抛 `OverflowException`/`OutOfMemoryException`，卡 `GameMain.isNull=True`。
+- **根因**：`GameData.Import` 用 `gameDesc` 重新 `UniverseGen.CreateGalaxy`（`GameFull.cs:193519`），原「读档跳过 6 轨重建」只建原版 4 颗母星行星；随后 `galaxy.ImportRuntimeData`（193547）按 astroId 找不到 105/106 而跳过读该条 → 字节流错位 → `statistics.Import`（193563）读出天文数字。
+- **修复**：新增 `WorldgenSaveFlag.cs`——`GameData.Export` Postfix 在存档尾部写 18 字节 `MDWG` 标记（fixedLayout/rareFilter/starCount/homePlanetCount/checksum）；`GameData.Import` Prefix 在尾窗 64KB 扫描（记录并还原流位置）；`UniverseGen.CreateGalaxy` Prefix 遇「读档 + fixedLayout=1」时强制走 `BirthGalaxy.RebuildForSavedLayout`（即使当前 `FixedBirthSystem=false` 也重建，保证与存档形状一致）。
+- **旧档**：无标记 → 行为与修改前完全一致（§16.1）。**修复前生成的 6 轨档无标记，无法自动修复，只能重开新档。**
+- 细节（标记格式、判定矩阵、日志、实机验证）见 `IMPLEMENTATION-读档重建.md`。
 

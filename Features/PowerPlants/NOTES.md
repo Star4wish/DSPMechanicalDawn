@@ -87,12 +87,12 @@
 |---|---|
 | `PowerPlantsFeature.cs` | 常量/配置开关；`OnLoadingFinished` 写 706/707 的 prefabDesc（isPowerGen、genEnergyPerTick、useFuelPerTick、fuelMask=32、catalyst/product 清零）；设 `ItemProto.fuelNeeds[32] = {1801,1802,1803,1804}`；`FuelNeedsRestorePatch`（`[HarmonyPatch(typeof(ItemProto),"InitFuelNeeds")]` Postfix，防其它模块重建表） |
 | `EngineFuelTierPatch.cs` | Harmony **Prefix** 于 `PowerGeneratorComponent.EnergyCap_Fuel` 与 `PowerGeneratorComponent.GenEnergyByFuel`，参数 `ref PowerGeneratorComponent __instance`；守卫 `useFuelPerTick == 1,200,000` 且 genE 落在 2710 族 {30M,60M,120M,180M} 或 2711 族 {300M,600M,1.2G,1.8G}（两族不相交），按 `curFuelId`（为 0 时用 `fuelId`）取档位系数并幂等写回 |
-| `PoleBuildGuardPatch.cs` | Postfix 于 `BuildTool_Click.CheckBuildConditions`、`BuildTool_BlueprintPaste.CheckBuildConditions`（`__result=false`）+ `BuildPreview.get_conditionText`（仅 2711 覆盖 38/41 文案）；判定/统计在 `PoleRules` |
+| `PoleBuildGuardPatch.cs` | Postfix 于 **6 个**建造条件点：`BuildTool_Click/_Path/_Inserter/_Addon.CheckBuildConditions`、`BuildTool_BlueprintPaste.CheckBuildConditions` + `CheckBuildConditionsPrestage`（`__result=false`）；文案 2 条通路：`BuildPreview.get_conditionText` 与静态 `BuildPreview.GetConditionText`（仅 2711 覆盖 38/41）；判定/统计在 `PoleRules`（2026-11-10 按 §11.5.3 补齐，详见 `IMPLEMENTATION-20261110.md`） |
 | `NOTES.md` | 本文 |
 
 - 配置项（`BepInEx/config/DSP-MechDawn.cfg`）：`[Features] EnablePowerPlants`（总开关）、`PowerPlants.DynamicFuelTier`、`PowerPlants.PoleBuildGuard`、`PowerPlants.PoleMaxLatitudeDeg`（默认 2.0°）。
-- **未 patch** `BuildTool_Path / _Inserter / _Addon.CheckBuildConditions`：这三个工具放置的是传送带/分拣器/附加件，放不了 2711（设计文档列 5 处是保守写法）。若实机发现「快速建造/复制」有旁路，再补。
-- 极点判定：`lpos.normalized.y >= cos(PoleMaxLatitudeDeg)` → 北极，`<= -cos(...)` → 南极（默认 2° ⇒ |y| >= 0.9993908）。同极已有 2711 实体（`entityPool[i].id == i && protoId == 2711 && pos` 同极）或同一批预览出现第二座同极 → `ExceededMaximum`（41）。
+- **已覆盖设计 §11.5.3 的全部拦截点**（2026-11-10 补齐）：`BuildTool_Click / _Path / _Inserter / _Addon .CheckBuildConditions`、`BuildTool_BlueprintPaste.CheckBuildConditions` 与 `CheckBuildConditionsPrestage`；文案走 `BuildPreview.conditionText`（逐预览精确）+ 静态 `BuildPreview.GetConditionText`（蓝图粘贴提示面板按枚举取文案）。每个挂载点单独 try/catch，方法找不到只 warning 跳过。详见 `IMPLEMENTATION-20261110.md`。
+- 极点判定：`lpos.normalized.y >= cos(PoleMaxLatitudeDeg)` → 北极，`<= -cos(...)` → 南极（默认 2° ⇒ |y| >= 0.9993908）。同极已有 2711 实体（`entityPool` 与 `prebuildPool` 都扫，防止「第一座还在预建造池时连点第二座」）或同一批预览出现第二座同极 → `ExceededMaximum`（41）。
 - 拦截点在「条件检查」层：返回 false 后不进入 `CreatePrebuilds`，**不扣物品、不需要回滚逻辑**。
 - 性能：两个 CheckBuildConditions postfix 先扫一遍预览找 2711，没有就立刻返回（每帧零成本）；命中才扫一次 entityPool（~1e4）。
 
@@ -101,7 +101,7 @@
 1. **Harmony 对 struct 实例方法的 `ref __instance` 写回**：`EnergyCap_Fuel/GenEnergyByFuel` 的 `ref PowerGeneratorComponent __instance` 是否真能改写 `genPool` 数组元素。若写不回，前缀仍能保证本次调用的计算正确（两个方法都会被前缀重设一遍），但组件里常驻值留在基准档——功率读数仍对，高燃料棒时耗料可能偏大（见测试步骤第 3 步）。
 2. **克隆源 prefab 原值**：日志会打印改动前 `genEnergyPerTick / useFuelPerTick / fuelMask`，用于核对 706 是否真继承 2210（人造恒星）、707 是否真继承 2211（微型聚变）。
 3. **私有 fuelMask=32 是否被原版其它逻辑误用**：已确认 `PowerSystemRenderer` 只看 `fuelMask==0`、`PowerSystem.Import` 只看 `==2`、`EnergyCap_Fuel` 只看 `==4`；`PowerSystem.cs:2033 fuelMask>1` 只影响动画分支（离子流样式），无功能影响。
-4. **蓝图粘贴提示时机**：非极点/超限蓝图现在在 `CheckBuildConditions` 阶段被拦（不落地），但 `CheckBuildConditionsPrestage` 阶段不会提前提示，玩家要先进入粘贴预览才看到失败。
+4. **蓝图粘贴提示时机**：已补 `CheckBuildConditionsPrestage`（stage 0 拦 + 把条件写进粘贴提示面板 + `[PowerPlants]` 日志，不再静默）；仍需实机确认面板文案（静态 `GetConditionText` 的帧级覆盖）与红框提示同时出现。
 5. **极点判定阈值**：2° 是设计文档建议值（`Mathf.Abs(dir.y) >= 0.9995f`），实际极点格点尺寸若不同，改 `PowerPlants.PoleMaxLatitudeDeg`。
 6. **旧存档/已在场实体不追溯**：组件参数在实体创建时从 prefabDesc 拷贝，改配置前已放的 2710/2711 仍是旧值，需拆除重建。
 7. 2711 只拦「2711 自身」，极点上的其它建筑（如黑洞/护盾）不冲突（未做占用检查）。

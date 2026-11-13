@@ -13,9 +13,9 @@
 | `MaterialReformerConsts.cs` | 常量：建筑/模型/核心物品/容量/节拍/功率/存档 magic |
 | `MaterialReformerConfig.cs` | BepInEx 配置：`Features/EnableMaterialReformer` 等 8 个键 |
 | `MaterialReformerMapping.cs` | 物品后继映射表（惰性生成、随 LDB 变化重建） |
-| `MaterialReformerState.cs` | 每台机器的运行时状态 + 每工厂状态容器 + 存档私有段的读写 |
+| `MaterialReformerState.cs` | 每台机器的运行时状态 + 每工厂状态容器 + 存档私有段 payload 的读写（由 Core 容器分派） |
 | `MaterialReformerLogic.cs` | 投料/取货/生产循环/功率/图标/诊断 |
-| `MaterialReformerPatches.cs` | 9 个 Harmony 补丁（投料 2 + 取货 2 + 注入器 1 + GameTick 1 + 存档 2 + UI 见下） |
+| `MaterialReformerPatches.cs` | 行为 Harmony 补丁（投料 2 + 取货 2 + 注入器 1 + GameTick 1 + UI 见下）+ `RegisterFactorySaveSection()` 向 `Core/FactorySaveSection` 注册 `MRFN` 工厂私有段（不再自己挂 `FactorySystem.Export/Import`） |
 | `MaterialReformerUI.cs` | `UIAssemblerWindow` 两处补丁：状态面板改写 + 拦截配方选择器 |
 | `MaterialReformerFeature.cs` | `Install/OnLoadingFinished`、PrefabDesc 幂等配置、自愈、配置与映射自检 |
 | `_ref/*.cs.txt` | 本次用到的反编译源码副本（`tools/game_src/` 拷贝，csproj 已排除编译） |
@@ -103,7 +103,11 @@ OK UIAssemblerWindow.OnSelectRecipeClick() -> Void（DeclaringType = UIAssembler
 ### 3.4 存档对称点
 
 - `FactorySystem.Export(BinaryWriter w)` L172 逐个 pool 写出；`Import(BinaryReader r)` L269 对称读入。
-- 二者是被 `PlanetFactory.Export/Import`（L8390 附近）顺序调用的独立段，**段后还有 `enemySystem` 等段且没有长度前缀** ⇒ 只能「在 `FactorySystem.Export` 末尾写、`FactorySystem.Import` 末尾读」，写多少读多少最安全。
+- 二者是被 `PlanetFactory.Export/Import`（L8390 附近）顺序调用的独立段，**段后还有 `enemySystem` 等段且没有长度前缀**。
+- **v0.5.1（P0 修复）**：不再由本特性自己 Postfix `FactorySystem.Export/Import`。2705 与 2706 原先各自追加段，
+  但两者补丁注册时机不同（`PatchAll` vs 运行时 `harmony.Patch`），不能保证写/读顺序一致，实测 0.2.0 读档坏档。
+  现统一由 `Core/FactorySaveSection` 容器接管：唯一补丁、固定注册顺序、读侧按 featureMagic（`MRFN`/`MDRV`）分派。
+  详见 `Core/IMPLEMENTATION-工厂存档容器.md`。
 - 不用 `AssemblerComponent.Export/Import` 存状态：其 `Export` 写 `(short)recipeId`，>32767 的配方 ID 会被截断；`Import` 又会按配方长度 `Array.Resize` 并按 ID 清零，**借 served/needs 存混装缓冲会被抹掉**。
 
 ---

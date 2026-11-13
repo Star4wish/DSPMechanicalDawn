@@ -4,21 +4,23 @@ using HarmonyLib;
 namespace DSPMechDawn.Features.ElementFurnace
 {
     /// <summary>
-    /// 2713 元素熔炉的诊断 / 兜底补丁。
+    /// 2713 元素熔炉的补丁层：兜底 ensure + 选择器过滤器改写 + 缓冲放大 + 诊断日志。
     ///
     /// 注意：这些补丁类由 Plugin.cs 的 `harmony.PatchAll(typeof(Plugin).Assembly)` 统一挂载，
     /// 不在这里重复 PatchAll（重复挂载会报重复补丁）。所有补丁体都被 try/catch 包住，
     /// 运行时异常只记日志，绝不影响游戏主循环。
     ///
-    /// 本文件不属于「配方选择逻辑改造」：选择过滤完全由原版 UIRecipePicker 按 ERecipeType 等值完成
-    /// （2713 的 prefabDesc.assemblerRecipeType = 20），所以这里只做三件事：
-    /// 1) 兜底 ensure（OnLoadingFinished 万一在 prefab 就绪前触发，或读到旧存档）；
-    /// 2) 诊断日志（选择器入口 / 装机配方），供 Lead 实机验证 grep；
-    /// 3) 推迟的配方清单核查（新增配方由 LDBTool PostAdd 在 onLoadingFinished 之后注入）。
+    /// v1.11-2713 新增/改动（2026-11-10）：
+    /// 1) `UIRecipePicker.Popup(..., ERecipeType)` 前缀：2713（filter==20）时把过滤器**改写成 Smelt** 再交给原版
+    ///    ⇒ 页①Smelt 层变成纯原版行为（遗迹开局能开工不再依赖私有字段反射，见 ElementFurnacePickerLayer）；
+    /// 2) `AssemblerComponent.UpdateNeeds` 后置：把 2713 的输入需求放大到「每类 100」（§10.5）；
+    /// 3) `AssemblerComponent.SetRecipe` 后置：把 Type=20 专属配方的 recipeType 改写成 Smelt（输出上限 ≈200，§10.5）。
+    /// 2/3 都是 `Features/ElementFurnace` 内的可选配置项，默认开、可单独关。
     /// </summary>
     internal static class ElementFurnacePatches
     {
         private static bool _loggedPickerOpen;
+        private static bool _loggedSmeltAccepted;
         private static bool _warnedException;
 
         private static void SafeLogError(string where, Exception e)
@@ -70,7 +72,7 @@ namespace DSPMechDawn.Features.ElementFurnace
         /// <summary>
         /// 点击「选择配方」按钮：兜底 ensure + 一次性诊断。
         /// 原版此处会读 itemProto.prefabDesc.assemblerRecipeType 作为 UIRecipePicker 的过滤器，
-        /// 所以必须保证 prefab 已配置成 20。
+        /// 所以必须保证 prefab 已配置成 20（随后由 Popup 前缀改写成 Smelt 打开）。
         /// </summary>
         [HarmonyPatch(typeof(UIAssemblerWindow), "OnSelectRecipeClick")]
         internal static class SelectRecipeClickPatch
@@ -95,30 +97,52 @@ namespace DSPMechDawn.Features.ElementFurnace
         }
 
         /// <summary>
-        /// UIRecipePicker.Popup(Vector2, Action&lt;RecipeProto&gt;, ERecipeType)：过滤器 == 20 时打一行日志，
-        /// 这是「2713 的选择器确实以 filter=20 打开」的可 grep 证据（普通熔炉是 filter=1，不会打印）。
+        /// `UIRecipePicker.Popup(Vector2, Action&lt;RecipeProto&gt;, ERecipeType)` 前缀：
+        /// - filter == 20（只有 2713 命中）→ 标记「这是元素熔炉的选择器」，并把过滤器改写成 Smelt；
+        ///   第 1 页因此由原版按 `filter == proto.Type` 原生填充全部已解锁 Smelt 配方（§10.4 冶炼层），
+        ///   页②的 14 条专属由 `ElementFurnacePickerLayer` 在 `RefreshIcons` 后置补入。
+        /// - 其它 filter（普通电弧熔炉 = Smelt、装配器 = Assemble）→ 清状态，本层完全不介入。
+        /// 这是「遗迹在白糖之前能开工」的可 grep 证据行。
         /// </summary>
         [HarmonyPatch(typeof(UIRecipePicker), "Popup",
             new Type[] { typeof(UnityEngine.Vector2), typeof(Action<RecipeProto>), typeof(ERecipeType) })]
         internal static class RecipePickerPopupPatch
         {
             [HarmonyPrefix]
-            private static void Prefix(ERecipeType _filter)
+            private static void Prefix(ref ERecipeType _filter)
             {
                 try
                 {
-                    if (!ElementFurnaceConfig.Enabled || !ElementFurnaceConfig.VerboseLog)
+                    if (!ElementFurnaceConfig.Enabled)
                     {
                         return;
                     }
-                    if ((byte)_filter != ElementFurnaceConsts.CustomRecipeType || _loggedPickerOpen)
+                    byte originalFilter = (byte)_filter;
+                    if (originalFilter != ElementFurnaceConsts.CustomRecipeType)
                     {
+                        ElementFurnacePickerLayer.OnOtherPickerOpening();
                         return;
                     }
-                    _loggedPickerOpen = true;
-                    Plugin.Log.LogInfo(string.Format(
-                        "[元素熔炉] 2713 配方选择器以 filter={0} 打开（原版 UIRecipePicker 按 proto.Type 等值过滤 ⇒ 只显示 Type={0} 配方；普通机器 filter=1 看不到它们）。",
-                        (byte)_filter));
+
+                    bool rewriteToSmelt = ElementFurnaceConfig.ShowSmeltRecipes;
+                    ElementFurnacePickerLayer.OnFurnacePickerOpening(rewriteToSmelt);
+                    if (rewriteToSmelt)
+                    {
+                        // 让原版用自己的等值过滤把「全部已解锁 Smelt 配方」铺满第 1 页（零反射）。
+                        _filter = (ERecipeType)ElementFurnaceConsts.SmeltRecipeType;
+                    }
+
+                    if (!_loggedPickerOpen && ElementFurnaceConfig.VerboseLog)
+                    {
+                        _loggedPickerOpen = true;
+                        Plugin.Log.LogInfo(string.Format(
+                            "[元素熔炉] 2713 配方选择器打开：filter={0} → {1}；页①由原版原生填充 Smelt 层，" +
+                            "页②由本层补 {2} 条 Type={3} 专属（数据层 GridIndex 2xxx）。",
+                            originalFilter,
+                            rewriteToSmelt ? "Smelt(1)" : "20（ShowSmeltRecipes=false，仅专属层）",
+                            ElementFurnaceConsts.SpecExclusiveRecipeIds.Length,
+                            ElementFurnaceConsts.CustomRecipeType));
+                    }
                 }
                 catch (Exception e)
                 {
@@ -128,8 +152,8 @@ namespace DSPMechDawn.Features.ElementFurnace
         }
 
         /// <summary>
-        /// AssemblerComponent.SetRecipe：Type=20 配方装上机器时打日志（验证输入输出/时间）。
-        /// 同时做一次延迟的配方清单核查。
+        /// `AssemblerComponent.SetRecipe` 后置：Type=20 配方装上机器时打日志（验证输入输出/时间），
+        /// 放大输出缓冲（§10.5 输出 200），并记录「Smelt 层在数据层本就放行」的证据（C 项）。
         /// </summary>
         [HarmonyPatch(typeof(AssemblerComponent), "SetRecipe")]
         internal static class AssemblerSetRecipePatch
@@ -145,10 +169,55 @@ namespace DSPMechDawn.Features.ElementFurnace
                     }
                     ElementFurnaceFeature.VerifyRecipeInventoryOnce();
                     ElementFurnaceFeature.LogRecipeSelected(__instance, recpId);
+
+                    // 输出缓冲放大（§10.5：200）——只对 2713 的 Type=20 专属配方生效。
+                    ElementFurnaceBuffers.ApplyOutputBuffer(ref __instance);
+
+                    // C 项证据：Smelt 层配方在数据层不需要任何补丁——原版 SetRecipe 不校验配方类型，
+                    // InsertInto 按物品 ID 匹配 requires，InternalUpdate 只按类型决定产物上限。
+                    if (!_loggedSmeltAccepted && ElementFurnaceConfig.VerboseLog && recpId > 0
+                        && ElementFurnaceBuffers.IsFurnaceAssembler(__instance))
+                    {
+                        RecipeProto proto = LDB.recipes != null ? LDB.recipes.Select(recpId) : null;
+                        if (proto != null && (byte)proto.Type == ElementFurnaceConsts.SmeltRecipeType)
+                        {
+                            _loggedSmeltAccepted = true;
+                            Plugin.Log.LogInfo(string.Format(
+                                "[元素熔炉] Smelt 层放行验证：2713 entity={0} 装上了普通冶炼配方 {1}「{2}」" +
+                                "（原版 SetRecipe/InsertInto/UpdateNeeds 均不校验配方类型 ⇒ 数据层可直接跑，" +
+                                "不需要 UI 补丁；这才是遗迹在白糖之前能开工的硬保证）。",
+                                __instance.entityId, recpId, proto.name));
+                        }
+                    }
                 }
                 catch (Exception e)
                 {
                     SafeLogError("AssemblerComponent.SetRecipe", e);
+                }
+            }
+        }
+
+        /// <summary>
+        /// `AssemblerComponent.UpdateNeeds` 后置：2713 的输入缓冲放大到「每类 100」（设计 §10.5）。
+        /// 只在 2713 上改 needs[]，其它装配器完全不受影响；每 tick 调用，实现保持零分配。
+        /// </summary>
+        [HarmonyPatch(typeof(AssemblerComponent), "UpdateNeeds")]
+        internal static class AssemblerUpdateNeedsPatch
+        {
+            [HarmonyPostfix]
+            private static void Postfix(ref AssemblerComponent __instance)
+            {
+                try
+                {
+                    if (!ElementFurnaceConfig.Enabled)
+                    {
+                        return;
+                    }
+                    ElementFurnaceBuffers.ApplyInputBuffer(ref __instance);
+                }
+                catch (Exception e)
+                {
+                    SafeLogError("AssemblerComponent.UpdateNeeds", e);
                 }
             }
         }

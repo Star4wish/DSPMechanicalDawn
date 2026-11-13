@@ -150,13 +150,31 @@ namespace DSPMechDawn
         private static void RegisterRecipes()
         {
             int okNew = 0;
+            int mappedCount = 0;
+            Plugin.Log.LogInfo(string.Format(
+                "配方运行期 ID 映射：文档 46000–46999 → 运行期 {0}+(ID−46000)（{1}–{2}），确保 <12000（IconSet 数组）且 <32767（存档/蓝图 short）",
+                MechDawnConst.RuntimeRecipeIdBase,
+                MechDawnConst.RuntimeRecipeIdBase + 1,
+                MechDawnConst.RuntimeRecipeIdBase + (MechDawnConst.DocRecipeIdMax - MechDawnConst.DocRecipeIdMin)));
             foreach (RecipeDef def in GeneratedRecipes.NewRecipes)
             {
                 try
                 {
                     ERecipeType type = (ERecipeType)(byte)def.Type;
+                    int runtimeId = MechDawnConst.MapRecipeId(def.Id);
+                    if (runtimeId != def.Id)
+                    {
+                        mappedCount++;
+                        // 只在注册前做一次冲突检查：目标 ID 已被原版/其它 MOD 占用时必须醒目标记（理论不会命中）。
+                        if (LDB.recipes.Select(runtimeId) != null)
+                        {
+                            Plugin.Log.LogError(string.Format(
+                                "[配方ID映射] 运行期 ID {0}（文档 {1}）已被占用，将覆盖注册；请检查其它 MOD 的配方号段。",
+                                runtimeId, def.Id));
+                        }
+                    }
                     RecipeProto proto = ProtoRegistry.RegisterRecipe(
-                        def.Id, type, def.Time, def.In, def.InCount, def.Out, def.OutCount,
+                        runtimeId, type, def.Time, def.In, def.InCount, def.Out, def.OutCount,
                         string.Empty, def.Tech, def.GridIndex, def.NameKey, string.Empty);
                     if (proto != null)
                     {
@@ -171,6 +189,7 @@ namespace DSPMechDawn
                     Plugin.Log.LogError(string.Format("注册配方 {0} 失败：{1}", def.Id, ex));
                 }
             }
+            Plugin.Log.LogInfo(string.Format("[配方ID映射] 已映射 {0} 条配方（文档 ID → 运行期 ID）", mappedCount));
 
             int okEdit = 0;
             foreach (RecipeEditDef def in GeneratedRecipes.Edits)
@@ -193,6 +212,21 @@ namespace DSPMechDawn
                 okNew, GeneratedRecipes.NewRecipes.Length, okEdit, GeneratedRecipes.Edits.Length));
         }
 
+        /// <summary>把一组「文档配方 ID」映射为运行期配方 ID（科技 UnlockRecipes / 调试显示用）。</summary>
+        private static int[] MapRecipeIds(int[] docIds)
+        {
+            if (docIds == null || docIds.Length == 0)
+            {
+                return docIds;
+            }
+            int[] mapped = new int[docIds.Length];
+            for (int i = 0; i < docIds.Length; i++)
+            {
+                mapped[i] = MechDawnConst.MapRecipeId(docIds[i]);
+            }
+            return mapped;
+        }
+
         // ------------------------------------------------------------------ techs
         private static void RegisterTechs()
         {
@@ -203,7 +237,7 @@ namespace DSPMechDawn
                 {
                     TechProto proto = ProtoRegistry.RegisterTech(
                         def.Id, def.NameKey, def.DescKey, def.ConclusionKey, def.Icon,
-                        def.Pre, def.Jellos, def.JelloRate, def.HashNeeded, def.Unlock,
+                        def.Pre, def.Jellos, def.JelloRate, def.HashNeeded, MapRecipeIds(def.Unlock),
                         new Vector2(def.X, def.Y));
                     if (proto != null)
                     {
@@ -316,7 +350,7 @@ namespace DSPMechDawn
             // 主菜单阶段 LDB 可能只是半初始化的空壳（Select 返回 null 且大量刷警告），
             // 只有 onLoadingFinished（LDBTool Post Loading 时）之后才是真正可用的数据。
             // 用"能否查到自己的第一条配方"作为就绪探针，不满足就静默等待下一帧。
-            if (!postLoadReached || newRecipeList.Count == 0 || LDB.recipes.Select(newRecipeList[0].Id) == null)
+            if (!postLoadReached || newRecipeList.Count == 0 || LDB.recipes.Select(MechDawnConst.MapRecipeId(newRecipeList[0].Id)) == null)
             {
                 return;
             }
@@ -404,6 +438,17 @@ namespace DSPMechDawn
             catch (Exception ex6)
             {
                 Plugin.Log.LogError("收尾阶段磁线圈工业改到 1981 失败：" + ex6);
+            }
+
+            // M1/M2/M3：配方行写了 Tech，但科技行的 UnlockRecipes 必须同步收进该配方，
+            // 否则新档研发完科技后配方仍锁定（运行期只认 TechProto.UnlockRecipes）。
+            try
+            {
+                AppendRecipeUnlocksToTechs();
+            }
+            catch (Exception ex7)
+            {
+                Plugin.Log.LogError("收尾阶段补全科技解锁清单失败：" + ex7);
             }
 
             try
@@ -533,6 +578,44 @@ namespace DSPMechDawn
             }
         }
 
+        /// <summary>
+        /// M1/M2/M3（数据审计 2026-11-10）：把「配方行写的解锁科技」同步进科技对象的 UnlockRecipes。
+        /// 运行期解锁只走 TechProto.UnlockRecipes（RecipeProto.preTech 只被 LDBTool 的读档补丁使用），
+        /// 所以单极替代配方 46189–46198 若不显式追加进原版科技，新档永远拿不到；
+        /// 46122–46124（科技 1967）、46030（1921）、46057（1914）同理由此闭环。
+        /// 已有的跳过，不制造重复项；Tech=0 的开局配方不处理（初始即解锁）。
+        /// </summary>
+        private static void AppendRecipeUnlocksToTechs(bool verbose = true)
+        {
+            int added = 0;
+            int touchedTechs = 0;
+            foreach (RecipeDef def in GeneratedRecipes.NewRecipes)
+            {
+                if (def.Tech <= 0)
+                {
+                    continue;
+                }
+                TechProto tech = LDB.techs.Select(def.Tech);
+                if (tech == null)
+                {
+                    continue;
+                }
+                List<int> merged = new List<int>(tech.UnlockRecipes ?? new int[0]);
+                if (merged.Contains(MechDawnConst.MapRecipeId(def.Id)))
+                {
+                    continue;
+                }
+                merged.Add(MechDawnConst.MapRecipeId(def.Id));
+                tech.UnlockRecipes = merged.ToArray();
+                added++;
+                touchedTechs++;
+            }
+            if (verbose)
+            {
+                Plugin.Log.LogInfo(string.Format("[解锁闭环] 配方→科技 UnlockRecipes 补入 {0} 条（涉及 {1} 个科技）", added, touchedTechs));
+            }
+        }
+
         private static int ApplyBuildingRecipeTypes(bool verbose = true)        {
             int applied = 0;
             foreach (ItemDef def in GeneratedItems.Buildings)
@@ -579,7 +662,7 @@ namespace DSPMechDawn
         {
             foreach (RecipeDef def in newRecipeList)
             {
-                RecipeProto proto = LDB.recipes.Select(def.Id);
+                RecipeProto proto = LDB.recipes.Select(MechDawnConst.MapRecipeId(def.Id));
                 if (proto == null)
                 {
                     Plugin.Log.LogWarning(string.Format("收尾时找不到新配方 {0}", def.Id));
@@ -591,7 +674,7 @@ namespace DSPMechDawn
 
             foreach (RecipeEditDef def in editRecipeList)
             {
-                RecipeProto proto = LDB.recipes.Select(def.Id);
+                RecipeProto proto = LDB.recipes.Select(MechDawnConst.MapRecipeId(def.Id));
                 if (proto == null)
                 {
                     Plugin.Log.LogWarning(string.Format("收尾时找不到原版配方 {0}", def.Id));
@@ -599,6 +682,12 @@ namespace DSPMechDawn
                 }
                 proto.Handcraft = def.Handcraft;
                 proto.Type = (ERecipeType)(byte)def.Type;
+                // §10.6 两页 UI：页号 = GridIndex/1000。专属配方统一放第 2 页（21xx），
+                // 第 1 页留给「全部 Smelt 配方」，由 ElementFurnacePickerLayer 补位。
+                if (def.GridIndex > 0)
+                {
+                    proto.GridIndex = def.GridIndex;
+                }
                 if (!string.IsNullOrEmpty(def.OrigName))
                 {
                     proto.Name = def.OrigName;
@@ -635,7 +724,7 @@ namespace DSPMechDawn
             int missingRecipes = 0;
             foreach (RecipeDef def in GeneratedRecipes.NewRecipes)
             {
-                if (LDB.recipes.Select(def.Id) == null)
+                if (LDB.recipes.Select(MechDawnConst.MapRecipeId(def.Id)) == null)
                 {
                     missingRecipes++;
                 }

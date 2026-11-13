@@ -6,3 +6,11 @@ C:\XCM\DSP MOD\DSP-MechDawn\obj\Release\DSP-MechDawn.AssemblyInfo.cs
 C:\XCM\DSP MOD\DSP-MechDawn\obj\Release\DSP-MechDawn.csproj.CoreCompileInputs.cache
 C:\XCM\DSP MOD\DSP-MechDawn\bin\Release\DSP-MechDawn.dll
 C:\XCM\DSP MOD\DSP-MechDawn\obj\Release\DSP-MechDawn.dll
+C:\WorkWork\DSP MOD\DSPMechanicalDawn\obj\Release\DSP-MechDawn.csproj.AssemblyReference.cache
+C:\WorkWork\DSP MOD\DSPMechanicalDawn\obj\Release\PluginInfo.cs
+C:\WorkWork\DSP MOD\DSPMechanicalDawn\obj\Release\DSP-MechDawn.GeneratedMSBuildEditorConfig.editorconfig
+C:\WorkWork\DSP MOD\DSPMechanicalDawn\obj\Release\DSP-MechDawn.AssemblyInfoInputs.cache
+C:\WorkWork\DSP MOD\DSPMechanicalDawn\obj\Release\DSP-MechDawn.AssemblyInfo.cs
+C:\WorkWork\DSP MOD\DSPMechanicalDawn\obj\Release\DSP-MechDawn.csproj.CoreCompileInputs.cache
+C:\WorkWork\DSP MOD\DSPMechanicalDawn\obj\Release\DSP-MechDawn.dll
+C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\DSP-MechDawn.dll

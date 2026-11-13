@@ -8,6 +8,42 @@
 
 ---
 
+## v0.5（2026-11-10）本轮改动摘要（**优先阅读**，旧段落中「伪发射/不落盘」的描述已作废）
+
+本轮针对审计 P0-2 做了 5 件事（详见同目录 `IMPLEMENTATION-20261110.md`）：
+
+1. **存档持久化（A，P0）**：新增 `MassDriverSaveState.cs`，把每台 2706 的
+   `cargoItemId/cargoCount/cargoInc/sailCount/targetPlanetId/targetStationId/brakeMode/launchPending/
+   sailCost/netTaken/冷却剩余/待发已等 tick/status` 写进工厂私有段（payload 版本 1，纯数据，无自带 magic）。
+   **挂载方式（v0.5.1）**：由 `Core/FactorySaveSection` 统一容器 `MDSE` 在 `FactorySystem.Export/Import`
+   上统一读写，`MDRV` 只是容器内的 featureMagic；不再每个特性各自 Postfix（0.2.0 的顺序错位坏档根因见
+   `Core/IMPLEMENTATION-工厂存档容器.md`）。读档按「工厂（星球）+ entityId」恢复；存档里有但实体已不存在的
+   记录会丢弃并打 warning。特性关闭时 write 回调返回空 → 容器跳过该段，读侧字节由容器消费，不影响对齐。
+2. **伪发射诚实化（D，P0）**：删除 v0.4 的 `OnMechanicalFallback`「假发射交付」。现在只在两种
+   **真实证据**下交付：① `ejector.fired` 上升沿；② 待发射中 `ejector.bulletCount` 归零
+   （原版只在真开火时自减，我们恒只写 1）。超过 180/1800 tick 仍无真发射 → 只打 warning +
+   状态 `LaunchBlocked`（等待发射窗口/受阻），不扣帆、不交付、不清弹体；到 `LaunchTimeoutTicks`
+   才取消并**全额退帆**（旧版只退 19 张、把 1 张记成损耗）。读档时若发现 `launchPending` 但
+   `bulletCount=0`，会补一次「已真实出膛」的交付（观测补偿，不是伪造）。
+3. **拆建筑返还缓冲（B）**：`TakeBackItemsInEntity` 后缀（正常拆除，原版已退 ejector 里那 1 张帆）
+   + `RemoveEntityWithComponents` 前缀（瞬间拆除/被敌人摧毁，原版 `ThrowItemsInEntity` 不含 ejector 子弹）。
+   帆/货通过 `Player.TryAddItemToPackage(..., throwTrash:true, entityId)` 回背包，背包满掉在机器位置。
+4. **取回接口（C）**：`PlanetFactory.PickFrom(int)` / `PickFrom(uint)` 前缀。原版弹射器要
+   `bulletCount>5` 才给帆，我们恒为 1 → 必须自接管。取回前若是待发射，先取消并把帆/网退回缓冲，
+   避免取货后仍按旧快照发货。devcmd `pick <entityId> [count]` 可直接验证。
+5. **真发射排障（E，探索）**：根因分析见本文件 §1.1/§2.3 + `IMPLEMENTATION-20261110.md` §5。
+   新增最小补丁：`EnsureLocalFrame` 在首次 Tick 检查 `ejector.localRot` 的本地 Y 是否等于地表法线
+   （DevConsole `build` 用 `Quaternion.LookRotation(Vector3.forward, dir)` 摆放时，只有玩家在
+   星球本地 z=0 经线上才相等；否则原版 5°–60° 仰角判定失真、永久 AngleLimit）。
+   偏差 >15° 时用 `Maths.SphericalRotation(ent.pos, 0f)` 校正 `ejector.localRot`（只影响瞄准判定，
+   不旋转模型；正常建造的建筑本地 Y=法线，不会被改）。
+
+> 作废条目：§2.3「修 B（机械兜底）」、§6 第 2 条「缓存不落盘」、§8 表格里「v0.4 机械兜底=假发射」、
+> §10 后续第 1 条，均已在本轮实现/移除。NOTES 其余历史内容（§1 引擎事实、§2.2 挂载点、§7 验证步骤）
+> 仍然有效，但 §7 的「机械兜底」预期日志改为「等待发射窗口/受阻」warning。
+
+---
+
 ## 0. 一页结论
 
 | 问题 | 结论 | 依据 |

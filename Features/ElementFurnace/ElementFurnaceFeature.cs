@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using HarmonyLib;
+using UnityEngine;
 
 namespace DSPMechDawn.Features.ElementFurnace
 {
@@ -9,13 +10,16 @@ namespace DSPMechDawn.Features.ElementFurnace
     /// 2713 元素熔炉特性入口（FeatureRegistry 反射调用 Install / OnLoadingFinished）。
     ///
     /// 路线（最省侵入，见 NOTES.md 的引擎取证）：
-    /// 1. 只把 2713 的 prefabDesc.assemblerRecipeType 改成 (ERecipeType)20（以及 isAssembler=true、4× 速度）。
+    /// 1. 只把 2713 的 prefabDesc 改成「自定义配方类型 20 的装配器」：
+    ///    assemblerRecipeType=(ERecipeType)20、isAssembler=true、assemblerSpeed=4×，
+    ///    并**显式收敛物理接口到 2 个**（slotPoses，§10.5 的「1 进 1 出」）。
     ///    → PlanetFactory 建机器时会创建 AssemblerComponent（PrefabDesc.isAssembler 的唯一判据就是 assemblerRecipeType != None）。
     ///    → 原版 UIAssemblerWindow.OnSelectRecipeClick 用 `itemProto.prefabDesc.assemblerRecipeType` 调
-    ///      UIRecipePicker.Popup(..., filter)，而 UIRecipePicker.RefreshIcons 里过滤是 `filter != ERecipeType.None && filter != proto.Type`
-    ///      ⇒ 过滤器 20 时只显示 Type=20 的配方，普通电弧熔炉（filter=1）完全看不到它们。**无需 harmony 修改选择器逻辑**。
+    ///      UIRecipePicker.Popup(..., filter)，2713 拿到 20；ElementFurnacePickerLayer 再把 20 改写成 Smelt 打开，
+    ///      于是页①=原版 Smelt 层、页②=本层补的 14 条 Type=20 专属。
     /// 2. AssemblerComponent.SetRecipe 不校验配方类型，InternalUpdate 只按配方类型决定产物堆积上限
-    ///    ⇒ Type=20 走 default 分支（19× 产物量），生产/投料/存档全部照常工作。
+    ///    ⇒ 数据层直接就能让 2713 跑 Smelt 配方（C 项：遗迹开局路径不依赖 UI 补丁）；
+    ///    Type=20 专属配方由本特性在 SetRecipe 后置把 recipeType 改写成 Smelt 以获得更大的输出上限（D 项）。
     /// 3. CommonAPI 的 AssemblerRecipeSystem 子模块**未加载**（Plugin.cs 的 CommonAPISubmoduleDependency 里没有它），
     ///    所以它的「拒绝未绑定 Type=20 配方」前缀与 UI transpiler 都不存在，不会与我们冲突。
     /// </summary>
@@ -26,8 +30,11 @@ namespace DSPMechDawn.Features.ElementFurnace
         private static bool _prefabConfigured;
         private static bool _warnedMissingItem;
         private static bool _warnedMissingPrefab;
+        private static bool _warnedSharedPrefab;
+        private static bool _warnedSlotPoses;
         private static bool _inventoryVerified;
         private static bool _inventoryWarned;
+        private static bool _inventoryPageWarned;
 
         internal static void Install(Harmony harmony)
         {
@@ -41,9 +48,11 @@ namespace DSPMechDawn.Features.ElementFurnace
                 }
 
                 Plugin.Log.LogInfo(string.Format(
-                    "{0} 特性已挂载：2713 接受 Type={1} 专属配方；工作速度 {2}×（assemblerSpeed={3}）。补丁由 Plugin 的 PatchAll 统一挂上。",
+                    "{0} 特性已挂载：2713 接受 Type={1} 专属配方；工作速度 {2}×（assemblerSpeed={3}）；" +
+                    "物理接口 {4} 个（slotPoses，1 进 1 出）；输入缓冲每类 {5}；输出缓冲走 Smelt 上限分支。",
                     Tag, ElementFurnaceConsts.CustomRecipeType, ElementFurnaceConfig.SpeedMultiplier,
-                    ElementFurnaceConsts.SpeedUnit * ElementFurnaceConfig.SpeedMultiplier));
+                    ElementFurnaceBuffers.FurnaceSpeed, ElementFurnaceConfig.TwoSlotInterface ? ElementFurnaceConsts.SlotPoseCount : 0,
+                    ElementFurnaceConfig.LargeInputBuffer ? ElementFurnaceConfig.InputBufferPerType : 0));
 
                 if (harmony == null)
                 {
@@ -78,7 +87,7 @@ namespace DSPMechDawn.Features.ElementFurnace
         }
 
         /// <summary>
-        /// 幂等地把 2713 的 PrefabDesc 改造成「自定义配方类型 20 的装配器」。
+        /// 幂等地把 2713 的 PrefabDesc 改造成「自定义配方类型 20 的装配器 + 2 个物理接口」。
         /// 可以从 OnLoadingFinished 调，也可以在 UI 补丁里作为兜底 lazy 调用（防止 prefab 尚未就绪或存档场景）。
         /// </summary>
         internal static bool EnsurePrefabConfigured(string reason)
@@ -117,9 +126,11 @@ namespace DSPMechDawn.Features.ElementFurnace
                     return false;
                 }
 
-                int desiredSpeed = ElementFurnaceConsts.SpeedUnit * ElementFurnaceConfig.SpeedMultiplier;
+                int desiredSpeed = ElementFurnaceBuffers.FurnaceSpeed;
                 bool changed = false;
                 ApplyToDesc(desc, desiredSpeed, ref changed);
+                // §10.5：物理接口显式收敛为 2 个（1 进 1 出）。与上面 3 个字段同一份 PrefabDesc，幂等。
+                ApplySlotPoses(desc, ref changed);
 
                 // ItemProto.prefabDesc 与 ModelProto.prefabDesc 正常是同一引用；若因某种原因不是，同步一次。
                 if (LDB.models != null)
@@ -128,6 +139,7 @@ namespace DSPMechDawn.Features.ElementFurnace
                     if (model != null && model.prefabDesc != null && !ReferenceEquals(model.prefabDesc, desc))
                     {
                         ApplyToDesc(model.prefabDesc, desiredSpeed, ref changed);
+                        ApplySlotPoses(model.prefabDesc, ref changed);
                     }
                 }
 
@@ -135,9 +147,11 @@ namespace DSPMechDawn.Features.ElementFurnace
                 {
                     _prefabConfigured = true;
                     Plugin.Log.LogInfo(string.Format(
-                        "{0} 已配置 2713：assemblerRecipeType={1}（原版 ERecipeType 里没有 20，属自定义值）、isAssembler={2}、assemblerSpeed={3}（{4}×）。来源：{5}",
+                        "{0} 已配置 2713：assemblerRecipeType={1}（原版 ERecipeType 里没有 20，属自定义值）、isAssembler={2}、" +
+                        "assemblerSpeed={3}（{4}×）、slotPoses={5}。来源：{6}",
                         Tag, (byte)desc.assemblerRecipeType, desc.isAssembler, desc.assemblerSpeed,
-                        desc.assemblerSpeed / (float)ElementFurnaceConsts.SpeedUnit, reason));
+                        desc.assemblerSpeed / (float)ElementFurnaceConsts.SpeedUnit,
+                        desc.slotPoses == null ? 0 : desc.slotPoses.Length, reason));
                 }
                 return true;
             }
@@ -168,6 +182,192 @@ namespace DSPMechDawn.Features.ElementFurnace
         }
 
         /// <summary>
+        /// §10.5「slotPoses = 2（1 进 1 出）」——把 2713 的分拣器挂点显式收敛到 2 个。
+        ///
+        /// 引擎事实（GameFull.cs L224653-224671 / L216994-217063）：
+        /// - `PrefabDesc.slotPoses` 由预制体的 `SlotConfig.insertPoses` 生成，长度 = 克隆源（2315 位面熔炉）的挂点数；
+        /// - 装配器投料时 `PlanetFactory.InsertInto` **按物品 ID 匹配 requires、忽略 slot 偏移**，
+        ///   所以 slotPoses 只决定「能挂几只分拣器、挂在哪」，改成 2 个不会破坏投料/取货逻辑。
+        ///
+        /// 做法（优先保证不崩、不破坏现有建造/分拣器行为）：
+        /// 1. 已经是 2 个 → 直接跳过（幂等）；
+        /// 2. 克隆源有 ≥2 个 → 挑**朝向最相反**（前后）的一对，保留原位置/朝向（最安全，坐标一定合法）；
+        /// 3. 克隆源 <2 个 → 按 `buildCollider` 的尺寸在机器前后各构造一个（位置 = 边缘 + 0.5 格，
+        ///    朝向 = 朝外；奇数/偶数尺寸布局都成立）。
+        /// 安全护栏：若 2713 的 PrefabDesc 竟然与克隆源（2315/194）是同一引用，放弃修改并告警，
+        /// 避免把原版位面熔炉也改成 2 口。
+        /// </summary>
+        private static void ApplySlotPoses(PrefabDesc desc, ref bool changed)
+        {
+            if (!ElementFurnaceConfig.TwoSlotInterface)
+            {
+                return;
+            }
+            try
+            {
+                Pose[] current = desc.slotPoses;
+                if (current != null && current.Length == ElementFurnaceConsts.SlotPoseCount)
+                {
+                    return; // 已达标（幂等：OnLoadingFinished / UI 兜底 / prefab 重建都会走到这里）
+                }
+                if (IsSharedWithSourcePrefab(desc))
+                {
+                    if (!_warnedSharedPrefab)
+                    {
+                        _warnedSharedPrefab = true;
+                        Plugin.Log.LogWarning(string.Format(
+                            "{0} 2713 的 PrefabDesc 与克隆源 {1}/{2} 是同一引用，跳过 slotPoses 收敛" +
+                            "（避免把原版位面熔炉改成 2 口）。当前 slotPoses={3}。",
+                            Tag, ElementFurnaceConsts.SourceItemId, ElementFurnaceConsts.SourceModelId,
+                            current == null ? 0 : current.Length));
+                    }
+                    return;
+                }
+
+                string how = "从克隆源挑朝向相反的两点";
+                Pose[] pair = PickOppositePair(current);
+                if (pair == null)
+                {
+                    how = "按机器尺寸构造前后两点";
+                    pair = BuildSyntheticPair(desc, current);
+                }
+                if (pair == null || pair.Length != ElementFurnaceConsts.SlotPoseCount)
+                {
+                    if (!_warnedSlotPoses)
+                    {
+                        _warnedSlotPoses = true;
+                        Plugin.Log.LogWarning(Tag + " 2713 的 slotPoses 收敛失败（机器尺寸不可用？），保持原样。");
+                    }
+                    return;
+                }
+
+                desc.slotPoses = pair;
+                changed = true;
+                Plugin.Log.LogInfo(string.Format(
+                    "{0} 2713 物理接口 slotPoses：{1} 个 → {2} 个（1 进 1 出，设计 §10.5；来源：{3}）\r\n" +
+                    "    [0] 位置={4} 朝向={5}\r\n    [1] 位置={6} 朝向={7}",
+                    Tag, current == null ? 0 : current.Length, pair.Length, how,
+                    Fmt(pair[0].position), Fmt(pair[0].forward),
+                    Fmt(pair[1].position), Fmt(pair[1].forward)));
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError(Tag + " 配置 2713 slotPoses 失败（已隔离，保持原样）：" + e);
+            }
+        }
+
+        /// <summary>
+        /// 从克隆源的挂点里挑一对「朝向最相反（前后）、且间距足够」的点。
+        /// 打分 = 朝向相反度 × 100 + 水平间距；朝向相反度 = -dot(forward_i, forward_j)（相反 = +1）。
+        /// </summary>
+        private static Pose[] PickOppositePair(Pose[] source)
+        {
+            if (source == null || source.Length < 2)
+            {
+                return null;
+            }
+            int bestI = -1;
+            int bestJ = -1;
+            float bestScore = float.MinValue;
+            for (int i = 0; i < source.Length; i++)
+            {
+                Vector3 fi = source[i].forward;
+                Vector3 pi = source[i].position;
+                for (int j = i + 1; j < source.Length; j++)
+                {
+                    float opposite = -Vector3.Dot(fi, source[j].forward); // 相反 → +1
+                    float dx = pi.x - source[j].position.x;
+                    float dz = pi.z - source[j].position.z;
+                    float distance = Mathf.Sqrt(dx * dx + dz * dz);
+                    float score = opposite * 100f + distance;
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        bestI = i;
+                        bestJ = j;
+                    }
+                }
+            }
+            if (bestI < 0 || bestJ < 0)
+            {
+                return null;
+            }
+            Pose[] pair = new Pose[ElementFurnaceConsts.SlotPoseCount];
+            pair[0] = source[bestI];
+            pair[1] = source[bestJ];
+            return pair;
+        }
+
+        /// <summary>
+        /// 克隆源没有可用挂点时的兜底：按 `buildCollider` 在机器前后各造一个挂点。
+        /// 位置 = 边缘 + 0.5 格（3×3 的 ext=1.5 → 2.0；4×4 的 ext=2.0 → 2.5，都是相邻格中心）；
+        /// 朝向：+z 侧 identity、-z 侧 180°（分拣器朝机器外侧，Pose.forward 即外侧方向，见 GameFull.cs L140095-140102）。
+        /// </summary>
+        private static Pose[] BuildSyntheticPair(PrefabDesc desc, Pose[] source)
+        {
+            ColliderData collider = desc.buildCollider;
+            float halfZ = collider.ext.z;
+            if (halfZ < 0.01f)
+            {
+                halfZ = 1.5f; // 兜底按 3×3 机器
+            }
+            float offset = halfZ + 0.5f;
+            Vector3 center = collider.pos;
+            float y = 0f;
+            if (source != null && source.Length > 0)
+            {
+                y = source[0].position.y;
+            }
+            else if (collider.ext.y > 0.01f)
+            {
+                y = center.y - collider.ext.y; // 机器底面高度
+            }
+            if (Mathf.Abs(y) < 0.01f)
+            {
+                y = 0f;
+            }
+
+            Pose[] pair = new Pose[ElementFurnaceConsts.SlotPoseCount];
+            pair[0] = new Pose(new Vector3(center.x, y, center.z + offset), Quaternion.identity);
+            pair[1] = new Pose(new Vector3(center.x, y, center.z - offset), Quaternion.Euler(0f, 180f, 0f));
+            return pair;
+        }
+
+        /// <summary>安全护栏：确认 2713 的 PrefabDesc 不是克隆源（2315 物品 / 194 模型）的同一个对象。</summary>
+        private static bool IsSharedWithSourcePrefab(PrefabDesc desc)
+        {
+            try
+            {
+                if (LDB.items != null)
+                {
+                    ItemProto src = LDB.items.Select(ElementFurnaceConsts.SourceItemId);
+                    if (src != null && src.prefabDesc != null && ReferenceEquals(src.prefabDesc, desc))
+                    {
+                        return true;
+                    }
+                }
+                if (LDB.models != null)
+                {
+                    ModelProto model = LDB.models.Select(ElementFurnaceConsts.SourceModelId);
+                    if (model != null && model.prefabDesc != null && ReferenceEquals(model.prefabDesc, desc))
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch
+            {
+                // 护栏本身失败时按「未被共享」处理（后续 ApplySlotPoses 仍有 try/catch）。
+            }
+            return false;
+        }
+
+        private static string Fmt(Vector3 v)
+        {
+            return string.Format("({0:0.##},{1:0.##},{2:0.##})", v.x, v.y, v.z);
+        }
+
+        /// <summary>
         /// 打印当前 2713 的实际配置（Lead 实机验证时按关键字 grep 这一行即可）。
         /// </summary>
         internal static void DumpConfiguration(string reason)
@@ -185,10 +385,22 @@ namespace DSPMechDawn.Features.ElementFurnace
                     Plugin.Log.LogWarning(Tag + " 配置快照：物品/prefabDesc 不可用（" + reason + "）。");
                     return;
                 }
+                int slotCount = desc.slotPoses == null ? 0 : desc.slotPoses.Length;
                 Plugin.Log.LogInfo(string.Format(
-                    "{0} 配置快照（{1}）：item={2} model={3} buildIndex={4} assemblerRecipeType={5} isAssembler={6} assemblerSpeed={7}",
+                    "{0} 配置快照（{1}）：item={2} model={3} buildIndex={4} assemblerRecipeType={5} isAssembler={6} " +
+                    "assemblerSpeed={7} slotPoses={8}",
                     Tag, reason, ElementFurnaceConsts.ItemId, item.ModelIndex, item.BuildIndex,
-                    (byte)desc.assemblerRecipeType, desc.isAssembler, desc.assemblerSpeed));
+                    (byte)desc.assemblerRecipeType, desc.isAssembler, desc.assemblerSpeed, slotCount));
+
+                if (slotCount > 0)
+                {
+                    Pose p0 = desc.slotPoses[0];
+                    Pose p1 = slotCount > 1 ? desc.slotPoses[1] : p0;
+                    Plugin.Log.LogInfo(string.Format(
+                        "{0} 接口快照（{1}）：slotPoses[0]={2} 朝向{3}；slotPoses[1]={4} 朝向{5}（共 {6} 个，设计 §10.5 要求 2 个 = 1 进 1 出）",
+                        Tag, reason, Fmt(p0.position), Fmt(p0.forward),
+                        Fmt(p1.position), Fmt(p1.forward), slotCount));
+                }
 
                 if (ElementFurnaceConfig.PlanetWideDiagnostics)
                 {
@@ -202,9 +414,10 @@ namespace DSPMechDawn.Features.ElementFurnace
         }
 
         /// <summary>
-        /// 核查 LDB 里 Type=20 的配方清单。注意：新增配方（46163/46164）由 LDBTool 的 PostAdd 在
+        /// 核查 LDB 里 Type=20 的配方清单（14 条专属）与它们所在的配方页。
+        /// 注意：新增配方（46163/46164/46174–46177）由 LDBTool 的 PostAdd 在
         /// onLoadingFinished **之后**才注入，所以 OnLoadingFinished 时可能还没出现——此时只记一次提示，
-        /// 之后由 UI 补丁 lazy 重试，直到 10 条专属配方全部就位才打「核查通过」。
+        /// 之后由 UI 补丁 lazy 重试，直到 14 条专属配方全部就位才打「核查通过」。
         /// </summary>
         internal static void VerifyRecipeInventoryOnce()
         {
@@ -254,9 +467,43 @@ namespace DSPMechDawn.Features.ElementFurnace
 
                 _inventoryVerified = true;
                 Plugin.Log.LogInfo(string.Format(
-                    "{0} 专属配方核查通过：LDB 中 Type={1} 配方共 {2} 条 [{3}]；2713 专属 14 条里属于 Type20 的 {4} 条全部就位。",
-                    Tag, ElementFurnaceConsts.CustomRecipeType, customIds.Count,
-                    Join(customIds), ElementFurnaceConsts.SpecExclusiveRecipeIds.Length));
+                    "{0} 专属配方核查通过：LDB 中 Type={1} 配方共 {2} 条 [{3}]；2713 专属 14 条全部就位。",
+                    Tag, ElementFurnaceConsts.CustomRecipeType, customIds.Count, Join(customIds)));
+
+                // 附加核查：14 条专属的 GridIndex 是否落在页②（2xxx）——两页 UI 的前提（§10.6）。
+                int onPage2 = 0;
+                List<string> wrongPage = new List<string>();
+                for (int i = 0; i < ElementFurnaceConsts.SpecExclusiveRecipeIds.Length; i++)
+                {
+                    int id = ElementFurnaceConsts.SpecExclusiveRecipeIds[i];
+                    RecipeProto proto = LDB.recipes.Select(id);
+                    if (proto == null)
+                    {
+                        continue;
+                    }
+                    if (proto.GridIndex / 1000 == ElementFurnaceConsts.ExclusiveRecipePage)
+                    {
+                        onPage2++;
+                    }
+                    else
+                    {
+                        wrongPage.Add(id.ToString() + "@" + proto.GridIndex);
+                    }
+                }
+                if (wrongPage.Count == 0)
+                {
+                    Plugin.Log.LogInfo(string.Format(
+                        "{0} 配方分页核查通过：14/14 专属配方位于第 {1} 页（GridIndex 2xxx）⇒ 页①Smelt / 页②专属 成立。",
+                        Tag, ElementFurnaceConsts.ExclusiveRecipePage));
+                }
+                else if (!_inventoryPageWarned)
+                {
+                    _inventoryPageWarned = true;
+                    Plugin.Log.LogWarning(string.Format(
+                        "{0} 配方分页未达标：第 {1} 页 {2}/14 条；不在第 {1} 页的：{3}。" +
+                        "两页 UI 会退化为「第 1 页补专属」兼容模式，需要 Lead 把这 14 条 GridIndex 改到 2101–2114。",
+                        Tag, ElementFurnaceConsts.ExclusiveRecipePage, onPage2, JoinText(wrongPage)));
+                }
             }
             catch (Exception e)
             {
@@ -310,6 +557,20 @@ namespace DSPMechDawn.Features.ElementFurnace
         }
 
         private static string Join(List<int> values)
+        {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < values.Count; i++)
+            {
+                if (i > 0)
+                {
+                    sb.Append(", ");
+                }
+                sb.Append(values[i]);
+            }
+            return sb.ToString();
+        }
+
+        private static string JoinText(List<string> values)
         {
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < values.Count; i++)

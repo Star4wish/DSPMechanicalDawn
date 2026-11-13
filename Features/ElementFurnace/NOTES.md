@@ -3,6 +3,14 @@
 > 归属：`DSP-MechDawn/Features/ElementFurnace/`（本目录只依赖 Core/Data 已有接口，未修改任何他人文件）
 > 状态：MVP 已实现并通过编译（详见 §11 编译证据）；实机验证未做（Lead 独占游戏进程）。
 
+> ### ⚠️ v1.11-2713（2026-11-10）更新，本文 §1/§6/§10 的部分结论已被取代
+> 本轮按审计报告 P0-3 落地了四项硬契约，**请以 `IMPLEMENTATION-20261110.md` 为当前口径**，本文保留为历史取证记录：
+> - **A** 新增 `slotPoses = 2`（`ElementFurnaceFeature.ApplySlotPoses`，§10.5「1 进 1 出」）——本文 §6 未提，属新增。
+> - **B 两页 UI 改为「页①原生 / 页②补位」**：2713 的 `UIRecipePicker.Popup` filter 由 20 **改写为 Smelt** 打开 ⇒ 第 1 页（Smelt 层）由原版原生填充；第 2 页由 `RefreshIcons` 后置补 14 条 Type=20 专属（数据层 GridIndex 2101–2114 已就位）。本文 §6.1「Smelt 补进当前页」与 §2.4「filter=20 只显示 Type=20」已过时。
+> - **C** Smelt 层不再依赖 `UIRecipePicker` 四个私有字段名：`indexArray/protoArray` 按字段类型查找、页号由 `OnTypeButtonClick(int)` 实参捕获；且页①完全走原版等值过滤。本文 §5 第 4 条、§6.1 的反射说明已过时。
+> - **D** 新增输入缓冲每类 100（`UpdateNeeds` 后置）与输出 ≈200（Type=20 的 `recipeType` 改写为 Smelt 走上限分支）；本文 §6.3「缓冲深度 2 份 / 19×」已过时（关闭配置后才会回到该状态）。
+> - 本文 §11 的编译证据是 2026-11-08 的旧构建，本轮改动**尚未编译**（Lead 统一构建）。
+
 ---
 
 ## 1. 一句话结论

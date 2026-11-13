@@ -23,7 +23,9 @@ namespace DSPMechDawn.Features.MassDriver
                 MassDriverConfig.Init(Plugin.Instance != null ? Plugin.Instance.Config : null);
                 if (!MassDriverConfig.Enabled)
                 {
-                    Plugin.Log.LogInfo("[MassDriver] EnableMassDriver=false，跳过全部补丁");
+                    // 工厂私有段由 Core/FactorySaveSection 容器在 Plugin.Awake 里统一注册/读写，
+                    // 与这里的特性开关无关；这里只跳过 2706 的行为补丁。
+                    Plugin.Log.LogInfo("[MassDriver] EnableMassDriver=false：2706 行为停用（工厂私有段容器仍会对称读写）");
                     return;
                 }
                 MassDriverPatches.AttachPatches(harmony);

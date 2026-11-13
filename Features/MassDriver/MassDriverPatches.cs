@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Reflection;
 using HarmonyLib;
 
@@ -7,12 +8,22 @@ namespace DSPMechDawn.Features.MassDriver
     /// <summary>
     /// Harmony 补丁点（全部手工 Patch，类上不能带 [HarmonyPatch]，否则 Plugin 的 PatchAll 会重复挂载）。
     /// 只影响 protoId == 2706 的实体；原版 2311 弹射器路径完全走原逻辑。
+    ///
+    /// v0.5 新增（设计 §12.8.1 / §12.10.4 / E.1 P0-2）：
+    ///   · 工厂私有段：**不再自己挂 FactorySystem.Export/Import**，改由 `Core/FactorySaveSection`
+    ///     统一容器按固定顺序写、按 magic 分派读（本类只负责 `RegisterFactorySaveSection` 注册 MDRV 段）；
+    ///   · PlanetFactory.PickFrom ×2：玩家/分拣器从 2706 取回未发射的帆与货物（原版要求 bulletCount>5 才给帆，
+    ///     我们只喂 1 张，所以必须自己接管）；
+    ///   · PlanetFactory.TakeBackItemsInEntity / RemoveEntityWithComponents：拆除/销毁时返还缓冲；
+    ///     （原版 RemoveEntityWithComponents 只处理实体自带存储，自定义缓冲必须自己处理）。
+    /// 每个新补丁都是「方法找不到 → warning + 跳过」的 fail-soft，不会让整个插件加载失败。
     /// </summary>
     internal static class MassDriverPatches
     {
         /// <summary>
-        /// 挂载全部补丁。**方法名不能叫 Install**：FeatureRegistry 会扫描所有 DSPMechDawn.Features.* 静态类的
+        /// 挂载行为补丁。**方法名不能叫 Install**：FeatureRegistry 会扫描所有 DSPMechDawn.Features.* 静态类的
         /// `Install(Harmony)` 并自动调用，若这里也叫 Install 会被调用两次 → 补丁重复挂载。
+        /// 存档段补丁不在本类挂载（见 `RegisterFactorySaveSection`，由 Plugin.Awake 统一接入容器）。
         /// </summary>
         internal static void AttachPatches(Harmony harmony)
         {
@@ -25,6 +36,8 @@ namespace DSPMechDawn.Features.MassDriver
             TryPatchInsertIntoTyped(harmony);
             TryPatchSetInserterInsertTarget(harmony);
             TryPatchTickDrivers(harmony);
+            TryPatchPickFrom(harmony);
+            TryPatchDismantle(harmony);
         }
 
         private static MethodInfo Find(string where, Type type, string name, params Type[] args)
@@ -38,6 +51,22 @@ namespace DSPMechDawn.Features.MassDriver
             if (method == null)
             {
                 Plugin.Log.LogError("[MassDriver] 找不到补丁目标: " + where);
+            }
+            return method;
+        }
+
+        /// <summary>可选补丁用：找不到目标只 warning（游戏版本改签名时安全降级，不让插件加载失败）。</summary>
+        private static MethodInfo FindOptional(string where, Type type, string name, params Type[] args)
+        {
+            if (type == null)
+            {
+                Plugin.Log.LogWarning("[MassDriver] 找不到类型，跳过可选补丁: " + where);
+                return null;
+            }
+            MethodInfo method = AccessTools.Method(type, name, args);
+            if (method == null)
+            {
+                Plugin.Log.LogWarning("[MassDriver] 找不到补丁目标，跳过（功能降级，不影响加载）: " + where);
             }
             return method;
         }
@@ -195,6 +224,145 @@ namespace DSPMechDawn.Features.MassDriver
         }
 
         // ------------------------------------------------------------------
+        // E. 取回接口：PlanetFactory.PickFrom（两个重载）
+        //    原版弹射器分支要求 bulletCount > 5 才给帆；2706 恒为 0/1，玩家投错料时无法取回。
+        //    这里对 2706 接管 PickFrom，从自定义缓冲取 1 件（帆或货物）。
+        // ------------------------------------------------------------------
+        private static void TryPatchPickFrom(Harmony harmony)
+        {
+            try
+            {
+                MethodInfo target = FindOptional(
+                    "PlanetFactory.PickFrom(int entityId,...)",
+                    typeof(PlanetFactory),
+                    "PickFrom",
+                    typeof(int), typeof(int), typeof(int), typeof(int[]), typeof(byte).MakeByRefType(), typeof(byte).MakeByRefType());
+                HarmonyMethod prefix = Prefix(nameof(PickFromEntityPrefix));
+                if (target != null && prefix != null)
+                {
+                    harmony.Patch(target, prefix: prefix);
+                    Plugin.Log.LogInfo("[MassDriver] 已挂载 PlanetFactory.PickFrom(int) 前缀（从 2706 取回帆/货）");
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[MassDriver] 挂载 PickFrom(int) 失败（取回接口降级，不影响加载）: " + ex);
+            }
+            try
+            {
+                MethodInfo target = FindOptional(
+                    "PlanetFactory.PickFrom(uint ioTargetTypedId,...)",
+                    typeof(PlanetFactory),
+                    "PickFrom",
+                    typeof(uint), typeof(int), typeof(int), typeof(int[]), typeof(byte).MakeByRefType(), typeof(byte).MakeByRefType());
+                HarmonyMethod prefix = Prefix(nameof(PickFromTypedPrefix));
+                if (target != null && prefix != null)
+                {
+                    harmony.Patch(target, prefix: prefix);
+                    Plugin.Log.LogInfo("[MassDriver] 已挂载 PlanetFactory.PickFrom(uint) 前缀（分拣器从 2706 取回帆/货）");
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[MassDriver] 挂载 PickFrom(uint) 失败（取回接口降级，不影响加载）: " + ex);
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // B. 拆建筑返还缓冲：正常拆除走 TakeBackItemsInEntity（原版会把 ejector 里的 1 张帆退回），
+        //    瞬间拆除/被敌人摧毁走 RemoveEntityWithComponents（原版不会退 ejector 子弹）→ 两条都要接。
+        // ------------------------------------------------------------------
+        private static void TryPatchDismantle(Harmony harmony)
+        {
+            try
+            {
+                MethodInfo target = FindOptional(
+                    "PlanetFactory.TakeBackItemsInEntity",
+                    typeof(PlanetFactory),
+                    "TakeBackItemsInEntity",
+                    typeof(Player), typeof(int));
+                HarmonyMethod postfix = Postfix(nameof(TakeBackItemsInEntityPostfix));
+                if (target != null && postfix != null)
+                {
+                    harmony.Patch(target, postfix: postfix);
+                    Plugin.Log.LogInfo("[MassDriver] 已挂载 PlanetFactory.TakeBackItemsInEntity 后缀（正常拆除返还 2706 缓冲）");
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[MassDriver] 挂载 TakeBackItemsInEntity 失败（拆除返还降级，不影响加载）: " + ex);
+            }
+            try
+            {
+                MethodInfo target = FindOptional(
+                    "PlanetFactory.RemoveEntityWithComponents",
+                    typeof(PlanetFactory),
+                    "RemoveEntityWithComponents",
+                    typeof(int), typeof(bool));
+                HarmonyMethod prefix = Prefix(nameof(RemoveEntityWithComponentsPrefix));
+                if (target != null && prefix != null)
+                {
+                    harmony.Patch(target, prefix: prefix);
+                    Plugin.Log.LogInfo("[MassDriver] 已挂载 PlanetFactory.RemoveEntityWithComponents 前缀（瞬间拆除/摧毁返还 2706 缓冲）");
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[MassDriver] 挂载 RemoveEntityWithComponents 失败（拆除返还降级，不影响加载）: " + ex);
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // A. 工厂私有段（magic `MDRV`）：交给 Core/FactorySaveSection 统一容器
+        //    容器是**唯一**挂 FactorySystem.Export/Import 的地方；本类只注册「怎么写 / 怎么读」。
+        //    这样 2705/2706 两段的写出顺序固定、读侧按 magic 分派，与补丁注册时机无关
+        //    （0.2.0 的顺序错位坏档根因见 Core/FactorySaveSection.cs 注释）。
+        // ------------------------------------------------------------------
+        internal static void RegisterFactorySaveSection()
+        {
+            try
+            {
+                FactorySaveSection.Register(
+                    MassDriverSaveConsts.SaveMagic,
+                    "MassDriver(2706)",
+                    delegate(BinaryWriter w, FactorySystem fs)
+                    {
+                        if (!MassDriverConfig.Enabled)
+                        {
+                            return;
+                        }
+                        MassDriverSave.Write(w, fs);
+                    },
+                    delegate(BinaryReader r, FactorySystem fs)
+                    {
+                        string reason;
+                        bool ok = MassDriverSave.TryRead(r, fs, out reason);
+                        if (ok)
+                        {
+                            Plugin.Log.LogInfo("[MassDriver] 存档私有段：" + reason);
+                        }
+                        else
+                        {
+                            Plugin.Log.LogInfo("[MassDriver] 存档私有段未读取（" + reason + "），按空状态启动");
+                        }
+                    });
+                // 同一进程内重新读档时，2706 的全局 DriverState 字典要先清掉本星球的残留；
+                // 容器在解析任何特性段之前、且无论本档有没有 MDRV 段都会回调 → 也能覆盖「本档没存 2706 段」的情况。
+                FactorySaveSection.RegisterImportBegin(delegate(FactorySystem fs)
+                {
+                    if (fs != null && fs.planet != null)
+                    {
+                        MassDriverCore.ClearPlanet(fs.planet.id);
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[MassDriver] 注册工厂私有段失败（存档降级，不影响加载）: " + ex);
+            }
+        }
+
+        // ------------------------------------------------------------------
         // 补丁方法（参数按名字与目标签名绑定）
         // ------------------------------------------------------------------
 
@@ -315,5 +483,141 @@ namespace DSPMechDawn.Features.MassDriver
         {
             MassDriverCore.OnFixedUpdate();
         }
+
+        // ------------------------------------------------------------------
+        // E. 取回接口（PickFrom）
+        // ------------------------------------------------------------------
+
+        private static bool PickFromEntityPrefix(
+            PlanetFactory __instance,
+            int entityId,
+            int filter,
+            int[] needs,
+            ref byte stack,
+            ref byte inc,
+            ref int __result)
+        {
+            stack = 1;
+            inc = 0;
+            try
+            {
+                int itemId;
+                if (!MassDriverCore.TryPickFrom(__instance, entityId, filter, needs, out itemId, out stack, out inc))
+                {
+                    return true;
+                }
+                __result = itemId;
+                return false;
+            }
+            catch (Exception ex)
+            {
+                MassDriverCore.LogErrorThrottled(0, "PickFromEntityPrefix", ex);
+                return true;
+            }
+        }
+
+        private static bool PickFromTypedPrefix(
+            PlanetFactory __instance,
+            uint ioTargetTypedId,
+            int filter,
+            int[] needs,
+            ref byte stack,
+            ref byte inc,
+            ref int __result)
+        {
+            stack = 1;
+            inc = 0;
+            try
+            {
+                uint targetType = ioTargetTypedId & (uint)EFactoryIOTargetType.TypeMask;
+                if (targetType != (uint)EFactoryIOTargetType.Ejector)
+                {
+                    return true;
+                }
+                int ejectorId = (int)(ioTargetTypedId & (uint)EFactoryIOTargetType.IdMask);
+                if (ejectorId <= 0 || __instance == null || __instance.factorySystem == null || __instance.factorySystem.ejectorPool == null)
+                {
+                    return true;
+                }
+                FactorySystem fs = __instance.factorySystem;
+                if (ejectorId >= fs.ejectorCursor || fs.ejectorPool[ejectorId].id != ejectorId)
+                {
+                    return true;
+                }
+                int entityId = fs.ejectorPool[ejectorId].entityId;
+                int itemId;
+                if (!MassDriverCore.TryPickFrom(__instance, entityId, filter, needs, out itemId, out stack, out inc))
+                {
+                    return true;
+                }
+                __result = itemId;
+                return false;
+            }
+            catch (Exception ex)
+            {
+                MassDriverCore.LogErrorThrottled(0, "PickFromTypedPrefix", ex);
+                return true;
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // B. 拆建筑 / 被摧毁时返还缓冲
+        // ------------------------------------------------------------------
+
+        private static void TakeBackItemsInEntityPostfix(PlanetFactory __instance, Player player, int entityId)
+        {
+            try
+            {
+                if (__instance == null || __instance.entityPool == null)
+                {
+                    return;
+                }
+                if (entityId <= 0 || entityId >= __instance.entityCursor || __instance.entityPool[entityId].id != entityId)
+                {
+                    return;
+                }
+                if (__instance.entityPool[entityId].protoId != (short)MassDriverConsts.DriverItemId)
+                {
+                    return;
+                }
+                // 原版 TakeBackItemsInEntity 里已经调过 TakeBackItems_Ejector，把 ejector.bulletCount=1 的
+                // 那 1 张真帆退回玩家了 → 这里只退「缓冲帆 + 本次装填帆 - 那 1 张」
+                MassDriverCore.RefundOnRemove(__instance, entityId, true);
+            }
+            catch (Exception ex)
+            {
+                MassDriverCore.LogErrorThrottled(0, "TakeBackItemsInEntityPostfix", ex);
+            }
+        }
+
+        private static void RemoveEntityWithComponentsPrefix(PlanetFactory __instance, int id, bool returnItems)
+        {
+            try
+            {
+                if (__instance == null || __instance.entityPool == null)
+                {
+                    return;
+                }
+                if (id <= 0 || id >= __instance.entityCursor || __instance.entityPool[id].id != id)
+                {
+                    return;
+                }
+                if (__instance.entityPool[id].protoId != (short)MassDriverConsts.DriverItemId)
+                {
+                    return;
+                }
+                // 正常拆除路径：状态已在 TakeBackItemsInEntity 后缀里退还并注销 → 这里是 no-op。
+                // 瞬间拆除 / 被敌人摧毁路径：ThrowItemsInEntity 不含 ejector 子弹，必须由我们整组退还。
+                MassDriverCore.RefundOnRemove(__instance, id, returnItems);
+            }
+            catch (Exception ex)
+            {
+                MassDriverCore.LogErrorThrottled(0, "RemoveEntityWithComponentsPrefix", ex);
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // A. 存档私有段 → 见本文件上方的 RegisterFactorySaveSection（由 Core/FactorySaveSection 容器统一读写）
+        // ------------------------------------------------------------------
     }
 }

@@ -72,6 +72,16 @@ namespace DSPMechDawn.Features.Worldgen
         private static bool _done;
         private static bool _catalogLogged;
 
+        // ---- P0：本 MOD 存档的读档重建（见 WorldgenSaveFlag / IMPLEMENTATION-读档重建.md）----
+        /// <summary>本会话最近一次「固定 6 轨重建」是否成功（写存档标记时用它判断 fixedLayout）。</summary>
+        internal static bool LastRebuildSucceeded;
+
+        /// <summary>本会话最近一次重建的行星数（成功时 = TrackCount）。</summary>
+        internal static int LastRebuiltPlanetCount;
+
+        /// <summary>本会话最近一次重建是否由读档标记强制触发（当前 Enabled=false 也会重建，保证匹配存档）。</summary>
+        internal static bool LastRebuildWasForced;
+
         internal static void Configure(bool enabled, string themeOverrides, bool moveAsterBelt)
         {
             Enabled = enabled;
@@ -79,10 +89,16 @@ namespace DSPMechDawn.Features.Worldgen
             _moveAsterBelt = moveAsterBelt;
         }
 
-        /// <summary>每次新建宇宙开始时调用：清掉「已重建」标记，保证同一进程内第二次开新档也会重建。</summary>
+        /// <summary>
+        /// 每次 CreateGalaxy 开始时调用（开新档与读档都走）：清掉「已重建」标记与上次重建结果，
+        /// 保证同一进程内第二次开档/读档都会重新判定并重建。
+        /// </summary>
         internal static void OnNewUniverseStarting()
         {
             _done = false;
+            LastRebuildSucceeded = false;
+            LastRebuiltPlanetCount = 0;
+            LastRebuildWasForced = false;
         }
 
         /// <summary>供日志/NOTES 使用的布局摘要。</summary>
@@ -113,7 +129,23 @@ namespace DSPMechDawn.Features.Worldgen
         /// </summary>
         internal static void Rebuild(StarData star, GameDesc gameDesc)
         {
-            if (!Enabled || _done)
+            RebuildInternal(star, gameDesc, false);
+        }
+
+        /// <summary>
+        /// 读档用：按存档标记强制重建固定 6 轨。即使当前 Worldgen.FixedBirthSystem=false 也要重建——
+        /// 存档里的 runtime 数据是 6 轨形状，少建两颗行星会让 ImportRuntimeData 找不到 astroId 而字节错位坏档。
+        /// </summary>
+        internal static void RebuildForSavedLayout(StarData star, GameDesc gameDesc)
+        {
+            RebuildInternal(star, gameDesc, true);
+        }
+
+        private static void RebuildInternal(StarData star, GameDesc gameDesc, bool forceForSavedLayout)
+        {
+            LastRebuildSucceeded = false;
+            LastRebuildWasForced = forceForSavedLayout;
+            if ((!forceForSavedLayout && !Enabled) || _done)
             {
                 return;
             }
@@ -279,6 +311,15 @@ namespace DSPMechDawn.Features.Worldgen
                 Plugin.Log.LogInfo(string.Format(
                     "[Worldgen] 出生星球（地中海）id={0}；galaxy.birthPlanetId 会在 CreateGalaxy 末尾按「Birth 分布主题」重新扫描确定。",
                     birthId));
+            }
+
+            LastRebuildSucceeded = true;
+            LastRebuiltPlanetCount = star.planetCount;
+            if (forceForSavedLayout)
+            {
+                Plugin.Log.LogInfo(string.Format(
+                    "[Worldgen] 读档：按存档标记重建固定 6 轨完成（当前 ThemeOverrides=\"{0}\"；若改过主题/矿表配置，星球主题与矿脉可能与存档时不同——矿脉以存档工厂数据为准）。",
+                    _themeOverrides));
             }
         }
 

@@ -12,8 +12,8 @@ namespace DSPMechDawn
 {
     /// <summary>
     /// 开发期命令通道（默认开启，仅本地开发用；发布前可关）。
-    /// 工作方式：MOD 每秒轮询 C:\XCM\DSP MOD\_analysis\devcmd.txt，逐行执行命令，
-    /// 结果追加到 _analysis\devout.txt 并删除命令文件。这样没有鼠标/键盘也能实机验证：
+    /// 工作方式：MOD 每秒轮询开发目录下的 devcmd.txt，逐行执行命令，
+    /// 结果追加到同目录 devout.txt 并删除命令文件。这样没有鼠标/键盘也能实机验证：
     /// 截图、给物品、解锁科技、放置建筑、导出 LDB 内容、打印电网出力等。
     /// 命令（每行一条，参数用空格分隔）：
     ///   shot [绝对路径]
@@ -32,14 +32,27 @@ namespace DSPMechDawn
     /// </summary>
     internal static class DevConsole
     {
-        internal const string CommandPath = @"C:\XCM\DSP MOD\_analysis\devcmd.txt";
-        internal const string OutputPath = @"C:\XCM\DSP MOD\_analysis\devout.txt";
+        /// <summary>
+        /// 开发目录（命令通道 / 截图 / LDB 导出的落盘位置）。解析优先级：
+        /// ① 配置 [Dev] DevDir；② 环境变量 MECHDAWN_DEV_DIR；③ 插件目录下 _dev（跨机器可用，自动创建）。
+        /// 早期版本把路径硬编码成某台机器的 C:\XCM\DSP MOD\_analysis，换机后命令通道静默失效；
+        /// 现在默认落在插件自己的目录里，脚本按 DLL 所在位置即可定位，不再依赖工作区路径。
+        /// </summary>
+        internal static string DevDir { get; private set; }
+
+        internal static string CommandPath { get { return Path.Combine(DevDir, "devcmd.txt"); } }
+
+        internal static string OutputPath { get { return Path.Combine(DevDir, "devout.txt"); } }
 
         private static ConfigEntry<bool> enabledEntry;
+        private static ConfigEntry<string> devDirEntry;
         private static float nextPoll;
 
-        /// <summary>诊断用：FactorySystem.GameTick(long,bool) 的 Postfix 触发计数。</summary>
+        /// <summary>诊断用：FactorySystem.GameTick(long,bool) 的 Postfix 触发计数（单线程/非并行路径）。</summary>
         private static long _gameTickPostfixCount;
+
+        /// <summary>诊断用：GameLogic.FactorySystemFacilityGameTick_Parallel 的 Postfix 触发计数（默认多线程路径）。</summary>
+        private static long _factoryTickParallelCount;
 
         [HarmonyPatch(typeof(FactorySystem), "GameTick", new Type[] { typeof(long), typeof(bool) })]
         private static class DebugGameTickProbe
@@ -51,10 +64,36 @@ namespace DSPMechDawn
             }
         }
 
+        /// <summary>
+        /// 本机默认开启多线程工厂更新，此时走的是 GameLogic.FactorySystemFacilityGameTick_Parallel，
+        /// 串行 FactorySystem.GameTick 不会被调用（实测计数恒 0），所以两条路径都要探。
+        /// </summary>
+        [HarmonyPatch(typeof(GameLogic), "FactorySystemFacilityGameTick_Parallel", new Type[] { typeof(int), typeof(int) })]
+        private static class DebugFactoryTickParallelProbe
+        {
+            [HarmonyPostfix]
+            private static void Postfix()
+            {
+                System.Threading.Interlocked.Increment(ref _factoryTickParallelCount);
+            }
+        }
+
         internal static void Init(ConfigFile config)
         {
             enabledEntry = config.Bind("Dev", "EnableDevConsole", true,
-                "开发期命令通道：读取 _analysis\\devcmd.txt 执行调试命令。仅开发自测用。");
+                "开发期命令通道：读取开发目录下的 devcmd.txt 执行调试命令。仅开发自测用。");
+            devDirEntry = config.Bind("Dev", "DevDir", string.Empty,
+                "开发期命令通道目录（留空 = 环境变量 MECHDAWN_DEV_DIR，再留空 = 插件目录下 _dev）。");
+            DevDir = ResolveDevDir(devDirEntry.Value);
+            try
+            {
+                Directory.CreateDirectory(DevDir);
+                Plugin.Log.LogInfo("[Dev] 命令通道目录：" + DevDir);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[Dev] 无法创建命令通道目录 " + DevDir + "：" + ex.Message);
+            }
 
             ConfigEntry<bool> backgroundEntry = config.Bind("Dev", "RunInBackground", true,
                 "开发期：强制 Application.runInBackground=true，窗口失焦时游戏主循环仍然推进（无人值守自动化测试必需）。");
@@ -63,6 +102,32 @@ namespace DSPMechDawn
                 UnityEngine.Application.runInBackground = true;
                 Plugin.Log.LogInfo("[Dev] 已开启后台运行（Application.runInBackground=true），失焦不暂停。");
             }
+        }
+
+        private static string ResolveDevDir(string configured)
+        {
+            if (!string.IsNullOrWhiteSpace(configured))
+            {
+                return configured.Trim();
+            }
+            string env = Environment.GetEnvironmentVariable("MECHDAWN_DEV_DIR");
+            if (!string.IsNullOrWhiteSpace(env))
+            {
+                return env.Trim();
+            }
+            string pluginDir = null;
+            try
+            {
+                pluginDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+            }
+            catch
+            {
+            }
+            if (string.IsNullOrEmpty(pluginDir))
+            {
+                pluginDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "BepInEx", "plugins", "DSP-MechDawn");
+            }
+            return Path.Combine(pluginDir, "_dev");
         }
 
         internal static void Tick()
@@ -220,8 +285,28 @@ namespace DSPMechDawn
                     break;
                 case "tickdebug":
                     output.AppendLine(string.Format(
-                        "  GameTick(long,bool) 后缀触发次数={0}，GameMain.gameTick={1}",
-                        System.Threading.Interlocked.Read(ref _gameTickPostfixCount), GameMain.gameTick));
+                        "  GameTick(long,bool) 后缀触发={0}，FactorySystemFacilityGameTick_Parallel 后缀触发={1}，GameMain.gameTick={2}",
+                        System.Threading.Interlocked.Read(ref _gameTickPostfixCount),
+                        System.Threading.Interlocked.Read(ref _factoryTickParallelCount),
+                        GameMain.gameTick));
+                    break;
+                case "save":
+                    SaveGame(parts, output);
+                    break;
+                case "load":
+                    LoadGame(parts, output);
+                    break;
+                case "remove":
+                    RemoveEntity(parts, output);
+                    break;
+                case "station":
+                    CreateStation(parts, output);
+                    break;
+                case "guardtest":
+                    GuardTest(parts, output);
+                    break;
+                case "placeat":
+                    PlaceAtLatitude(parts, output);
                     break;
                 default:
                     output.AppendLine("  [未知命令] " + command);
@@ -233,7 +318,7 @@ namespace DSPMechDawn
         {
             string path = !string.IsNullOrEmpty(rest)
                 ? rest
-                : Path.Combine(@"C:\XCM\DSP MOD\_analysis", "shot_" + DateTime.Now.ToString("HHmmss") + ".png");
+                : Path.Combine(DevDir, "shot_" + DateTime.Now.ToString("HHmmss") + ".png");
             ScreenCapture.CaptureScreenshot(path);
             output.AppendLine("  截图：" + path);
             Plugin.Log.LogInfo("[Dev] 截图：" + path);
@@ -260,7 +345,7 @@ namespace DSPMechDawn
         {
             if (string.IsNullOrEmpty(path))
             {
-                path = Path.Combine(@"C:\XCM\DSP MOD\_analysis", "ldb_dump.txt");
+                path = Path.Combine(DevDir, "ldb_dump.txt");
             }
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("items=" + LDB.items.dataArray.Length + " recipes=" + LDB.recipes.dataArray.Length
@@ -299,7 +384,13 @@ namespace DSPMechDawn
             for (int i = 0; i < LDB.recipes.dataArray.Length; i++)
             {
                 RecipeProto recipe = LDB.recipes.dataArray[i];
-                if (recipe == null || (recipe.ID < 46000 && recipe.ID > 200))
+                if (recipe == null)
+                {
+                    continue;
+                }
+                int docId = MechDawnConst.UnmapRecipeId(recipe.ID);
+                bool isOurs = docId != recipe.ID;
+                if (!isOurs && recipe.ID > 200)
                 {
                     continue;
                 }
@@ -635,7 +726,8 @@ namespace DSPMechDawn
                 return;
             }
             int entityId = int.Parse(parts[1]);
-            int recipeId = int.Parse(parts[2]);
+            int rawRecipeId = int.Parse(parts[2]);
+            int recipeId = ResolveRecipeIdArg(rawRecipeId);
             PlanetFactory factory = planet.factory;
             if (entityId <= 0 || entityId >= factory.entityCursor || factory.entityPool[entityId].id != entityId)
             {
@@ -1170,17 +1262,24 @@ namespace DSPMechDawn
             }
         }
 
+        /// <summary>开发命令里允许写文档配方 ID（46xxx），自动映射到运行期 ID（8001–8198）。</summary>
+        private static int ResolveRecipeIdArg(int id)
+        {
+            return MechDawnConst.MapRecipeId(id);
+        }
+
         private static void DumpRecipeArg(string[] parts, StringBuilder output)
         {
-            int id = int.Parse(parts[1]);
+            int rawId = int.Parse(parts[1]);
+            int id = ResolveRecipeIdArg(rawId);
             RecipeProto recipe = LDB.recipes.Select(id);
             if (recipe == null)
             {
-                output.AppendLine("  配方不存在：" + id);
+                output.AppendLine("  配方不存在：" + rawId + (id != rawId ? "（映射后 " + id + "）" : string.Empty));
                 return;
             }
-            output.AppendLine(string.Format("  {0} | {1} type={2} time={3} hand={4} nonProductive={5} grid={6}",
-                id, recipe.Name, recipe.Type, recipe.TimeSpend, recipe.Handcraft, recipe.NonProductive, recipe.GridIndex));
+            output.AppendLine(string.Format("  {0}（文档 ID {1}） | {2} type={3} time={4} hand={5} nonProductive={6} grid={7}",
+                id, MechDawnConst.UnmapRecipeId(id), recipe.Name, recipe.Type, recipe.TimeSpend, recipe.Handcraft, recipe.NonProductive, recipe.GridIndex));
             output.AppendLine("  in: " + JoinIds(recipe.Items, recipe.ItemCounts));
             output.AppendLine("  out: " + JoinIds(recipe.Results, recipe.ResultCounts));
         }
@@ -1277,6 +1376,262 @@ namespace DSPMechDawn
                 return string.Empty;
             }
             return string.Join(",", Array.ConvertAll(values, v => v.ToString()));
+        }
+
+        // ------------------------------------------------------------------ 存档/拆除/物流塔（开发期）
+
+        /// <summary>开发期：直接存档到指定名字（不含 .dsv），用于验证存档段（2705/2706/遗迹标志）。</summary>
+        private static void SaveGame(string[] parts, StringBuilder output)
+        {
+            if (parts.Length < 2)
+            {
+                output.AppendLine("  用法：save <存档名>");
+                return;
+            }
+            string name = parts[1];
+            try
+            {
+                bool ok = GameSave.SaveCurrentGame(name);
+                output.AppendLine("  SaveCurrentGame(" + name + ") -> " + ok);
+                Plugin.Log.LogWarning("[Dev] 已存盘：" + name + " ok=" + ok);
+            }
+            catch (Exception ex)
+            {
+                output.AppendLine("  存档异常：" + ex);
+            }
+        }
+
+        /// <summary>开发期：载入指定存档（不含 .dsv）。仅在主菜单有效——游戏内直接 StartGame 会卡在
+        /// GameMain.isNull（引擎不支持热读档）；游戏内请用 [Dev] AutoLoadSave=名字 后重启游戏。</summary>
+        private static void LoadGame(string[] parts, StringBuilder output)
+        {
+            if (parts.Length < 2)
+            {
+                output.AppendLine("  用法：load <存档名>");
+                return;
+            }
+            string name = parts[1];
+            if (GameMain.instance != null && GameMain.data != null && GameMain.data.galaxy != null)
+            {
+                output.AppendLine("  游戏内直接读档不受引擎支持（会卡在 GameMain.isNull）。");
+                output.AppendLine("  请改用：[Dev] AutoLoadSave=" + name + "，然后重启游戏（dev-loop restart）。");
+                return;
+            }
+            try
+            {
+                GameDesc desc = GameSave.LoadGameDesc(name);
+                if (desc == null)
+                {
+                    output.AppendLine("  找不到存档：" + name);
+                    return;
+                }
+                DSPGame.WillEnableSandboxTools = desc.isSandboxMode;
+                DSPGame.LoadWithGoalLevel = desc.goalLevel;
+                DSPGame.StartGame(name);
+                output.AppendLine("  已请求载入存档：" + name);
+                Plugin.Log.LogWarning("[Dev] 已请求读档：" + name);
+            }
+            catch (Exception ex)
+            {
+                output.AppendLine("  读档异常：" + ex);
+            }
+        }
+
+        /// <summary>开发期：拆除实体（走引擎 RemoveEntityWithComponents，会触发各特性的拆除返还补丁）。</summary>
+        private static void RemoveEntity(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上。");
+                return;
+            }
+            if (parts.Length < 2)
+            {
+                output.AppendLine("  用法：remove <entityId> [0|1]（1=返还原版物品，默认 1）");
+                return;
+            }
+            int eid = int.Parse(parts[1]);
+            bool returnItems = parts.Length <= 2 || parts[2] != "0";
+            PlanetFactory factory = planet.factory;
+            if (eid <= 0 || eid >= factory.entityCursor || factory.entityPool[eid].id != eid)
+            {
+                output.AppendLine("  实体不存在：" + eid);
+                return;
+            }
+            factory.RemoveEntityWithComponents(eid, returnItems);
+            output.AppendLine("  已拆除 eid=" + eid + "（returnItems=" + returnItems + "）");
+        }
+
+        /// <summary>
+        /// 开发期：按纬度/经度求地表方向（度）。0=赤道，90=北极，-90=南极。
+        /// </summary>
+        private static Vector3 DirFromLatLon(float latDeg, float lonDeg)
+        {
+            // 纬度：0=赤道，+90=北极，-90=南极（Unity 中 up=(0,1,0) 指向北极，绕 X 轴旋转 90° 得赤道）。
+            return Quaternion.Euler(90f - latDeg, lonDeg, 0f) * Vector3.up;
+        }
+
+        /// <summary>
+        /// 开发期：直接调用极点建造规则（PoleRules.EvaluateBatch，生产代码同一入口），
+        /// 用合成 BuildPreview 在指定纬度判定是否会被拦截。用来在无人值守下验证 §11.5.3 的判定逻辑。
+        /// 说明：真正 UI 路径还额外验证了 8 个补丁点挂载（启动日志）；本命令验证「规则→条件码」这一半。
+        /// </summary>
+        private static void GuardTest(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上。");
+                return;
+            }
+            if (parts.Length < 3)
+            {
+                output.AppendLine("  用法：guardtest <itemId> <latDeg> [lonDeg]");
+                return;
+            }
+            int itemId = int.Parse(parts[1]);
+            float lat = float.Parse(parts[2]);
+            float lon = parts.Length > 3 ? float.Parse(parts[3]) : 0f;
+            ItemProto item = LDB.items.Select(itemId);
+            if (item == null)
+            {
+                output.AppendLine("  物品不存在：" + itemId);
+                return;
+            }
+            Vector3 dir = DirFromLatLon(lat, lon);
+            BuildPreview bp = new BuildPreview();
+            bp.item = item;
+            bp.desc = item.prefabDesc;
+            bp.lpos = dir * planet.radius;
+            bp.lrot = Quaternion.LookRotation(Vector3.forward, dir);
+            bp.condition = EBuildCondition.Ok;
+            List<BuildPreview> previews = new List<BuildPreview> { bp };
+            bool blocked = false;
+            try
+            {
+                blocked = Features.PowerPlants.PoleRules.EvaluateBatch(
+                    previews, planet.factory, "guardtest", null);
+            }
+            catch (Exception ex)
+            {
+                output.AppendLine("  规则调用异常：" + ex.GetType().Name + ": " + ex.Message);
+                return;
+            }
+            output.AppendLine(string.Format(
+                "  guardtest item={0}({1}) lat={2} dir.y={3:F5} → blocked={4} condition={5}",
+                itemId, item.name, lat, dir.y, blocked, bp.condition));
+        }
+
+        /// <summary>
+        /// 开发期：在指定纬度真实建一个实体（与 place 相同的 AddEntityDataWithComponents 路径），
+        /// 用来构造「极点已有 2711」等场景；不经过 UI 建造条件检查（与 place/build 一致）。
+        /// </summary>
+        private static void PlaceAtLatitude(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上。");
+                return;
+            }
+            if (parts.Length < 3)
+            {
+                output.AppendLine("  用法：placeat <itemId> <latDeg> [lonDeg]");
+                return;
+            }
+            int itemId = int.Parse(parts[1]);
+            float lat = float.Parse(parts[2]);
+            float lon = parts.Length > 3 ? float.Parse(parts[3]) : 0f;
+            ItemProto item = LDB.items.Select(itemId);
+            if (item == null)
+            {
+                output.AppendLine("  物品不存在：" + itemId);
+                return;
+            }
+            Vector3 dir = DirFromLatLon(lat, lon);
+            float height = planet.radius;
+            try
+            {
+                float modified = planet.data.QueryModifiedHeight(dir * planet.radius);
+                if (modified > 1f && modified < planet.radius * 3f)
+                {
+                    height = modified;
+                }
+            }
+            catch
+            {
+            }
+            Vector3 pos = dir * (height + 0.3f);
+            EntityData entity = default;
+            entity.protoId = (short)itemId;
+            entity.modelIndex = (short)item.ModelIndex;
+            entity.pos = pos;
+            entity.rot = Quaternion.LookRotation(Vector3.forward, dir);
+            entity.alt = pos.magnitude;
+            entity.tilt = 0;
+            entity.localized = true;
+            int eid = planet.factory.AddEntityDataWithComponents(entity, 0);
+            output.AppendLine(string.Format("  placeat item={0}({1}) lat={2} → eid={3} pos={4} |pos|={5}",
+                itemId, item.name, lat, eid, pos, pos.magnitude));
+        }
+        /// <summary>
+        /// 开发期：给已建出的物流塔实体补建 StationComponent。
+        /// DevConsole 的 build 直接 AddEntityDataWithComponents，不会走引擎正常建造链路的 NewStationComponent，
+        /// 导致塔没有 id/gid、无法作为 2706 目标或配置槽位；此命令补上，便于无人值守验证。
+        /// </summary>
+        private static void CreateStation(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上。");
+                return;
+            }
+            if (parts.Length < 2)
+            {
+                output.AppendLine("  用法：station <entityId>");
+                return;
+            }
+            int eid = int.Parse(parts[1]);
+            PlanetFactory factory = planet.factory;
+            if (eid <= 0 || eid >= factory.entityCursor || factory.entityPool[eid].id != eid)
+            {
+                output.AppendLine("  实体不存在：" + eid);
+                return;
+            }
+            if (factory.entityPool[eid].stationId > 0)
+            {
+                output.AppendLine("  该实体已有 stationId=" + factory.entityPool[eid].stationId);
+                return;
+            }
+            ItemProto item = LDB.items.Select(factory.entityPool[eid].protoId);
+            if (item == null || item.prefabDesc == null || !(item.prefabDesc.isStellarStation || item.prefabDesc.isCollectStation || item.prefabDesc.stationMaxItemKinds > 0))
+            {
+                output.AppendLine("  该实体不是物流塔（protoId=" + (item != null ? item.ID : 0) + "）。");
+                return;
+            }
+            int pcId = 0;
+            PowerSystem power = factory.powerSystem;
+            if (power != null && power.consumerPool != null)
+            {
+                for (int i = 1; i < power.consumerCursor; i++)
+                {
+                    if (power.consumerPool[i].entityId == eid)
+                    {
+                        pcId = i;
+                        break;
+                    }
+                }
+            }
+            StationComponent station = factory.transport.NewStationComponent(eid, pcId, item.prefabDesc);
+            if (station == null)
+            {
+                output.AppendLine("  NewStationComponent 返回 null（pcId=" + pcId + "）。");
+                return;
+            }
+            output.AppendLine(string.Format("  已补建物流塔：eid={0} stationId={1} gid={2} stellar={3} storage={4}",
+                eid, station.id, station.gid, station.isStellar, station.storage != null ? station.storage.Length : 0));
         }
     }
 }
