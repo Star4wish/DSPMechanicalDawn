@@ -189,8 +189,40 @@ namespace DSPMechDawn
             }
         }
 
-        private static void Execute(string line, StringBuilder output)
+        /// <summary>v1.13 图标自检：确认反射写入的 Sprite 真的落到了原型实例上（比截图更早暴露问题）。</summary>
+        private static void DumpIcons(StringBuilder output)
         {
+            output.AppendLine(string.Format(
+                "[图标] 统计：物品 {0} / 科技 {1} / 配方 {2} / 缺图 {3}",
+                CustomIcons.AppliedItems, CustomIcons.AppliedTechs, CustomIcons.AppliedRecipes, CustomIcons.MissingFiles));
+            int[] itemSamples = new int[] { 6100, 6101, 6104, 6107, 6113, 6189, 2701, 2710 };
+            foreach (int id in itemSamples)
+            {
+                ItemProto item = LDB.items.Select(id);
+                if (item == null)
+                {
+                    continue;
+                }
+                UnityEngine.Sprite s = item.iconSprite;
+                output.AppendLine(string.Format("  物品 {0} = {1} (tex {2})",
+                    id,
+                    s == null ? "null" : s.name,
+                    s == null || s.texture == null ? "-" : s.texture.name));
+            }
+            int[] techSamples = new int[] { 1905, 1910, 1965 };
+            foreach (int id in techSamples)
+            {
+                TechProto tech = LDB.techs.Select(id);
+                if (tech == null)
+                {
+                    continue;
+                }
+                UnityEngine.Sprite s = tech.iconSprite;
+                output.AppendLine(string.Format("  科技 {0} = {1}", id, s == null ? "null" : s.name));
+            }
+        }
+
+        private static void Execute(string line, StringBuilder output)        {
             string[] parts = line.Split(new char[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
             string command = parts[0].ToLowerInvariant();
             string rest = line.Substring(line.IndexOf(command, StringComparison.OrdinalIgnoreCase) + command.Length).Trim().Trim('"');
@@ -204,6 +236,9 @@ namespace DSPMechDawn
                     break;
                 case "dump":
                     DumpLdb(string.IsNullOrEmpty(rest) ? null : rest, output);
+                    break;
+                case "icons":
+                    DumpIcons(output);
                     break;
                 case "give":
                     Give(parts, output);

@@ -15,6 +15,11 @@ namespace DSPMechDawn
     [BepInPlugin(MechDawnConst.Guid, MechDawnConst.Name, MechDawnConst.Version)]
     [BepInDependency("dsp.common-api.CommonAPI", BepInDependency.DependencyFlags.HardDependency)]
     [BepInDependency("me.xiaoye97.plugin.Dyson.LDBTool", BepInDependency.DependencyFlags.HardDependency)]
+    // v1.12：突破原版「最多 6 原料 / 2 产物」硬上限（§23）。
+    // PY 式配方的 3–4 产物与 7+ 原料必须靠它才能在机器里真正投料/产出；
+    // 缺它时配方会被静默截断（引擎 UIRecipeEntry 的 `if (num >= 7) break`），
+    // 表现为「配方在但机器只吃前几项、多余产物丢失」，因此声明为**硬依赖**而不是软依赖。
+    [BepInDependency(RecipeSlotsCompat.Guid, BepInDependency.DependencyFlags.HardDependency)]
     // §22.7：三件前置为软依赖（缺任意一件只降级，不阻断加载）。
     [BepInDependency("org.xcm.dsp.molecularhub", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("dsp.qualitysystem", BepInDependency.DependencyFlags.SoftDependency)]
@@ -25,6 +30,9 @@ namespace DSPMechDawn
         internal static Plugin Instance { get; private set; }
 
         internal static ManualLogSource Log { get; private set; }
+
+        /// <summary>插件所在目录（图标等随附资源从这里读，BepInEx 部署时 DLL 与 Resources 同级）。</summary>
+        internal static string ResourcesRoot { get; private set; }
 
         private void Awake()
         {
@@ -38,6 +46,17 @@ namespace DSPMechDawn
             }
             catch
             {
+            }
+
+            try
+            {
+                ResourcesRoot = string.IsNullOrEmpty(location) || location == "unknown"
+                    ? Paths.PluginPath
+                    : System.IO.Path.GetDirectoryName(location);
+            }
+            catch
+            {
+                ResourcesRoot = Paths.PluginPath;
             }
 
             Log.LogInfo(string.Format(
@@ -107,6 +126,19 @@ namespace DSPMechDawn
             {
                 Log.LogError("数据层收尾失败：" + ex);
             }
+
+            // v1.13：自定义图标。必须放在 Injector 收尾之后——此时物品/配方/科技原型
+            // 与 ID 映射都已定型，反射写入的 Sprite 才会落到最终实例上。
+            // 独立 try/catch：图标失败只回退原版图标，不能影响游戏可玩性。
+            try
+            {
+                CustomIcons.ApplyAll();
+            }
+            catch (Exception ex)
+            {
+                Log.LogError("[图标] 自定义图标应用失败（已隔离，沿用原版图标）：" + ex);
+            }
+
             FeatureRegistry.OnLoadingFinished();
         }
 
@@ -120,6 +152,9 @@ namespace DSPMechDawn
         {
             try
             {
+                // v1.12：DSP-RecipeSlots 是硬前置（配方容量补丁），单独探测并打印明确结论。
+                RecipeSlotsCompat.Detect(Log);
+
                 System.Collections.Generic.List<string> missing = new System.Collections.Generic.List<string>();
                 if (!LDB.items.Exist(6007))
                 {
