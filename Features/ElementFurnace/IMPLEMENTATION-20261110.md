@@ -1,7 +1,7 @@
 # 2713 元素熔炉 · 硬契约实现报告（2026-11-10）
 
 > 归属：`DSPMechanicalDawn\Features\ElementFurnace\`（本轮只改本目录；未改 `Data\GeneratedRecipes.cs`、未改 csproj/manifest/README、未跑 `dotnet build`、未操作游戏）
-> 设计依据：`开发文档\机械黎明-总设计-v1.11.md` §10.2/§10.3/§10.5/§10.6/§10.7/§10.9/§10.10、§20.4/§20.5；审计 `_analysis\audit-20261110\设计实现差距报告.md` §3 P0-3、§5.1
+> 设计依据：`_archive\机械黎明-历史归档-总设计-v1.11.md` §10.2/§10.3/§10.5/§10.6/§10.7/§10.9/§10.10、§20.4/§20.5；审计 `_analysis\audit-20261110\设计实现差距报告.md` §3 P0-3、§5.1
 > 引擎取证：`Features\Worldgen\_scratch\GameFull.cs`（下称 GameFull，行号均为该文件行号）+ `_tooling\dump\FactorySystem.cs`
 
 ---

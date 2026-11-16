@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -35,7 +35,15 @@ namespace DSPMechDawn
         internal static int AppliedItems;
         internal static int AppliedTechs;
         internal static int AppliedRecipes;
+        internal static int AppliedVanillaItems;
+        internal static int AppliedVeins;
         internal static int MissingFiles;
+
+        /// <summary>原版复用物品的图标（1011：可燃冰 → 陨铁，需换成陨铁外观）。</summary>
+        private static readonly int[] VanillaIconItems = new int[] { 1011 };
+
+        /// <summary>矿脉图标按「采矿产物 ID」匹配（1011 陨铁矿簇）。</summary>
+        private static readonly int[] VeinIconItems = new int[] { 1011 };
 
         internal static void ApplyAll()
         {
@@ -106,9 +114,87 @@ namespace DSPMechDawn
                 ApplyRecipeIcons();
             }
 
+            // ---- 原版复用物品（1011 陨铁）与矿脉（独立字段） ----
+            ApplyVanillaItemIcons(dir);
+            ApplyVeinIcons(dir);
+
             Plugin.Log.LogInfo(string.Format(
-                "[图标] 自定义图标已应用：物品 {0} 个 / 科技 {1} 个 / 配方 {2} 个；缺图 {3} 个（缺图沿用原版）。",
-                AppliedItems, AppliedTechs, AppliedRecipes, MissingFiles));
+                "[图标] 自定义图标已应用：物品 {0} 个 / 科技 {1} 个 / 配方 {2} 个 / 原版复用物品 {3} 个 / 矿脉 {4} 条；缺图 {5} 个（缺图沿用原版）。",
+                AppliedItems, AppliedTechs, AppliedRecipes, AppliedVanillaItems, AppliedVeins, MissingFiles));
+        }
+
+        /// <summary>给原版复用物品（1011 陨铁）写图标；文件不存在时静默，不计入缺图。</summary>
+        private static void ApplyVanillaItemIcons(string dir)
+        {
+            if (itemIconField == null)
+            {
+                return;
+            }
+            foreach (int itemId in VanillaIconItems)
+            {
+                ItemProto item = LDB.items.Select(itemId);
+                if (item == null)
+                {
+                    continue;
+                }
+                Sprite sprite = LoadSpriteQuiet(dir, "item_" + itemId);
+                if (sprite == null)
+                {
+                    continue;
+                }
+                try
+                {
+                    itemIconField.SetValue(item, sprite);
+                    AppliedVanillaItems++;
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning("[图标] 写原版物品 " + itemId + " 图标失败：" + ex.Message);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 矿脉图标走独立字段：`VeinProto._iconSprite` / `_iconSprite80px`（80px 变体供图集取用），
+        /// 与物品图标无关，因此必须单独反射写入两个字段。
+        /// </summary>
+        private static void ApplyVeinIcons(string dir)
+        {
+            FieldInfo iconField = typeof(VeinProto).GetField("_iconSprite", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            FieldInfo icon80Field = typeof(VeinProto).GetField("_iconSprite80px", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            if (iconField == null || LDB.veins == null || LDB.veins.dataArray == null)
+            {
+                if (iconField == null)
+                {
+                    Plugin.Log.LogWarning("[图标] 反射拿不到 VeinProto._iconSprite，矿脉图标保持原版。");
+                }
+                return;
+            }
+            foreach (VeinProto vein in LDB.veins.dataArray)
+            {
+                if (vein == null || Array.IndexOf(VeinIconItems, vein.MiningItem) < 0)
+                {
+                    continue;
+                }
+                Sprite sprite = LoadSpriteQuiet(dir, "vein_" + vein.MiningItem);
+                if (sprite == null)
+                {
+                    continue;
+                }
+                try
+                {
+                    iconField.SetValue(vein, sprite);
+                    if (icon80Field != null)
+                    {
+                        icon80Field.SetValue(vein, sprite);
+                    }
+                    AppliedVeins++;
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning("[图标] 写矿脉 " + vein.ID + " 图标失败：" + ex.Message);
+                }
+            }
         }
 
         private static void ApplyItemIcon(string dir, int itemId)
@@ -165,6 +251,16 @@ namespace DSPMechDawn
                     // 配方图标只是观感，失败不打断
                 }
             }
+        }
+
+        /// <summary>文件不存在时静默返回 null（不计入 MissingFiles，用于可选图标）。</summary>
+        private static Sprite LoadSpriteQuiet(string dir, string key)
+        {
+            if (!File.Exists(Path.Combine(dir, key + ".png")))
+            {
+                return null;
+            }
+            return LoadSprite(dir, key);
         }
 
         private static Sprite LoadSprite(string dir, string key)

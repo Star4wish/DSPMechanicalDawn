@@ -75,6 +75,21 @@ namespace DSPMechDawn.Features.MaterialReformer
                 // 左=输入缓冲（按物品 ID 升序取第一项展示），右=输出缓冲。
                 ShowBuffer(win.productButton0, win.productIcon0, win.productCountText0, state.Input, state.InputTotal);
                 ShowBuffer(win.productButton1, win.productIcon1, win.productCountText1, state.Output, state.OutputTotal);
+
+                // 设计 §8.4：无配方面板，但要给玩家一张「只读映射表」看清 A→B 规则。
+                // 复用原版窗口里未被装配器使用的 transferTipText（不新增 prefab）。
+                if (win.transferTipText != null)
+                {
+                    try
+                    {
+                        win.transferTipText.gameObject.SetActive(true);
+                        win.transferTipText.text = MaterialReformerMapping.DescribeTable();
+                    }
+                    catch (Exception e)
+                    {
+                        Plugin.Log.LogWarning(MaterialReformerConsts.LogTag + " 只读映射表写入失败（不影响功能）：" + e.Message);
+                    }
+                }
             }
 
             private static string BuildStateText(ReformerState state)

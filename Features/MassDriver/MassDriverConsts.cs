@@ -240,10 +240,10 @@ namespace DSPMechDawn.Features.MassDriver
             }
         }
 
-        /// <summary>0 = 保持克隆自 2311 的原版功率，不做改动。</summary>
+        /// <summary>0/负数 = 保持克隆自 2311 的原版功率；默认 30（设计 §8.3：工作 30MW / 待机 1MW）。</summary>
         internal static int WorkPowerMW
         {
-            get { return _workPowerMW != null ? _workPowerMW.Value : 0; }
+            get { return _workPowerMW != null ? _workPowerMW.Value : 30; }
         }
 
         /// <summary>是否启用减速网（网）模式。关闭后每发固定消耗 20 帆。</summary>
@@ -285,8 +285,23 @@ namespace DSPMechDawn.Features.MassDriver
                 _workPowerMW = config.Bind(
                     "Features",
                     "MassDriverWorkPowerMW",
-                    0,
-                    "质量驱动器工作功率（MW），待机为其 1/30。0 = 保持克隆自 2311 的原版功率（约 1.8MW）。");
+                    30,
+                    "质量驱动器工作功率（MW），待机为其 1/30（即 30MW / 1MW，设计 §8.3）。-1 = 保持克隆自 2311 的原版功率（约 1.8MW）。");
+                // 配置迁移（0.3.4）：旧默认值是 0（=保持原版 1.8MW），新设计口径是 30MW/1MW。
+                // BepInEx 会把旧 cfg 里的 0 持久化保留，导致老用户升级后仍是 1.8MW；这里把 0 迁移成 30，
+                // 需要「保持原版功率」的用户请显式改成 -1。
+                if (_workPowerMW.Value == 0)
+                {
+                    _workPowerMW.Value = 30;
+                    try
+                    {
+                        config.Save();
+                    }
+                    catch
+                    {
+                    }
+                    Plugin.Log.LogInfo("[MassDriver] 旧配置 MassDriverWorkPowerMW=0 已迁移为新默认 30MW（保持原版请设 -1）。");
+                }
                 _enableBrakeNet = config.Bind(
                     "Features",
                     "MassDriverEnableBrakeNet",

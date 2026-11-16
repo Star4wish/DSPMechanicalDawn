@@ -6,6 +6,8 @@ using System.Text;
 using HarmonyLib;
 using BepInEx.Configuration;
 using DSPMechDawn.Data;
+using DSPMechDawn.Features.RecipeTabs;
+using DSPMechDawn.Features.Relic;
 using UnityEngine;
 
 namespace DSPMechDawn
@@ -47,6 +49,11 @@ namespace DSPMechDawn
         private static ConfigEntry<bool> enabledEntry;
         private static ConfigEntry<string> devDirEntry;
         private static float nextPoll;
+
+        // loadplanet 分帧加载状态（Load()/LoadFactory() 都是异步，不能同帧连调）
+        private static int _pendingPlanetLoadId;
+        private static int _pendingPlanetLoadStage;
+        private static float _pendingPlanetLoadStartedAt;
 
         /// <summary>诊断用：FactorySystem.GameTick(long,bool) 的 Postfix 触发计数（单线程/非并行路径）。</summary>
         private static long _gameTickPostfixCount;
@@ -142,6 +149,7 @@ namespace DSPMechDawn
                 return;
             }
             nextPoll = now + 1f;
+            ProcessPendingPlanetLoad();
             if (!File.Exists(CommandPath))
             {
                 return;
@@ -195,7 +203,7 @@ namespace DSPMechDawn
             output.AppendLine(string.Format(
                 "[图标] 统计：物品 {0} / 科技 {1} / 配方 {2} / 缺图 {3}",
                 CustomIcons.AppliedItems, CustomIcons.AppliedTechs, CustomIcons.AppliedRecipes, CustomIcons.MissingFiles));
-            int[] itemSamples = new int[] { 6100, 6101, 6104, 6107, 6113, 6189, 2701, 2710 };
+            int[] itemSamples = new int[] { 6100, 6104, 6107, 6189, 2701, 2710, 1011 };
             foreach (int id in itemSamples)
             {
                 ItemProto item = LDB.items.Select(id);
@@ -220,6 +228,350 @@ namespace DSPMechDawn
                 UnityEngine.Sprite s = tech.iconSprite;
                 output.AppendLine(string.Format("  科技 {0} = {1}", id, s == null ? "null" : s.name));
             }
+        }
+
+        /// <summary>0.3.2 母星系自检：6 轨 name/display/orbit/type/theme/factoryLoaded + 遗迹实体数与经纬度。</summary>
+        private static void DumpSolar(StringBuilder output)
+        {
+            GameData data = GameMain.data;
+            if (data == null || data.galaxy == null)
+            {
+                output.AppendLine("  未进入游戏");
+                return;
+            }
+            GalaxyData galaxy = data.galaxy;
+            StarData star = galaxy.StarById(galaxy.birthStarId);
+            if (star == null)
+            {
+                output.AppendLine("  找不到母星（birthStarId=" + galaxy.birthStarId + "）");
+                return;
+            }
+            output.AppendLine(string.Format(
+                "  母星系 #{0} {1}：行星 {2} 颗（birthPlanetId={3}）",
+                star.id, star.displayName, star.planetCount, galaxy.birthPlanetId));
+            for (int i = 0; i < star.planetCount; i++)
+            {
+                PlanetData planet = star.planets[i];
+                if (planet == null)
+                {
+                    continue;
+                }
+                int furnaceCount = 0;   // protoId 2713
+                int hubCount = 0;       // protoId 6007
+                int relicProto = 0;
+                Vector3 relicPos = Vector3.zero;
+                if (planet.factory != null && planet.factory.entityPool != null)
+                {
+                    int n = Mathf.Min(planet.factory.entityCursor, planet.factory.entityPool.Length);
+                    for (int j = 1; j < n; j++)
+                    {
+                        EntityData e = planet.factory.entityPool[j];
+                        if (e.id == 0)
+                        {
+                            continue;
+                        }
+                        if (e.protoId == 2713)
+                        {
+                            furnaceCount++;
+                        }
+                        else if (e.protoId == 6007)
+                        {
+                            hubCount++;
+                        }
+                        else
+                        {
+                            continue;
+                        }
+                        if (relicProto == 0)
+                        {
+                            relicProto = e.protoId;
+                            relicPos = e.pos;
+                        }
+                    }
+                }
+                ThemeProto theme = null;
+                try
+                {
+                    theme = LDB.themes.Select(planet.theme);
+                }
+                catch
+                {
+                }
+                string relicInfo = string.Empty;
+                if (relicProto != 0)
+                {
+                    Vector3 n = relicPos.normalized;
+                    float lat = Mathf.Asin(Mathf.Clamp(n.y, -1f, 1f)) * 57.29578f;
+                    float lon = Mathf.Atan2(n.x, n.z) * 57.29578f;
+                    relicInfo = string.Format(
+                        " 首个遗迹=proto{0} pos=({1:F1},{2:F1},{3:F1}) alt={4:F1} lat={5:F1}° lon={6:F1}°",
+                        relicProto, relicPos.x, relicPos.y, relicPos.z, relicPos.magnitude, lat, lon);
+                }
+                output.AppendLine(string.Format(
+                    "  {0}: id={1} name={2} display={3} orbit={4}{5} type={6} theme={7}({8}) factoryLoaded={9} 2713={10} 6007={11}{12}",
+                    i + 1, planet.id, planet.name, planet.displayName, planet.orbitIndex,
+                    planet.orbitAround > 0 ? "(卫星)" : string.Empty, planet.type, planet.theme,
+                    theme == null ? "?" : theme.DisplayName, planet.factoryLoaded, furnaceCount, hubCount, relicInfo));
+            }
+        }
+
+        /// <summary>0.3.2 遗迹自检：本会话注入数、模板、存档标志位。</summary>
+        private static void DumpRelic(StringBuilder output)
+        {
+            output.AppendLine("  [Relic] 本会话注入 = " + RelicFeature.InjectedThisSession);
+            List<RuinTemplate> all = RuinRegistry.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                output.AppendLine("  模板 " + RuinRegistry.Describe(all[i]));
+            }
+            try
+            {
+                output.AppendLine("  标志位：" + RelicSaveFlags.Describe());
+            }
+            catch (Exception ex)
+            {
+                output.AppendLine("  标志位读取失败：" + ex.Message);
+            }
+        }
+
+        /// <summary>0.3.2 矿脉自检：按采矿产物 ID 查矿脉名与图标（验证 1011 陨铁图标/矿簇是否生效）。</summary>
+        private static void DumpVein(string[] parts, StringBuilder output)
+        {
+            if (parts.Length < 2)
+            {
+                output.AppendLine("  用法：vein <采矿产物ID>（如 vein 1011）");
+                return;
+            }
+            int miningItem = int.Parse(parts[1]);
+            if (LDB.veins == null || LDB.veins.dataArray == null)
+            {
+                output.AppendLine("  LDB.veins 未就绪");
+                return;
+            }
+            int found = 0;
+            foreach (VeinProto vein in LDB.veins.dataArray)
+            {
+                if (vein == null || vein.MiningItem != miningItem)
+                {
+                    continue;
+                }
+                found++;
+                UnityEngine.Sprite s1 = vein.iconSprite;
+                UnityEngine.Sprite s80 = vein.iconSprite80px;
+                output.AppendLine(string.Format(
+                    "  vein#{0} Name={1} name={2} MiningItem={3} iconPath={4} sprite={5} sprite80={6} desc={7}",
+                    vein.ID, vein.Name, vein.name, vein.MiningItem, vein.IconPath,
+                    s1 == null ? "null" : s1.name, s80 == null ? "null" : s80.name, vein.Description));
+            }
+            if (found == 0)
+            {
+                output.AppendLine("  没有采矿产物为 " + miningItem + " 的矿脉");
+            }
+        }
+
+        /// <summary>0.3.2 程序化选中科技（无鼠标实机验证科技树图标/坐标/解锁链）。</summary>
+        private static void SelectTech(string[] parts, StringBuilder output)
+        {
+            if (parts.Length < 2)
+            {
+                output.AppendLine("  用法：selecttech <科技ID>（如 selecttech 1905）");
+                return;
+            }
+            if (UIRoot.instance == null || UIRoot.instance.uiGame == null)
+            {
+                output.AppendLine("  游戏 UI 未就绪");
+                return;
+            }
+            int techId = int.Parse(parts[1]);
+            try
+            {
+                UITechTree tree = UIRoot.instance.uiGame.techTree;
+                if (!tree.active)
+                {
+                    UIRoot.instance.uiGame.OpenTechTree();
+                }
+                tree.SelectTech(techId);
+                TechProto tech = LDB.techs.Select(techId);
+                output.AppendLine(string.Format("  已选中科技 {0}（{1}），页面={2}",
+                    techId, tech == null ? "不存在" : tech.name, tree.page));
+            }
+            catch (Exception ex)
+            {
+                output.AppendLine("  选中科技失败：" + ex.Message);
+            }
+        }
+
+        /// <summary>0.3.2 程序化打开 UI（截图取证用）。</summary>
+        private static void OpenUi(string[] parts, StringBuilder output)
+        {
+            if (UIRoot.instance == null || UIRoot.instance.uiGame == null)
+            {
+                output.AppendLine("  游戏 UI 未就绪");
+                return;
+            }
+            string which = (parts.Length > 1 ? parts[1] : "tech").ToLowerInvariant();
+            try
+            {
+                switch (which)
+                {
+                    case "tech":
+                        UIRoot.instance.uiGame.OpenTechTree();
+                        break;
+                    case "inventory":
+                        UIRoot.instance.uiGame.inventoryWindow._Open();
+                        break;
+                    case "replicator":
+                        UIRoot.instance.uiGame.replicator._Open();
+                        break;
+                    default:
+                        output.AppendLine("  用法：openui tech|inventory|replicator");
+                        return;
+                }
+                output.AppendLine("  已请求打开 UI：" + which);
+            }
+            catch (Exception ex)
+            {
+                output.AppendLine("  打开 UI 失败：" + ex.Message);
+            }
+        }
+
+        /// <summary>0.3.2 查本地化实际文本（游戏更新后键名 → 中文名会变，用它校准）。</summary>
+        /// <summary>0.3.4 配方隔离自检：4 座自建建筑的 assemblerRecipeType 与「该类型下可显示的配方数」。</summary>
+        private static void DumpBuildingRecipeTypes(StringBuilder output)
+        {
+            output.AppendLine("  [配方隔离] 建筑 → assemblerRecipeType / 该类型配方数（GridIndex>=1101 可显示）");
+            foreach (ItemDef def in GeneratedItems.Buildings)
+            {
+                ItemProto item = LDB.items.Select(def.Id);
+                if (item == null || item.prefabDesc == null)
+                {
+                    output.AppendLine(string.Format("  {0}：未找到或 prefabDesc 为空", def.Id));
+                    continue;
+                }
+                int type = (byte)item.prefabDesc.assemblerRecipeType;
+                int total = 0;
+                int visible = 0;
+                foreach (RecipeProto r in LDB.recipes.dataArray)
+                {
+                    if (r == null || (byte)r.Type != type)
+                    {
+                        continue;
+                    }
+                    total++;
+                    if (r.GridIndex >= 1101)
+                    {
+                        visible++;
+                    }
+                }
+                output.AppendLine(string.Format("  {0}（{1}）type={2} 配方={3} 可显示={4}",
+                    def.Id, item.name, type, total, visible));
+            }
+            output.AppendLine("  说明：2701→22 / 2702→23 / 2703→24 / 2704→25 / 2705→21 / 2713→20");
+        }
+
+        /// <summary>0.3.4 「熔炼」页签自检：分类器命中数、已解锁数、页签是否注入。</summary>
+        private static void DumpSmeltTab(StringBuilder output)
+        {
+            output.AppendLine("  [熔炼页] Enabled=" + RecipeTabsFeature.Enabled + " TabLabel=\"" + RecipeTabsFeature.TabLabel + "\"");
+            output.AppendLine("  页签按钮已注入=" + SmeltTabUi.TabInjected);
+            List<RecipeProto> all = SmeltRecipeClassifier.Collect(true);
+            List<RecipeProto> unlocked = SmeltRecipeClassifier.Collect(false);
+            output.AppendLine(string.Format("  分类器命中 {0} 条（沙盒全量）/ {1} 条（已解锁）/ 单页上限 {2} 格",
+                all.Count, unlocked.Count, SmeltTabUi.MaxSlots));
+            if (all.Count > SmeltTabUi.MaxSlots)
+            {
+                output.AppendLine("  [警告] 超过单页上限，超出部分不会显示");
+            }
+            StringBuilder ids = new StringBuilder();
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (i > 0)
+                {
+                    ids.Append(',');
+                }
+                ids.Append(all[i].ID);
+                if (i >= 99)
+                {
+                    ids.Append("...");
+                    break;
+                }
+            }
+            output.AppendLine("  ID 列表（运行期）：" + ids);
+        }
+
+        private static void TranslateKey(string text, StringBuilder output)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                output.AppendLine("  用法：tr <键或原文>");
+                return;
+            }
+            try
+            {
+                output.AppendLine("  「" + text + "」→「" + text.Translate() + "」");
+            }
+            catch (Exception ex)
+            {
+                output.AppendLine("  翻译失败：" + ex.Message);
+            }
+        }
+
+        /// <summary>0.3.2 主题自检：ID / DisplayName 键 / 译名 / 类型 / 分布 / 常见矿数。</summary>
+        private static void DumpThemes(StringBuilder output)
+        {
+            if (LDB.themes == null || LDB.themes.dataArray == null)
+            {
+                output.AppendLine("  LDB.themes 未就绪");
+                return;
+            }
+            ThemeProto[] themes = LDB.themes.dataArray;
+            output.AppendLine("  主题总数=" + themes.Length);
+            foreach (ThemeProto t in themes)
+            {
+                if (t == null)
+                {
+                    continue;
+                }
+                string dn;
+                try
+                {
+                    dn = t.DisplayName.Translate();
+                }
+                catch
+                {
+                    dn = "?";
+                }
+                string nm;
+                try
+                {
+                    nm = t.Name.Translate();
+                }
+                catch
+                {
+                    nm = "?";
+                }
+                output.AppendLine(string.Format(
+                    "  {0}: DisplayNameKey={1} →「{2}」 NameKey={3} →「{4}」 type={5} dist={6} T={7:0.##} 常见矿={8} 稀有矿={9}",
+                    t.ID, t.DisplayName, dn, t.Name, nm, t.PlanetType, t.Distribute, t.Temperature,
+                    CountThemeCommonVeins(t), t.RareVeins == null ? 0 : t.RareVeins.Length));
+            }
+        }
+
+        private static int CountThemeCommonVeins(ThemeProto t)
+        {
+            if (t == null || t.VeinSpot == null)
+            {
+                return 0;
+            }
+            int count = 0;
+            for (int i = 1; i < t.VeinSpot.Length && i <= 7; i++)
+            {
+                if (t.VeinSpot[i] > 0)
+                {
+                    count++;
+                }
+            }
+            return count;
         }
 
         private static void Execute(string line, StringBuilder output)        {
@@ -311,6 +663,61 @@ namespace DSPMechDawn
                     break;
                 case "gamestate":
                     DumpGameState(output);
+                    break;
+                case "solar":
+                    DumpSolar(output);
+                    break;
+                case "relic":
+                    DumpRelic(output);
+                    break;
+                case "vein":
+                    DumpVein(parts, output);
+                    break;
+                case "themes":
+                    DumpThemes(output);
+                    break;
+                case "openui":
+                    OpenUi(parts, output);
+                    break;
+                case "tr":
+                    TranslateKey(rest, output);
+                    break;
+                case "selecttech":
+                    SelectTech(parts, output);
+                    break;
+                case "btypes":
+                    DumpBuildingRecipeTypes(output);
+                    break;
+                case "smelt":
+                    DumpSmeltTab(output);
+                    break;
+                case "tabs":
+                    if (!RecipeTabsFeature.Enabled)
+                    {
+                        output.AppendLine("  [熔炼页] 已禁用（Features/EnableRecipeTabs=false）");
+                    }
+                    else if (UIRoot.instance == null || UIRoot.instance.uiGame == null || UIRoot.instance.uiGame.replicator == null)
+                    {
+                        output.AppendLine("  游戏 UI 未就绪（先进入游戏）");
+                    }
+                    else
+                    {
+                        // 不要求窗口已经 active：openui 与 tabs 常在同一批命令里同帧执行，
+                        // 窗口 active 要下一帧才为 true。这里直接请求打开，再靠 AfterRefresh 手动填格。
+                        try
+                        {
+                            if (!UIRoot.instance.uiGame.replicator.active)
+                            {
+                                UIRoot.instance.uiGame.replicator._Open();
+                                output.AppendLine("  已请求打开合成窗口（若本次输出全 0，请 2 秒后再执行一次 tabs）");
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            output.AppendLine("  打开合成窗口失败：" + ex.Message);
+                        }
+                        output.Append(SmeltTabUi.DiagnosePages());
+                    }
                     break;
                 case "newgame":
                     StartNewGame(parts, output);
@@ -443,9 +850,9 @@ namespace DSPMechDawn
                     sb.AppendLine(def.Id + " | 缺失");
                     continue;
                 }
-                sb.AppendLine(string.Format("{0} | {1} | hash={2} pre=[{3}] unlock={4} hidden={5} labTech={6} pos=({7},{8})",
+                sb.AppendLine(string.Format("{0} | {1} | hash={2} pre=[{3}] unlock={4} hidden={5} labTech={6} items=[{7}] pts=[{8}] pos=({9},{10})",
                     def.Id, tech.Name, tech.HashNeeded, JoinInts(tech.PreTechs), tech.UnlockRecipes != null ? tech.UnlockRecipes.Length : 0,
-                    tech.IsHiddenTech, tech.IsLabTech, tech.Position.x, tech.Position.y));
+                    tech.IsHiddenTech, tech.IsLabTech, JoinInts(tech.Items), JoinInts(tech.ItemPoints), tech.Position.x, tech.Position.y));
             }
             File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
             output.AppendLine("  已导出 LDB 摘要：" + path);
@@ -1140,26 +1547,112 @@ namespace DSPMechDawn
                 return;
             }
             output.AppendLine(string.Format(
-                "  目标星球：id={0} name={1} type={2} star={3} orbitIndex={4} theme={5} loaded={6} factoryLoaded={7}",
+                "  目标星球：id={0} name={1} type={2} star={3} orbitIndex={4} theme={5} loaded={6} loading={7} factoryLoaded={8}",
                 planet.id, planet.displayName, planet.type, planet.star == null ? -1 : planet.star.id,
-                planet.orbitIndex, planet.theme, planet.loaded, planet.factoryLoaded));
-            try
+                planet.orbitIndex, planet.theme, planet.loaded, planet.loading, planet.factoryLoaded));
+
+            // 重要：PlanetData.Load()/LoadFactory() 都是**异步请求**。
+            //   Load()        → PlanetModelingManager.RequestLoadPlanet（建模线程建 bodyObject）
+            //   LoadFactory() → 第一行 bodyObject.SetActive(true)  —— bodyObject 还没建好时直接 NRE
+            // 因此这里只登记请求，由 Tick() 每秒推进：等 loaded=true 再请求 factory，等 factoryLoaded=true 收尾。
+            _pendingPlanetLoadId = planetId;
+            _pendingPlanetLoadStage = 1;
+            _pendingPlanetLoadStartedAt = Time.realtimeSinceStartup;
+            if (!planet.loaded && !planet.loading)
             {
-                if (!planet.loaded)
+                try
                 {
                     planet.Load();
                 }
-                if (!planet.factoryLoaded)
+                catch (Exception ex)
                 {
-                    planet.LoadFactory();
+                    output.AppendLine("  [异常] 请求加载星球建模失败：" + ex.Message);
+                    ResetPendingPlanetLoad();
+                    return;
                 }
-                output.AppendLine("  已请求载入 planet + factory（异步）；加载完成后会触发 NotifyFactoryLoaded。");
-                Plugin.Log.LogInfo(string.Format("[Dev] 请求载入星球 {0}（id={1}）的工厂。", planet.displayName, planet.id));
+            }
+            output.AppendLine("  已登记分帧加载：等 planet.loaded 后自动请求 LoadFactory（约 5–30 秒，完成后日志会写结果并触发 NotifyFactoryLoaded → 遗迹迁移）。");
+            Plugin.Log.LogInfo(string.Format("[Dev] 登记分帧载入星球 {0}（id={1}）。", planet.displayName, planet.id));
+        }
+
+        /// <summary>分帧推进 loadplanet 请求（Tick 每秒调用）。</summary>
+        private static void ProcessPendingPlanetLoad()
+        {
+            if (_pendingPlanetLoadId <= 0)
+            {
+                return;
+            }
+            try
+            {
+                PlanetData planet = GameMain.data == null || GameMain.data.galaxy == null
+                    ? null
+                    : GameMain.data.galaxy.PlanetById(_pendingPlanetLoadId);
+                if (planet == null)
+                {
+                    AppendDevLog("[Dev] 分帧加载中止：星球已不存在 " + _pendingPlanetLoadId);
+                    ResetPendingPlanetLoad();
+                    return;
+                }
+                if (Time.realtimeSinceStartup - _pendingPlanetLoadStartedAt > 180f)
+                {
+                    AppendDevLog(string.Format("[Dev] 分帧加载超时（180s）：planet {0} loaded={1} factoryLoaded={2}",
+                        planet.id, planet.loaded, planet.factoryLoaded));
+                    ResetPendingPlanetLoad();
+                    return;
+                }
+                if (_pendingPlanetLoadStage == 1)
+                {
+                    if (!planet.loaded)
+                    {
+                        if (!planet.loading)
+                        {
+                            planet.Load();
+                        }
+                        return;
+                    }
+                    _pendingPlanetLoadStage = 2;
+                    AppendDevLog(string.Format("[Dev] 星球 {0}（{1}）建模完成（loaded=true），请求加载工厂…",
+                        planet.id, planet.displayName));
+                }
+                if (_pendingPlanetLoadStage == 2)
+                {
+                    if (planet.factoryLoaded)
+                    {
+                        AppendDevLog(string.Format("[Dev] 星球 {0}（{1}）工厂加载完成（factoryLoaded=true），遗迹迁移应已触发。",
+                            planet.id, planet.displayName));
+                        ResetPendingPlanetLoad();
+                        return;
+                    }
+                    if (planet.bodyObject != null && !planet.factoryLoading)
+                    {
+                        planet.LoadFactory();
+                    }
+                }
             }
             catch (Exception ex)
             {
-                output.AppendLine("  [异常] " + ex.Message);
-                Plugin.Log.LogWarning("[Dev] 载入星球工厂失败：" + ex);
+                AppendDevLog("[Dev] 分帧加载异常：" + ex.GetType().Name + ": " + ex.Message);
+                Plugin.Log.LogWarning("[Dev] 分帧加载星球工厂失败：" + ex);
+                ResetPendingPlanetLoad();
+            }
+        }
+
+        private static void ResetPendingPlanetLoad()
+        {
+            _pendingPlanetLoadId = 0;
+            _pendingPlanetLoadStage = 0;
+            _pendingPlanetLoadStartedAt = 0f;
+        }
+
+        private static void AppendDevLog(string line)
+        {
+            try
+            {
+                File.AppendAllText(OutputPath, line + Environment.NewLine, new UTF8Encoding(false));
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[Dev] 写分帧日志失败：" + ex.Message);
             }
         }
 
@@ -1285,6 +1778,12 @@ namespace DSPMechDawn
                 "  {0} | Name={1} name={2} desc={3} type={4} stack={5} grid={6} icon={7} isEntity={8} model={9} buildIndex={10} heat={11}",
                 id, proto.Name, proto.name, proto.Description, proto.Type, proto.StackSize, proto.GridIndex, proto.IconPath,
                 proto.IsEntity, proto.ModelIndex, proto.BuildIndex, proto.HeatValue));
+            // 0.3.2：陨铁改造需要核对燃料/矿簇/描述字段是否真的被清零（只改文本不算改完）。
+            output.AppendLine(string.Format(
+                "  fuel: fuelType={0} reactorInc={1} descFields=[{2}] miningFrom={3}",
+                proto.FuelType, proto.ReactorInc,
+                proto.DescFields == null ? string.Empty : string.Join(",", Array.ConvertAll(proto.DescFields, v => v.ToString())),
+                proto.MiningFrom));
             if (desc != null)
             {
                 output.AppendLine(string.Format(
@@ -1297,7 +1796,7 @@ namespace DSPMechDawn
             }
         }
 
-        /// <summary>开发命令里允许写文档配方 ID（46xxx），自动映射到运行期 ID（8001–8198）。</summary>
+        /// <summary>开发命令里允许写文档配方 ID（46xxx），自动映射到运行期 ID（8001–8999；当前用到 8213）。</summary>
         private static int ResolveRecipeIdArg(int id)
         {
             return MechDawnConst.MapRecipeId(id);
@@ -1328,9 +1827,10 @@ namespace DSPMechDawn
                 output.AppendLine("  科技不存在：" + id);
                 return;
             }
-            output.AppendLine(string.Format("  {0} | {1} | {2} | hash={3} pre=[{4}] unlock=[{5}] pos=({6},{7}) hidden={8}",
+            output.AppendLine(string.Format("  {0} | {1} | {2} | hash={3} pre=[{4}] unlock=[{5}] pos=({6},{7}) hidden={8} labTech={9} items=[{10}] pts=[{11}]",
                 id, tech.Name, tech.Desc, tech.HashNeeded, JoinInts(tech.PreTechs), JoinInts(tech.UnlockRecipes),
-                tech.Position.x, tech.Position.y, tech.IsHiddenTech));
+                tech.Position.x, tech.Position.y, tech.IsHiddenTech, tech.IsLabTech,
+                JoinInts(tech.Items), JoinInts(tech.ItemPoints)));
         }
 
         private static void DumpPower(StringBuilder output)

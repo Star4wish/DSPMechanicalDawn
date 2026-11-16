@@ -379,6 +379,11 @@ namespace DSPMechDawn.Features.Worldgen
                     Plugin.Log.LogError(string.Format(
                         "[Worldgen] 第 {0} 轨（{1}）找不到合适主题，将保留引擎自选主题。", i + 1, def.Label));
                 }
+                else
+                {
+                    Plugin.Log.LogInfo(string.Format("[Worldgen] 第 {0} 轨（{1}）主题 → {2}（{3}）",
+                        i + 1, def.Label, id, ThemeName(id)));
+                }
                 result[i] = id;
                 if (id > 0)
                 {
@@ -386,6 +391,85 @@ namespace DSPMechDawn.Features.Worldgen
                 }
             }
             return result;
+        }
+
+        /// <summary>日志用：主题 ID → 「键/译名」。</summary>
+        private static string ThemeName(int themeId)
+        {
+            try
+            {
+                ThemeProto t = LDB.themes.Select(themeId);
+                if (t == null)
+                {
+                    return "?";
+                }
+                string tr;
+                try
+                {
+                    tr = t.DisplayName.Translate();
+                }
+                catch
+                {
+                    tr = "?";
+                }
+                return t.DisplayName + "/" + tr;
+            }
+            catch
+            {
+                return "?";
+            }
+        }
+
+        /// <summary>
+        /// v0.3.4：清理 0.3.2/0.3.3 遗留的星球改名。
+        /// 旧版本用 <c>PlanetData.overrideName</c> 把 5/6 号星改成「极寒冻土 / 飓风石林」，
+        /// 改名值会随存档持久化（`GamePrefsData.astroNameOverride`），且游戏在 `EarlyRestore()/Restore()`
+        /// 里会把它重新写回 `PlanetData.overrideName`（displayName getter 优先取 overrideName）。
+        /// 因此这里同时清两处：星球对象上的 overrideName + prefs 字典里的键；两个 Restore 钩子后置都会再调一次本方法。
+        /// </summary>
+        internal static void ClearLegacyDisplayNames(GalaxyData galaxy, GamePrefsData prefs = null)
+        {
+            if (galaxy == null || galaxy.stars == null)
+            {
+                return;
+            }
+            string[] legacyNames = new string[] { "极寒冻土", "飓风石林" };
+            int cleared = 0;
+            int prefsCleared = 0;
+            for (int s = 0; s < galaxy.stars.Length; s++)
+            {
+                StarData star = galaxy.stars[s];
+                if (star == null || star.planets == null)
+                {
+                    continue;
+                }
+                for (int p = 0; p < star.planets.Length; p++)
+                {
+                    PlanetData planet = star.planets[p];
+                    if (planet == null || string.IsNullOrEmpty(planet.overrideName))
+                    {
+                        continue;
+                    }
+                    string old = planet.overrideName.Trim();
+                    if (Array.IndexOf(legacyNames, old) < 0)
+                    {
+                        continue;
+                    }
+                    planet.overrideName = string.Empty;
+                    cleared++;
+                    Plugin.Log.LogInfo(string.Format(
+                        "[Worldgen] 清除旧档星球改名：planet {0}「{1}」→「{2}」（0.3.4 起不做改名）",
+                        planet.id, old, planet.name));
+                    if (prefs != null && prefs.astroNameOverride != null && prefs.astroNameOverride.Remove(planet.id))
+                    {
+                        prefsCleared++;
+                    }
+                }
+            }
+            if (cleared > 0)
+            {
+                Plugin.Log.LogInfo(string.Format("[Worldgen] 旧档遗留星球改名清理完成：{0} 处（prefs 同步删除 {1} 条）", cleared, prefsCleared));
+            }
         }
 
         private static Dictionary<BirthTrack, int> ParseOverrides(string text)
@@ -517,6 +601,12 @@ namespace DSPMechDawn.Features.Worldgen
                     score += 200;
                     score += (int)Math.Round(-t.Temperature * 10f); // 越冷越像极寒冻土
                     score += CountCommonVeinTypes(t) >= 5 ? 80 : 0;
+                    // v0.3.4：显式优先「极寒冻土」（实测主题 24）。名称可能是原键或译名，两者都认；
+                    // 找不到时退回「其它 Ice 主题」的评分，不阻断开局。
+                    if (NameExact(t, "极寒冻土"))
+                    {
+                        score += 6000;
+                    }
                     return score;
 
                 case BirthTrack.Moon:
@@ -541,9 +631,39 @@ namespace DSPMechDawn.Features.Worldgen
                     }
                     score += CountCommonVeinTypes(t) >= 5 ? 120 : 0;
                     score += t.RareVeins != null && t.RareVeins.Length == 0 ? 60 : 0;
+                    // v0.3.4：显式优先「飓风石林」（实测主题 19）；找不到时退回 Desert 评分兜底。
+                    if (NameExact(t, "飓风石林"))
+                    {
+                        score += 6000;
+                    }
                     return score;
             }
             return int.MinValue;
+        }
+
+        /// <summary>
+        /// 主题名精确匹配（原键 DisplayName 或 .Translate() 译名任一相等即命中）。
+        /// v0.3.4 用它给冰原/石林做显式优先：游戏更新会改译名但 DisplayName 键也可能同步改，两者都查最稳。
+        /// </summary>
+        private static bool NameExact(ThemeProto t, string target)
+        {
+            if (t == null || string.IsNullOrEmpty(target))
+            {
+                return false;
+            }
+            string dn = t.DisplayName ?? string.Empty;
+            if (string.Equals(dn, target, StringComparison.Ordinal))
+            {
+                return true;
+            }
+            try
+            {
+                return string.Equals(dn.Translate(), target, StringComparison.Ordinal);
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static string[] Keywords(BirthTrack track)
@@ -575,12 +695,22 @@ namespace DSPMechDawn.Features.Worldgen
             string dn = t.DisplayName ?? "";
             string nm = t.Name ?? "";
             string sid = t.SID ?? "";
+            // v0.3.3：游戏更新后 ThemeProto.DisplayName 仍是旧键名（如「红土荒漠」），
+            // `.Translate()` 后才是当前中文名（实测 17=黑石盐滩、19=飓风石林、24=极寒冻土）。
+            // 因此匹配目标 = 原字段 + 本地化译名，且空关键字跳过。
+            string haystack = dn + "\u0001" + nm + "\u0001" + sid;
+            try
+            {
+                haystack = haystack + "\u0001" + dn.Translate() + "\u0001" + nm.Translate();
+            }
+            catch
+            {
+                // 本地化表未就绪时退回原字段
+            }
             for (int i = 0; i < keywords.Length; i++)
             {
                 string k = keywords[i];
-                if (dn.IndexOf(k, StringComparison.OrdinalIgnoreCase) >= 0
-                    || nm.IndexOf(k, StringComparison.OrdinalIgnoreCase) >= 0
-                    || sid.IndexOf(k, StringComparison.OrdinalIgnoreCase) >= 0)
+                if (!string.IsNullOrEmpty(k) && haystack.IndexOf(k, StringComparison.OrdinalIgnoreCase) >= 0)
                 {
                     return true;
                 }

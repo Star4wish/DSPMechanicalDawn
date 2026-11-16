@@ -174,6 +174,32 @@ namespace DSPMechDawn.Features.MaterialReformer
             }
         }
 
+        /// <summary>只读映射表文本（UI 用）：前 count 对 + 总对数（设计 §8.4「只读映射表」）。</summary>
+        internal static string DescribeTable(int count = 8)
+        {
+            if (OrderedItems.Count < 2)
+            {
+                return "映射表未就绪（等待物品表加载）";
+            }
+            StringBuilder sb = new StringBuilder();
+            sb.Append("只读映射表（物品 ID 升序，共 ").Append(NextByItem.Count).Append(" 对）：");
+            int shown = 0;
+            for (int i = 0; i < OrderedItems.Count - 1 && shown < count; i++)
+            {
+                if (shown > 0)
+                {
+                    sb.Append("  ");
+                }
+                sb.Append(OrderedItems[i]).Append("→").Append(OrderedItems[i + 1]);
+                shown++;
+            }
+            if (NextByItem.Count > shown)
+            {
+                sb.Append(" …");
+            }
+            return sb.ToString();
+        }
+
         /// <summary>把某个物品在链上的位置描述成 "{from} -> {to}" / "表尾"，用于 UI 与日志。</summary>
         internal static string Describe(int itemId)
         {

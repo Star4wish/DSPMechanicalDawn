@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
+using UnityEngine;
 
 namespace DSPMechDawn.Features.Relic
 {
@@ -38,6 +40,7 @@ namespace DSPMechDawn.Features.Relic
         internal static PrereqState Prereq = new PrereqState();
         private static bool _multiplayerSkippedLogged;
         private static int _injectedThisSession;
+        private static bool _sessionProbeWarned;
 
         /// <summary>遗迹注入是否在用（2713 那一档）。</summary>
         internal static bool RelicActive
@@ -216,12 +219,12 @@ namespace DSPMechDawn.Features.Relic
                 return;
             }
 
-            if (SkipInMultiplayer && Prereq != null && Prereq.Nebula)
+            if (SkipInMultiplayer && MultiplayerSessionActive())
             {
                 if (!_multiplayerSkippedLogged)
                 {
                     _multiplayerSkippedLogged = true;
-                    Plugin.Log.LogWarning("[Relic] Nebula 环境：本次进程不注入遗迹（Relic.SkipInMultiplayer=true）。");
+                    Plugin.Log.LogWarning("[Relic] 检测到正在联机（Nebula 会话激活）：本次进程不注入遗迹（Relic.SkipInMultiplayer=true）。");
                 }
                 return;
             }
@@ -272,20 +275,26 @@ namespace DSPMechDawn.Features.Relic
                 return;
             }
 
-            // ② 存档标志位（判断「本存档是否已经注入过」）
-            if (RelicSaveFlags.Has(flagKey))
-            {
-                return;
-            }
-
-            // 母星系限定
+            // 母星系限定 + 主题匹配先判（纯条件，无副作用），这样北迁逻辑不会误伤其它星球上玩家自建的同类建筑。
             if (template.BirthGalaxyOnly && BirthGalaxyOnly && !InBirthGalaxy(planet))
             {
                 return;
             }
-
-            // ① 主题匹配
             if (!RuinRegistry.MatchesTheme(planet, template))
+            {
+                return;
+            }
+
+            // ② v0.3.4：旧档遗迹北迁（0.3.3 及更早把遗迹刷在出生点附近；新口径要落在北极点）。
+            //    条件：同 ID 实体存在、纬度 < 80°、且该星球上只有 1 座（多座无法安全判定哪座是遗迹）。
+            //    处理：删旧实体（不返还物品）→ 清标志位 → 落到下面按极点重新注入。
+            if (TryMigrateRelicToPole(planet, template, flagKey))
+            {
+                return;
+            }
+
+            // ③ 存档标志位（判断「本存档是否已经注入过」）
+            if (RelicSaveFlags.Has(flagKey))
             {
                 return;
             }
@@ -317,6 +326,152 @@ namespace DSPMechDawn.Features.Relic
                     "[Relic] 遗迹注入失败：{0} 于星球 {1}（theme={2}）：{3}",
                     template.Label, planet.displayName, planet.theme, reason));
             }
+        }
+
+        /// <summary>
+        /// 是不是「正在联机会话」——不能看「装没装 Nebula」（装了但单人游玩也必须照常注入，
+        /// 否则 0.3.1 的遗迹永不生成）。做法：反射扫已加载程序集里 Nebula 的会话载体类型，
+        /// 找布尔型会话标志（IsInMultiplayerSession / IsInSession / ...）当前是否为 true。
+        /// 探测异常按单人处理（宁可注入也不静默丢遗迹）。
+        /// </summary>
+        private static bool MultiplayerSessionActive()
+        {
+            string hit = null;
+            try
+            {
+                foreach (Assembly asm in AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    string asmName;
+                    try
+                    {
+                        asmName = asm.GetName().Name ?? string.Empty;
+                    }
+                    catch
+                    {
+                        continue;
+                    }
+                    if (asmName.IndexOf("Nebula", StringComparison.OrdinalIgnoreCase) < 0)
+                    {
+                        continue;
+                    }
+                    Type[] types;
+                    try
+                    {
+                        types = asm.GetTypes();
+                    }
+                    catch
+                    {
+                        continue;
+                    }
+                    foreach (Type type in types)
+                    {
+                        if (type == null || !IsSessionCarrier(type.Name))
+                        {
+                            continue;
+                        }
+                        foreach (PropertyInfo prop in type.GetProperties(BindingFlags.Static | BindingFlags.Public))
+                        {
+                            if (prop.PropertyType != typeof(bool) || !IsSessionFlagName(prop.Name))
+                            {
+                                continue;
+                            }
+                            try
+                            {
+                                if ((bool)prop.GetValue(null, null))
+                                {
+                                    hit = type.FullName + "." + prop.Name;
+                                    break;
+                                }
+                            }
+                            catch
+                            {
+                            }
+                        }
+                        if (hit == null)
+                        {
+                            foreach (FieldInfo field in type.GetFields(BindingFlags.Static | BindingFlags.Public))
+                            {
+                                if (field.FieldType != typeof(bool) || !IsSessionFlagName(field.Name))
+                                {
+                                    continue;
+                                }
+                                try
+                                {
+                                    if ((bool)field.GetValue(null))
+                                    {
+                                        hit = type.FullName + "." + field.Name;
+                                        break;
+                                    }
+                                }
+                                catch
+                                {
+                                }
+                            }
+                        }
+                        if (hit != null)
+                        {
+                            break;
+                        }
+                    }
+                    if (hit != null)
+                    {
+                        break;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                if (!_sessionProbeWarned)
+                {
+                    _sessionProbeWarned = true;
+                    Plugin.Log.LogWarning("[Relic] 联机会话探测异常（按单人处理，照常注入）：" + ex.Message);
+                }
+            }
+            if (hit != null)
+            {
+                Plugin.Log.LogInfo("[Relic] 联机会话标志命中：" + hit + " → 跳过遗迹注入。");
+                return true;
+            }
+            if (Verbose)
+            {
+                Plugin.Log.LogInfo("[Relic] 未探测到联机会话（Nebula 仅安装未联机）→ 照常注入遗迹。");
+            }
+            return false;
+        }
+
+        private static bool IsSessionCarrier(string typeName)
+        {
+            if (string.IsNullOrEmpty(typeName))
+            {
+                return false;
+            }
+            if (typeName.IndexOf("Multiplayer", StringComparison.OrdinalIgnoreCase) < 0
+                && typeName.IndexOf("Session", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                return typeName.IndexOf("Lobby", StringComparison.OrdinalIgnoreCase) >= 0;
+            }
+            return true;
+        }
+
+        private static bool IsSessionFlagName(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return false;
+            }
+            string[] names = new string[]
+            {
+                "IsInMultiplayerSession", "IsInSession", "IsMultiplayerActive", "IsConnected", "IsActive",
+                "InLobby", "IsHost", "IsClient", "IsPlayingMultiplayer",
+            };
+            for (int i = 0; i < names.Length; i++)
+            {
+                if (string.Equals(name, names[i], StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static bool InBirthGalaxy(PlanetData planet)
@@ -362,6 +517,109 @@ namespace DSPMechDawn.Features.Relic
                 Plugin.Log.LogWarning("[Relic] 扫描已有实体失败（按「不存在」处理）：" + ex.Message);
             }
             return false;
+        }
+
+        /// <summary>
+        /// v0.3.4 旧档遗迹北迁。
+        /// 背景：0.3.3 及更早把遗迹刷在「出生点附近」（实测 lat ≈ -8°~-14°），玩家在赤道侧看不到；
+        /// 新口径要求落在北极点。旧档不会自动移动，所以首次工厂加载时做一次迁移：
+        ///   · 同 ID 实体存在、且纬度 &lt; 80°、且该星球上只有 1 座 → 删掉旧实体（不返还物品）、清标志位；
+        ///   · 返回 false 让调用方继续走正常注入流程（此时会按北极点重新注入并重写标志位）；
+        ///   · 返回 true 表示「已经处理完，不要继续」（已在极点 / 多座不安全 / 删除失败）。
+        /// 多座同 ID 时不迁移：无法区分哪座是遗迹、哪座是玩家自建，宁可不动也不毁玩家建筑。
+        /// </summary>
+        private static bool TryMigrateRelicToPole(PlanetData planet, RuinTemplate template, string flagKey)
+        {
+            try
+            {
+                PlanetFactory factory = planet.factory;
+                if (factory == null || factory.entityPool == null)
+                {
+                    return false;
+                }
+
+                int count = 0;
+                int firstEid = 0;
+                float firstLat = 0f;
+                int n = Math.Min(factory.entityCursor, factory.entityPool.Length);
+                for (int i = 1; i < n; i++)
+                {
+                    EntityData e = factory.entityPool[i];
+                    if (e.id == 0 || e.protoId != (short)template.ProtoId)
+                    {
+                        continue;
+                    }
+                    count++;
+                    if (firstEid == 0)
+                    {
+                        firstEid = e.id;
+                        Vector3 dir = e.pos.normalized;
+                        firstLat = Mathf.Asin(Mathf.Clamp(dir.y, -1f, 1f)) * 57.29578f;
+                    }
+                }
+
+                if (count == 0)
+                {
+                    return false; // 本星球还没有遗迹，走正常注入
+                }
+
+                if (firstLat >= 80f)
+                {
+                    if (!RelicSaveFlags.Has(flagKey))
+                    {
+                        RelicSaveFlags.Set(flagKey, planet.id);
+                        Plugin.Log.LogInfo(string.Format(
+                            "[Relic] 星球 {0} 的 {1} 已在极点（lat={2:F1}°），补写标志位 {3}。",
+                            planet.displayName, template.Label, firstLat, flagKey));
+                    }
+                    return true;
+                }
+
+                if (count > 1)
+                {
+                    Plugin.Log.LogWarning(string.Format(
+                        "[Relic] 星球 {0} 上有 {1} 座同 ID({2}) 建筑，无法安全判定哪座是遗迹，跳过北迁（请手动拆除后重载）。",
+                        planet.displayName, count, template.ProtoId));
+                    if (!RelicSaveFlags.Has(flagKey))
+                    {
+                        RelicSaveFlags.Set(flagKey, planet.id);
+                    }
+                    return true;
+                }
+
+                // 唯一一座且不在极点 → 视为旧档遗迹，删除后重建。
+                bool wasFactoryLoaded = planet.factoryLoaded;
+                try
+                {
+                    planet.factoryLoaded = false; // 与注入同口径：跳过显示端刷新，避免非活跃星球 NRE
+                    try
+                    {
+                        factory.RemoveEntityWithComponents(firstEid, false);
+                    }
+                    finally
+                    {
+                        planet.factoryLoaded = wasFactoryLoaded;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning(string.Format(
+                        "[Relic] 删除旧遗迹 entityId={0} 失败（保持原位，不再重复注入）：{1}", firstEid, ex.Message));
+                    RelicSaveFlags.Set(flagKey, planet.id);
+                    return true;
+                }
+
+                RelicSaveFlags.Remove(flagKey);
+                Plugin.Log.LogInfo(string.Format(
+                    "[Relic] 旧档遗迹北迁：已删除 {0} 于星球 {1} 的旧实体 entityId={2}（lat={3:F1}°，不返还物品），稍后在北极点重新注入。",
+                    template.Label, planet.displayName, firstEid, firstLat));
+                return false;
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[Relic] 遗迹北迁检查异常（按「不需迁移」处理）：" + ex.Message);
+                return false;
+            }
         }
 
         /// <summary>诊断用：本进程注入了几座遗迹。</summary>

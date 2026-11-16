@@ -2,7 +2,7 @@
 
 > 范围：只改 `DSPMechanicalDawn/Features/MassDriver/`。
 > 对应审计：`_analysis/audit-20261110/设计实现差距报告.md` §3 P0-2、§5.3（12-e / 12-h / 12-b）。
-> 设计依据：`开发文档/机械黎明-总设计-v1.11.md` §12.6、§12.8.1、§12.5.7、§12.10.4。
+> 设计依据：`_archive/机械黎明-历史归档-总设计-v1.11.md` §12.6、§12.8.1、§12.5.7、§12.10.4。
 > 构建：**本文件作者没有运行 `dotnet build`**（按任务约定由 Lead 统一构建，避免并发写 obj）。
 > 已做静态编译验证：用 SDK 自带 Roslyn（`dotnet exec csc.dll`）+ 游戏 `DSPGAME_Data/Managed` 全部程序集
 > + BepInEx/CommonAPI 引用，对工程全部 46 个 `.cs` 做了**一次性临时编译**（输出到 `%TEMP%`，

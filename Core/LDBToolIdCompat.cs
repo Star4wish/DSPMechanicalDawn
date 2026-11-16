@@ -11,8 +11,8 @@ namespace DSPMechDawn
     /// 之后每次注册都会用配置里的值**覆盖**调用方传入的 ID：
     ///     var entry = CustomID.Bind(section, proto.Name, proto.ID, null);
     ///     proto.ID = entry.Value;      // ← 旧版本已把 46xxx 写入配置，新映射会被它改回去
-    /// 本 MOD 0.2.1 起把配方运行期 ID 映射为 8001–8198（原因：`IconSet.recipeIconIndex` 是 uint[12000]，
-    /// 46xxx 会越界崩溃）。但旧配置里残留 `MechDawn_Recipe_46001_Name = 46001`，会让映射失效，
+    /// 本 MOD 0.2.1 起把配方运行期 ID 映射为 8001–8999（当前用到 8213）。原因：`IconSet.recipeIconIndex` 是 uint[12000]，
+    /// 46xxx 会越界崩溃。但旧配置里残留 `MechDawn_Recipe_46001_Name = 46001`，会让映射失效，
     /// 因此这里在 `IdBind` 之后把本 MOD 配方的 ID 强行改回映射值（幂等；配置被改回 46xxx 也能自愈）。
     ///
     /// 只处理 `MechDawn_Recipe_*`（配方）；物品（MechDawn_Item_*，运行期 6100–6197）与

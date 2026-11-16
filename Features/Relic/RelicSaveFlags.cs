@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 
 namespace DSPMechDawn.Features.Relic
 {
@@ -61,6 +62,12 @@ namespace DSPMechDawn.Features.Relic
             Flags[key] = planetId;
         }
 
+        /// <summary>删除单个标志位（旧档遗迹北迁时清位，让新逻辑重新注入）。</summary>
+        internal static bool Remove(string key)
+        {
+            return !string.IsNullOrEmpty(key) && Flags.Remove(key);
+        }
+
         internal static void Clear()
         {
             Flags.Clear();
@@ -87,8 +94,14 @@ namespace DSPMechDawn.Features.Relic
         }
 
         /// <summary>
-        /// 尝试从存档流当前位置读追加段（GameData.Import Postfix 调用）。
-        /// 返回 false 时表示「本存档没有本 MOD 的段」，读指针会尽量回退，不影响后续。
+        /// 从存档流里读本 MOD 的标志位段（GameData.Import Postfix 调用）。
+        ///
+        /// v0.3.4 起改为**尾窗扫描**：存档尾部可能同时有多个 MOD 的追加段
+        /// （实测顺序例如 DSPQSQ1/品质系统 → MDWG/世界生成 → MDLR/本 MOD），
+        /// 而各 MOD 的 Import Postfix 执行顺序与 Export 顺序不保证一致，
+        /// 按「流当前位置」读 magic 会撞到别的 MOD 段头（实测日志：读不到标志位，但写成功能正常）。
+        /// 因此在文件末尾 64KB 内倒扫 MDLR magic，找到后校验 version/count/尾部哨兵，
+        /// 任何一个候选不合法就继续往前找。读完后把流位置还原，尽量不影响其它 MOD 的后置。
         /// </summary>
         internal static bool TryRead(BinaryReader r)
         {
@@ -97,88 +110,119 @@ namespace DSPMechDawn.Features.Relic
                 return false;
             }
 
-            long start = -1L;
+            long originalPosition = -1L;
             try
             {
-                start = r.BaseStream.Position;
-                long remain = -1L;
-                try
-                {
-                    remain = r.BaseStream.Length - start;
-                }
-                catch
-                {
-                    // 流不支持 Length（极少见）：保守起见不读。
-                    return false;
-                }
-
-                if (remain < MinSectionBytes)
+                originalPosition = r.BaseStream.Position;
+                long length = r.BaseStream.Length;
+                if (length < MinSectionBytes)
                 {
                     return false;
                 }
 
-                int magic = r.ReadInt32();
-                if (magic != Magic)
+                int tailLength = (int)Math.Min(length, 65536L);
+                byte[] tail = new byte[tailLength];
+                r.BaseStream.Position = length - tailLength;
+                int read = 0;
+                while (read < tailLength)
                 {
-                    // 不是本 MOD 的段（旧档 / 别的 MOD 的段）。回退指针后静默跳过。
-                    TrySeek(r, start);
-                    Plugin.Log.LogInfo("[Relic] 存档尾段没有本 MOD 标志位（旧档或其它 MOD 段），本次按「未注入」处理。");
-                    return false;
-                }
-
-                int version = r.ReadInt32();
-                if (version != Version)
-                {
-                    TrySeek(r, start);
-                    Plugin.Log.LogWarning(string.Format(
-                        "[Relic] 存档标志位版本 {0} 与本 MOD 支持的 {1} 不一致，本次跳过（不删档、不影响加载）。",
-                        version, Version));
-                    return false;
-                }
-
-                int count = r.ReadInt32();
-                if (count < 0 || count > MaxEntries)
-                {
-                    TrySeek(r, start);
-                    Plugin.Log.LogWarning("[Relic] 存档标志位条目数异常（" + count + "），本次跳过。");
-                    return false;
-                }
-
-                Dictionary<string, int> loaded = new Dictionary<string, int>(StringComparer.Ordinal);
-                for (int i = 0; i < count; i++)
-                {
-                    string key = r.ReadString();
-                    int planetId = r.ReadInt32();
-                    if (!string.IsNullOrEmpty(key))
+                    int n = r.BaseStream.Read(tail, read, tailLength - read);
+                    if (n <= 0)
                     {
-                        loaded[key] = planetId;
+                        break;
                     }
+                    read += n;
                 }
-
-                int tailMagic = r.ReadInt32();
-                if (tailMagic != Magic)
+                if (read < MinSectionBytes)
                 {
-                    TrySeek(r, start);
-                    Plugin.Log.LogWarning("[Relic] 存档标志位尾部哨兵不匹配（疑似被其它 MOD 的存档段顶掉/截断），本次跳过。");
                     return false;
                 }
 
-                Flags.Clear();
-                foreach (KeyValuePair<string, int> kv in loaded)
+                byte[] magicBytes = BitConverter.GetBytes(Magic);
+                for (int i = read - 4; i >= 0; i--)
                 {
-                    Flags[kv.Key] = kv.Value;
+                    if (tail[i] != magicBytes[0] || tail[i + 1] != magicBytes[1]
+                        || tail[i + 2] != magicBytes[2] || tail[i + 3] != magicBytes[3])
+                    {
+                        continue;
+                    }
+                    Dictionary<string, int> loaded;
+                    if (!TryParseSection(tail, i, read, out loaded))
+                    {
+                        continue;
+                    }
+                    Flags.Clear();
+                    foreach (KeyValuePair<string, int> kv in loaded)
+                    {
+                        Flags[kv.Key] = kv.Value;
+                    }
+                    LoadedFromSave = true;
+                    Plugin.Log.LogInfo(string.Format(
+                        "[Relic] 已从存档读取遗迹标志位 {0} 条（尾窗扫描 offset={1}）：{2}",
+                        Flags.Count, length - tailLength + i, Describe()));
+                    return true;
                 }
-                LoadedFromSave = true;
-                Plugin.Log.LogInfo(string.Format("[Relic] 已从存档读取遗迹标志位 {0} 条：{1}", Flags.Count, Describe()));
-                return true;
+
+                Plugin.Log.LogInfo("[Relic] 存档尾段没有本 MOD 标志位（旧档或其它 MOD 段），本次按「未注入」处理。");
+                return false;
             }
             catch (Exception ex)
             {
-                if (start >= 0L)
-                {
-                    TrySeek(r, start);
-                }
                 Plugin.Log.LogWarning("[Relic] 读取存档标志位失败（已隔离，按未注入处理）：" + ex.Message);
+                return false;
+            }
+            finally
+            {
+                if (originalPosition >= 0L)
+                {
+                    TrySeek(r, originalPosition);
+                }
+            }
+        }
+
+        /// <summary>在字节缓冲的指定偏移处尝试解析一个完整 MDLR 段（失败返回 false）。</summary>
+        private static bool TryParseSection(byte[] buffer, int offset, int length, out Dictionary<string, int> loaded)
+        {
+            loaded = null;
+            try
+            {
+                using (MemoryStream ms = new MemoryStream(buffer, offset, length - offset, false))
+                using (BinaryReader br = new BinaryReader(ms, Encoding.UTF8))
+                {
+                    if (br.ReadInt32() != Magic)
+                    {
+                        return false;
+                    }
+                    int version = br.ReadInt32();
+                    if (version != Version)
+                    {
+                        return false;
+                    }
+                    int count = br.ReadInt32();
+                    if (count < 0 || count > MaxEntries)
+                    {
+                        return false;
+                    }
+                    Dictionary<string, int> dict = new Dictionary<string, int>(StringComparer.Ordinal);
+                    for (int i = 0; i < count; i++)
+                    {
+                        string key = br.ReadString();
+                        int planetId = br.ReadInt32();
+                        if (!string.IsNullOrEmpty(key))
+                        {
+                            dict[key] = planetId;
+                        }
+                    }
+                    if (br.ReadInt32() != Magic)
+                    {
+                        return false;
+                    }
+                    loaded = dict;
+                    return true;
+                }
+            }
+            catch
+            {
                 return false;
             }
         }

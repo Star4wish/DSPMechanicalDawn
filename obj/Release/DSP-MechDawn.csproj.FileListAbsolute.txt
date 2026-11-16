@@ -137,3 +137,6 @@ C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1977.png
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1978.png
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1979.png
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1981.png
+C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\building_2710.png
+C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_1011.png
+C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\vein_1011.png

@@ -36,7 +36,7 @@ namespace DSPMechDawn.Features.Worldgen
             }
         }
 
-        /// <summary>Prefix GameMain.Import(BinaryReader)：读旧档（CreateGalaxy 只是按存档重建星系，不得改布局）。</summary>
+        /// <summary>Prefix GameData.Import(BinaryReader)：读旧档（CreateGalaxy 只是按存档重建星系，不得改布局）。</summary>
         private static void ImportPrefix()
         {
             try
@@ -46,6 +46,54 @@ namespace DSPMechDawn.Features.Worldgen
             catch (Exception ex)
             {
                 Plugin.Log.LogError("[Worldgen] ImportPrefix 失败：" + ex);
+            }
+        }
+
+        /// <summary>
+        /// Postfix GameData.Import(BinaryReader)：读档完成后清理旧版本留下的星球改名。
+        /// 0.3.2/0.3.3 曾用 PlanetData.overrideName 把 5/6 号星改成「极寒冻土 / 飓风石林」，
+        /// 0.3.4 起口径改为「不改名」（名字由主题表达），但旧档会把 overrideName 持久化在存档里，
+        /// 必须在 Import 之后（overrideName 已被读回）清一次，displayName 才会回落到原版「<星名> - N号星」。
+        /// </summary>
+        private static void ImportPostfix()
+        {
+            try
+            {
+                GameData data = GameMain.data;
+                BirthGalaxy.ClearLegacyDisplayNames(data == null ? null : data.galaxy,
+                    data == null ? null : data.preferences);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[Worldgen] 清理旧档星球改名失败（不影响加载）：" + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// Postfix GamePrefsData.EarlyRestore()：游戏会把 prefs.astroNameOverride 重新写回 overrideName，
+        /// 所以清名必须在这之后再做一次（Import 时的清理会被它覆盖）。
+        /// </summary>
+        private static void PrefsEarlyRestorePostfix(GamePrefsData __instance)
+        {
+            CleanLegacyNamesAfterRestore(__instance);
+        }
+
+        /// <summary>Postfix GamePrefsData.Restore()：同上（另有 UI 恢复阶段的第二次写回）。</summary>
+        private static void PrefsRestorePostfix(GamePrefsData __instance)
+        {
+            CleanLegacyNamesAfterRestore(__instance);
+        }
+
+        private static void CleanLegacyNamesAfterRestore(GamePrefsData prefs)
+        {
+            try
+            {
+                GameData data = GameMain.data;
+                BirthGalaxy.ClearLegacyDisplayNames(data == null ? null : data.galaxy, prefs);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[Worldgen] Restore 后清理旧档星球改名失败（不影响加载）：" + ex.Message);
             }
         }
 

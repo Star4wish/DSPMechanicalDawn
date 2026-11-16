@@ -21,6 +21,9 @@ namespace DSPMechDawn.Features.Relic
         /// <summary>候选点尝试上限（螺旋扩散，越往后离出生点越远）。</summary>
         private const int MaxAttempts = 160;
 
+        /// <summary>极点候选点数量（先极点本身，再极点附近螺旋，最大约 8.4°）。</summary>
+        private const int PoleAttempts = 90;
+
         /// <summary>离已有实体的最小距离（米，实体中心距）。</summary>
         private const float MinEntityDist = 6f;
 
@@ -76,9 +79,20 @@ namespace DSPMechDawn.Features.Relic
                     break;
                 }
                 injected++;
+                float lat = 0f;
+                float lon = 0f;
+                try
+                {
+                    Vector3 normalized = planet.factory.entityPool[eid].pos.normalized;
+                    lat = Mathf.Asin(Mathf.Clamp(normalized.y, -1f, 1f)) * 57.29578f;
+                    lon = Mathf.Atan2(normalized.x, normalized.z) * 57.29578f;
+                }
+                catch
+                {
+                }
                 Plugin.Log.LogInfo(string.Format(
-                    "[Relic] 已注入 {0}：entityId={1} 模型={2} 星球={3}(theme={4})",
-                    t.Label, eid, modelIndex, planet.displayName, planet.theme));
+                    "[Relic] 已注入 {0}：entityId={1} 模型={2} 星球={3}(theme={4}) 位置纬度={5:F1}° 经度={6:F1}°（期望≈北极 +90°）",
+                    t.Label, eid, modelIndex, planet.displayName, planet.theme, lat, lon));
             }
 
             return injected;
@@ -88,6 +102,18 @@ namespace DSPMechDawn.Features.Relic
         {
             reason = null;
 
+            // ---- 阶段 1：极点（v0.3.4 实机口径：遗迹落在北极点，肉眼可见、不挡出生地）----
+            // 极点方向 = Vector3.up；切平面基用 up × forward（退化时换 up × right）。
+            Vector3 poleDir = Vector3.up;
+            Vector3 poleT1 = Vector3.Cross(poleDir, Vector3.forward);
+            if (poleT1.sqrMagnitude < 1e-4f)
+            {
+                poleT1 = Vector3.Cross(poleDir, Vector3.right);
+            }
+            poleT1.Normalize();
+            Vector3 poleT2 = Vector3.Cross(poleT1, poleDir).normalized;
+
+            // ---- 阶段 2：出生点附近螺旋（极点放不下时的兜底，沿用原逻辑）----
             Vector3 baseDir;
             try
             {
@@ -109,11 +135,34 @@ namespace DSPMechDawn.Features.Relic
 
             float bestHeight = 0f;
             int attempts = 0;
-            for (int a = 0; a < MaxAttempts; a++)
+            int total = PoleAttempts + MaxAttempts;
+            for (int a = 0; a < total; a++)
             {
-                float ring = 0.03f + 0.02f * (a / 10);
+                Vector3 center;
+                Vector3 basis1;
+                Vector3 basis2;
+                float ring;
+                if (a < PoleAttempts)
+                {
+                    // 候选 0 = 极点本身；其后按 0.004 + 0.0016·i 弧度的半径螺旋扩散（最大约 8.4°）。
+                    center = poleDir;
+                    basis1 = poleT1;
+                    basis2 = poleT2;
+                    ring = (a == 0) ? 0f : (0.004f + 0.0016f * a);
+                }
+                else
+                {
+                    center = baseDir;
+                    basis1 = t1;
+                    basis2 = t2;
+                    int k = a - PoleAttempts;
+                    ring = 0.03f + 0.02f * (k / 10);
+                }
+
                 float ang = a * 2.3999631f; // 黄金角，保证螺旋均匀
-                Vector3 dir = (baseDir + t1 * (Mathf.Cos(ang) * ring) + t2 * (Mathf.Sin(ang) * ring)).normalized;
+                Vector3 dir = ring <= 0f
+                    ? center
+                    : (center + basis1 * (Mathf.Cos(ang) * ring) + basis2 * (Mathf.Sin(ang) * ring)).normalized;
                 dir = SnapDir(planet, dir);
 
                 float h;

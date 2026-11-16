@@ -237,7 +237,7 @@ namespace DSPMechDawn
                 {
                     TechProto proto = ProtoRegistry.RegisterTech(
                         def.Id, def.NameKey, def.DescKey, def.ConclusionKey, def.Icon,
-                        def.Pre, def.Jellos, def.JelloRate, def.HashNeeded, MapRecipeIds(def.Unlock),
+                        def.Pre, def.Items, def.ItemPoints, def.HashNeeded, MapRecipeIds(def.Unlock),
                         new Vector2(def.X, def.Y));
                     if (proto != null)
                     {
@@ -327,6 +327,9 @@ namespace DSPMechDawn
         /// <summary>§9.1 停用的原版配方 ID（可燃冰→石墨烯，可燃冰已改名为陨铁）。</summary>
         private static readonly int[] DisabledVanillaRecipes = new int[] { 32 };
 
+        /// <summary>v1.12 P1/P2 被新链取代、需要停用的本 MOD 配方（GridIndex=0 + Handcraft=false，原型保留以兼容旧档）。</summary>
+        private static readonly int[] RetiredModRecipes = new int[] { 46002, 46003, 46035, 46037, 46042 };
+
         /// <summary>§16.1/§17.1：改由 1981 磁线圈工业解锁的 9 条原版配方（7/8/10/12/48/56/64/105/125；9 仍在蓝糖）。</summary>
         private static readonly int[] CoilIndustryRecipes = new int[] { 7, 8, 10, 12, 48, 56, 64, 105, 125 };
 
@@ -393,6 +396,16 @@ namespace DSPMechDawn
                 Plugin.Log.LogError("磁线圈工业改到 1981 失败：" + ex5);
             }
 
+            // v1.12：1011 改名陨铁后，燃料/矿簇/图标等原版语义必须一起改造（EditProto 之后才稳定）。
+            try
+            {
+                VanillaItemCompat.Apply();
+            }
+            catch (Exception ex6)
+            {
+                Plugin.Log.LogError("原版物品语义补全（陨铁改造）失败：" + ex6);
+            }
+
             // prefabDesc 还没加载出来时留到下一帧再试（正常在 PostAdd 内就已加载）。
             if (buildingApplied < 5)
             {
@@ -429,6 +442,16 @@ namespace DSPMechDawn
             catch (Exception ex4)
             {
                 Plugin.Log.LogError("收尾阶段停用原版配方失败：" + ex4);
+            }
+
+            // v1.12：被新链取代的 5 条本 MOD 配方（46002/46003/46035/46037/46042）同样要在收尾阶段停用。
+            try
+            {
+                DisableRetiredModRecipes();
+            }
+            catch (Exception ex5)
+            {
+                Plugin.Log.LogError("收尾阶段停用被取代的本 MOD 配方失败：" + ex5);
             }
 
             try
@@ -511,6 +534,40 @@ namespace DSPMechDawn
         /// 否则老科技仍会解锁 →「只在 1981」的验收不成立。
         /// （配方 9 电磁矩阵按 v1.11 总表备注仍由蓝糖解锁，不在本清单，见 DEVLOG 口径说明。）
         /// </summary>
+        /// <summary>
+        /// v1.12：被新链取代的 5 条本 MOD 配方（46002/46003/46035/46037/46042）停用通道。
+        /// 与停用原版配方同口径：GridIndex=0 + Handcraft=false + Explicit=false，原型保留（旧档引用的配方 ID 不会炸）。
+        /// </summary>
+        private static void DisableRetiredModRecipes()
+        {
+            int retired = 0;
+            foreach (int docId in RetiredModRecipes)
+            {
+                int runtimeId;
+                try
+                {
+                    runtimeId = MechDawnConst.MapRecipeId(docId);
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning("[v1.12] 停用配方 " + docId + " 映射失败：" + ex.Message);
+                    continue;
+                }
+                RecipeProto proto = LDB.recipes.Select(runtimeId);
+                if (proto == null)
+                {
+                    Plugin.Log.LogWarning("[v1.12] 找不到要停用的配方 " + docId + "（运行期 " + runtimeId + "）");
+                    continue;
+                }
+                proto.GridIndex = 0;
+                proto.Handcraft = false;
+                proto.Explicit = false;
+                retired++;
+                Plugin.Log.LogInfo(string.Format("[v1.12] 停用配方 {0}（{1}，运行期 {2}）：被新链取代，GridIndex=0、Handcraft=false", docId, proto.Name, runtimeId));
+            }
+            Plugin.Log.LogInfo(string.Format("[v1.12] 停用被取代配方完成：{0}/{1}", retired, RetiredModRecipes.Length));
+        }
+
         private static void RewireCoilIndustryRecipes(bool verbose = true)
         {
             int removed = 0;
@@ -587,11 +644,48 @@ namespace DSPMechDawn
         /// </summary>
         private static void AppendRecipeUnlocksToTechs(bool verbose = true)
         {
+            // v1.12：被新链取代的 5 条配方虽然原型保留（旧档兼容），但不能再出现在科技解锁列表里，
+            // 否则玩家研发科技后会看到「已停用配方」。先做一次清理，再做正常追加。
+            int stripped = 0;
+            List<int> retiredRuntime = new List<int>(RetiredModRecipes.Length);
+            foreach (int docId in RetiredModRecipes)
+            {
+                retiredRuntime.Add(MechDawnConst.MapRecipeId(docId));
+            }
+            if (LDB.techs != null && LDB.techs.dataArray != null)
+            {
+                foreach (TechProto tech in LDB.techs.dataArray)
+                {
+                    if (tech == null || tech.UnlockRecipes == null || tech.UnlockRecipes.Length == 0)
+                    {
+                        continue;
+                    }
+                    List<int> kept = new List<int>(tech.UnlockRecipes.Length);
+                    foreach (int rid in tech.UnlockRecipes)
+                    {
+                        if (retiredRuntime.Contains(rid))
+                        {
+                            stripped++;
+                            continue;
+                        }
+                        kept.Add(rid);
+                    }
+                    if (kept.Count != tech.UnlockRecipes.Length)
+                    {
+                        tech.UnlockRecipes = kept.ToArray();
+                    }
+                }
+            }
+            if (verbose && stripped > 0)
+            {
+                Plugin.Log.LogInfo(string.Format("[解锁闭环] 从科技解锁列表移除已停用配方 {0} 处", stripped));
+            }
+
             int added = 0;
             int touchedTechs = 0;
             foreach (RecipeDef def in GeneratedRecipes.NewRecipes)
             {
-                if (def.Tech <= 0)
+                if (def.Tech <= 0 || RetiredModRecipes != null && System.Array.IndexOf(RetiredModRecipes, def.Id) >= 0)
                 {
                     continue;
                 }
@@ -616,7 +710,8 @@ namespace DSPMechDawn
             }
         }
 
-        private static int ApplyBuildingRecipeTypes(bool verbose = true)        {
+        private static int ApplyBuildingRecipeTypes(bool verbose = true)
+        {
             int applied = 0;
             foreach (ItemDef def in GeneratedItems.Buildings)
             {
@@ -640,22 +735,41 @@ namespace DSPMechDawn
             }
             if (verbose || applied >= 5)
             {
-                Plugin.Log.LogInfo(string.Format("建筑配方类型已写入 {0} 处（破碎机=Assemble，焦炉/单晶炉=Smelt，电解槽=Chemical，物质重组炉=Assemble）", applied));
+                int type22 = 0;
+                int type23 = 0;
+                int type24 = 0;
+                int type25 = 0;
+                foreach (RecipeDef def in newRecipeList)
+                {
+                    switch (def.Type)
+                    {
+                        case 22: type22++; break;
+                        case 23: type23++; break;
+                        case 24: type24++; break;
+                        case 25: type25++; break;
+                    }
+                }
+                Plugin.Log.LogInfo(string.Format(
+                    "建筑配方类型已写入 {0} 处（2701→22 破碎机 / 2702→23 焦炉 / 2703→24 电解槽 / 2704→25 单晶炉 / 2705→21 物质重组炉）；专用配方数 22={1}、23={2}、24={3}、25={4}",
+                    applied, type22, type23, type24, type25));
             }
             return applied;
         }
 
         private static int RecipeTypeForBuilding(int docId)
         {
-            switch (docId)
+            // v1.12：4 座自建建筑改用独立自定义配方类型（22/23/24/25），由 CustomRecipeTypes 统一登记，
+            // 避免与「熔炼/化工/制造」等原版类型共用而互相串配方；2705 仍走 21（物质重组炉）。
+            byte recipeType;
+            if (CustomRecipeTypes.TryGetRecipeType(docId, out recipeType))
             {
-                case 2701: return 4; // 破碎机 Assemble
-                case 2702: return 1; // 焦炉 Smelt
-                case 2703: return 2; // 电解槽 Chemical
-                case 2704: return 1; // 单晶炉 Smelt（区熔/单晶专用配方，靠分类过滤）
-                case 2705: return 21; // 物质重组炉 Custom(21)：只让 isAssembler=true，不接受任何配方（后继映射在 MaterialReformer 特性里做）
-                default: return 0;
+                return recipeType;
             }
+            if (docId == 2705)
+            {
+                return 21;
+            }
+            return 0;
         }
 
         private static void ApplyRecipeFlags(bool verbose = true)

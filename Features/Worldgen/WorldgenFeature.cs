@@ -196,10 +196,13 @@ namespace DSPMechDawn.Features.Worldgen
                     MethodInfo newGame = AccessTools.Method(typeof(GameData), "NewGame",
                         new Type[1] { typeof(GameDesc) });
                     MethodInfo importPrefix = AccessTools.Method(typeof(WorldgenPatches), "ImportPrefix");
+                    MethodInfo importPostfix = AccessTools.Method(typeof(WorldgenPatches), "ImportPostfix");
                     MethodInfo newGamePrefix = AccessTools.Method(typeof(WorldgenPatches), "NewGamePrefix");
                     if (import != null && importPrefix != null)
                     {
-                        harmony.Patch(import, prefix: new HarmonyMethod(importPrefix));
+                        harmony.Patch(import,
+                            prefix: new HarmonyMethod(importPrefix),
+                            postfix: importPostfix == null ? null : new HarmonyMethod(importPostfix));
                     }
                     else
                     {
@@ -217,6 +220,40 @@ namespace DSPMechDawn.Features.Worldgen
                 catch (Exception ex)
                 {
                     Plugin.Log.LogWarning("[Worldgen] 安装读档/新档判定补丁失败（退回调用栈探测）：" + ex.Message);
+                }
+
+                // v0.3.4：旧档星球改名清理。游戏在 GamePrefsData.EarlyRestore()/Restore() 里会把
+                // 存档的 astroNameOverride 重新写回 PlanetData.overrideName，所以除了 GameData.Import
+                // 后置之外，这两个钩子也要挂后置再清一次（否则旧名会「复活」）。
+                try
+                {
+                    MethodInfo prefsEarly = AccessTools.Method(typeof(GamePrefsData), "EarlyRestore", new Type[0]);
+                    MethodInfo prefsRestore = AccessTools.Method(typeof(GamePrefsData), "Restore", new Type[0]);
+                    MethodInfo earlyPost = AccessTools.Method(typeof(WorldgenPatches), "PrefsEarlyRestorePostfix");
+                    MethodInfo restorePost = AccessTools.Method(typeof(WorldgenPatches), "PrefsRestorePostfix");
+                    bool earlyOk = prefsEarly != null && earlyPost != null;
+                    bool restoreOk = prefsRestore != null && restorePost != null;
+                    if (earlyOk)
+                    {
+                        harmony.Patch(prefsEarly, postfix: new HarmonyMethod(earlyPost));
+                    }
+                    if (restoreOk)
+                    {
+                        harmony.Patch(prefsRestore, postfix: new HarmonyMethod(restorePost));
+                    }
+                    if (earlyOk || restoreOk)
+                    {
+                        Plugin.Log.LogInfo(string.Format(
+                            "[Worldgen] 旧档改名清理补丁已应用：EarlyRestore={0} Restore={1}", earlyOk, restoreOk));
+                    }
+                    else
+                    {
+                        Plugin.Log.LogWarning("[Worldgen] 找不到 GamePrefsData.EarlyRestore/Restore，旧档改名清理只在 Import 后置执行一次。");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning("[Worldgen] 安装旧档改名清理补丁失败（不影响加载）：" + ex.Message);
                 }
 
                 MethodInfo summarize = AccessTools.Method(typeof(PlanetData), "SummarizeVeinGroups", new Type[0]);

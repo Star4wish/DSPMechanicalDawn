@@ -6,7 +6,7 @@ namespace DSPMechDawn
     {
         internal const string Guid = "org.xcm.dsp.mechdawn";
         internal const string Name = "Mechanical Dawn";
-        internal const string Version = "0.3.1";
+        internal const string Version = "0.3.4";
 
         /// <summary>元素熔炉专属配方类型（文档 Type=20；引擎 ERecipeType 无此值，按自定义值使用）。</summary>
         internal const int ElementFurnaceRecipeType = 20;
@@ -25,8 +25,8 @@ namespace DSPMechDawn
         //         recipeIconIndex[recipe.ID] = ...;        // ← 46xxx 直接越界 → IndexOutOfRangeException
         //       且 `signalIconIndex[recipe.ID + 20000]` 只有 60000 长度；
         //       另外 `AssemblerComponent` / `BlueprintBuilding` 用 short 存 recipeId（必须 < 32767）。
-        //       因此 46000–46999 在运行期映射为 8000 + (文档ID − 46000) = 8001–8198
-        //       （<12000 满足 IconSet，<32767 满足存档/蓝图，+20000 仍 <60000）。
+        //       因此 46000–46999 在运行期映射为 8000 + (文档ID − 46000) = 8001–8999
+        //       （当前实际用到 46213 → 8213；<12000 满足 IconSet，<32767 满足存档/蓝图，+20000 仍 <60000）。
         //       映射编译期固定、存档安全；文档/总表仍按 46xxx 描述，UI/日志里看到的是运行期 ID。
         internal const int DocItemIdMin = 45001;
         internal const int DocItemIdMax = 45098;
@@ -36,7 +36,7 @@ namespace DSPMechDawn
         internal const int DocRecipeIdMax = 46999;
         internal const int RuntimeRecipeIdBase = 8000;
 
-        /// <summary>文档配方 ID（46xxx）→ 运行期配方 ID（8001–8198）。非 46xxx 原样返回。</summary>
+        /// <summary>文档配方 ID（46xxx）→ 运行期配方 ID（8001–8999；当前使用到 8213）。非 46xxx 原样返回。</summary>
         internal static int MapRecipeId(int docRecipeId)
         {
             if (docRecipeId >= DocRecipeIdMin && docRecipeId <= DocRecipeIdMax)
@@ -49,7 +49,8 @@ namespace DSPMechDawn
         /// <summary>运行期配方 ID → 文档配方 ID（仅用于日志/调试显示，非 46xxx 原样返回）。</summary>
         internal static int UnmapRecipeId(int runtimeRecipeId)
         {
-            if (runtimeRecipeId > RuntimeRecipeIdBase && runtimeRecipeId <= RuntimeRecipeIdBase + (DocRecipeIdMax - DocRecipeIdMin))
+            if (runtimeRecipeId > RuntimeRecipeIdBase
+                && runtimeRecipeId <= RuntimeRecipeIdBase + (DocRecipeIdMax - DocRecipeIdMin))
             {
                 return DocRecipeIdMin + (runtimeRecipeId - RuntimeRecipeIdBase);
             }
