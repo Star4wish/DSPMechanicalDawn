@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace DSPMechDawn.Data
 {
@@ -18,6 +18,13 @@ namespace DSPMechDawn.Data
         public int SrcModelId;
         public int SrcItemId;
         public int PreTech;
+
+        /// <summary>
+        /// 〔0.4.0〕旧档兼容壳：建筑物品/模型仍然注册（旧存档实体池里有 protoId，读档不能查不到），
+        /// 但建造配方已删除、BuildIndex 置 0（引擎建造菜单 StaticLoad 只收 BuildIndex&gt;0），
+        /// 玩家无法再新建；旧档已建实体由 Features/LegacyCleanup 在工厂加载后删除（不返还）。
+        /// </summary>
+        public bool LegacyShell;
     }
 
     internal static class GeneratedItems
@@ -100,10 +107,12 @@ namespace DSPMechDawn.Data
         };
         internal static readonly ItemDef[] Buildings = new ItemDef[]
         {
-            new ItemDef { DocId = 2701, Id = 2701, NameKey = "MechDawn_Item_2701_Name", DescKey = "MechDawn_Item_2701_Desc", Stack = 50, Fluid = false, Icon = "Icons/ItemRecipe/smelter-2", GridIndex = 4101, IsEntity = true, ModelId = 700, BuildIndex = 811, SrcModelId = 194, SrcItemId = 2315, PreTech = 1905 },
-            new ItemDef { DocId = 2702, Id = 2702, NameKey = "MechDawn_Item_2702_Name", DescKey = "MechDawn_Item_2702_Desc", Stack = 50, Fluid = false, Icon = "Icons/ItemRecipe/smelter-2", GridIndex = 4102, IsEntity = true, ModelId = 701, BuildIndex = 812, SrcModelId = 194, SrcItemId = 2315, PreTech = 1911 },
-            new ItemDef { DocId = 2703, Id = 2703, NameKey = "MechDawn_Item_2703_Name", DescKey = "MechDawn_Item_2703_Desc", Stack = 30, Fluid = false, Icon = "Icons/ItemRecipe/chemical-plant", GridIndex = 4103, IsEntity = true, ModelId = 702, BuildIndex = 813, SrcModelId = 64, SrcItemId = 2309, PreTech = 1921 },
-            new ItemDef { DocId = 2704, Id = 2704, NameKey = "MechDawn_Item_2704_Name", DescKey = "MechDawn_Item_2704_Desc", Stack = 30, Fluid = false, Icon = "Icons/ItemRecipe/smelter-2", GridIndex = 4104, IsEntity = true, ModelId = 703, BuildIndex = 814, SrcModelId = 194, SrcItemId = 2315, PreTech = 1930 },
+            // 〔0.4.0〕2701–2704 已删除（玩家可见内容）：建造配方删除、BuildIndex=0、旧档实体由 LegacyCleanup 删除。
+            // 这里保留 ItemProto/模型注册仅作**旧档兼容壳**（读档时 protoId 必须能查到），玩家无法再新建。
+            new ItemDef { DocId = 2701, Id = 2701, NameKey = "MechDawn_Item_2701_Name", DescKey = "MechDawn_Item_2701_Desc", Stack = 50, Fluid = false, Icon = "Icons/ItemRecipe/smelter-2", GridIndex = 4101, IsEntity = true, ModelId = 700, BuildIndex = 0, SrcModelId = 194, SrcItemId = 2315, PreTech = 1905, LegacyShell = true },
+            new ItemDef { DocId = 2702, Id = 2702, NameKey = "MechDawn_Item_2702_Name", DescKey = "MechDawn_Item_2702_Desc", Stack = 50, Fluid = false, Icon = "Icons/ItemRecipe/smelter-2", GridIndex = 4102, IsEntity = true, ModelId = 701, BuildIndex = 0, SrcModelId = 194, SrcItemId = 2315, PreTech = 1911, LegacyShell = true },
+            new ItemDef { DocId = 2703, Id = 2703, NameKey = "MechDawn_Item_2703_Name", DescKey = "MechDawn_Item_2703_Desc", Stack = 30, Fluid = false, Icon = "Icons/ItemRecipe/chemical-plant", GridIndex = 4103, IsEntity = true, ModelId = 702, BuildIndex = 0, SrcModelId = 64, SrcItemId = 2309, PreTech = 1921, LegacyShell = true },
+            new ItemDef { DocId = 2704, Id = 2704, NameKey = "MechDawn_Item_2704_Name", DescKey = "MechDawn_Item_2704_Desc", Stack = 30, Fluid = false, Icon = "Icons/ItemRecipe/smelter-2", GridIndex = 4104, IsEntity = true, ModelId = 703, BuildIndex = 0, SrcModelId = 194, SrcItemId = 2315, PreTech = 1930, LegacyShell = true },
             new ItemDef { DocId = 2705, Id = 2705, NameKey = "MechDawn_Item_2705_Name", DescKey = "MechDawn_Item_2705_Desc", Stack = 20, Fluid = false, Icon = "Icons/ItemRecipe/assembler-1", GridIndex = 4105, IsEntity = true, ModelId = 704, BuildIndex = 815, SrcModelId = 65, SrcItemId = 2303, PreTech = 1963 },
             new ItemDef { DocId = 2706, Id = 2706, NameKey = "MechDawn_Item_2706_Name", DescKey = "MechDawn_Item_2706_Desc", Stack = 1, Fluid = false, Icon = "Icons/ItemRecipe/em-rail-ejector", GridIndex = 4106, IsEntity = true, ModelId = 705, BuildIndex = 816, SrcModelId = 72, SrcItemId = 2311, PreTech = 1979 },
             new ItemDef { DocId = 2710, Id = 2710, NameKey = "MechDawn_Item_2710_Name", DescKey = "MechDawn_Item_2710_Desc", Stack = 1, Fluid = false, Icon = "Icons/ItemRecipe/fusion-reactor", GridIndex = 4107, IsEntity = true, ModelId = 706, BuildIndex = 817, SrcModelId = 56, SrcItemId = 2210, PreTech = 1965 },

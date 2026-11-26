@@ -208,7 +208,7 @@ namespace DSPMechDawn.Features.Relic
                 entity.protoId = (short)t.ProtoId;
                 entity.modelIndex = (short)modelIndex;
                 entity.pos = pos;
-                entity.rot = Quaternion.LookRotation(Vector3.forward, dir);
+                entity.rot = MakeRotation(dir);
                 entity.tilt = 0f;
                 entity.alt = pos.magnitude;
                 entity.localized = true;
@@ -231,6 +231,22 @@ namespace DSPMechDawn.Features.Relic
                 }
                 if (eid > 0)
                 {
+                    // v0.3.5（用户第 2 轮反馈第 8 项）：注入发生在 stage 8「建模 + GPU buffer 同步」之后，
+                    // 引擎的 stage 4 建模循环永远看不到这个新实体 —— 必须显式补建显示端，否则实体在、模型不渲染。
+                    // 根因见 RelicDisplay.cs 头注释（GameFull.cs:551120-551208 / :209093）。
+                    string displayDetail;
+                    bool visible = RelicDisplay.EnsureVisible(planet, eid, out displayDetail);
+                    if (visible)
+                    {
+                        Plugin.Log.LogInfo(string.Format(
+                            "[Relic] 显示端补建成功：entityId={0} {1}", eid, displayDetail));
+                    }
+                    else
+                    {
+                        // 不阻断注入（实体/逻辑端已在，存档后可复用），但要留下明确告警供后续排查。
+                        Plugin.Log.LogWarning(string.Format(
+                            "[Relic] 显示端补建失败（实体已注入但模型可能不显示）：entityId={0} {1}", eid, displayDetail));
+                    }
                     return eid;
                 }
 
@@ -249,6 +265,23 @@ namespace DSPMechDawn.Features.Relic
                 reason += string.Format("（最佳候选高度 {0:F2}，realRadius={1:F2}）", bestHeight, planet.realRadius);
             }
             return 0;
+        }
+
+        /// <summary>
+        /// 实体朝向：本地 +Y 对齐星球法线（与 Maths.SphericalRotation 同口径）。
+        /// Quaternion.LookRotation(forward, up) 在 forward 与 up 共线时（dir≈世界 Z 轴）会得到无效旋转
+        /// 并触发 Unity「Look rotation viewing vector is zero」——极点附近虽不会退化（dir≈up ⟂ forward），
+        /// 但螺旋兜底点可能扫到 dir≈forward，这里统一兜底。
+        /// </summary>
+        private static Quaternion MakeRotation(Vector3 dir)
+        {
+            Vector3 up = dir.sqrMagnitude > 1e-8f ? dir.normalized : Vector3.up;
+            Vector3 forward = Vector3.forward;
+            if (Mathf.Abs(Vector3.Dot(forward, up)) > 0.9999f)
+            {
+                forward = Vector3.right;
+            }
+            return Quaternion.LookRotation(forward, up);
         }
 
         /// <summary>把方向吸附到建筑网格；SnapTo 可能对某些星球抛异常，失败就用原方向。</summary>

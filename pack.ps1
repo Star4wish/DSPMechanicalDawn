@@ -15,11 +15,11 @@ if ($mtext -notmatch '"version_number"\s*:\s*"([^"]+)"') { throw 'manifest.json 
 $version = $Matches[1]
 $zip = Join-Path (Split-Path -Parent $mod) "dist\DSP_MechDawn-$version.zip"
 
-Write-Host "[1/4] 构建 Release ..."
-Push-Location $mod
-dotnet build -c Release --nologo -v m | Out-Null
-if ($LASTEXITCODE -ne 0) { Pop-Location; throw 'dotnet build 失败' }
-Pop-Location
+Write-Host "[1/4] 构建 Release（经共享构建锁）..."
+$repoRoot = Split-Path -Parent $mod
+$buildScript = Join-Path $repoRoot '_tooling\mechdawn-build.ps1'
+& powershell -NoProfile -ExecutionPolicy Bypass -File $buildScript -Tag "pack-$version"
+if ($LASTEXITCODE -ne 0) { throw '构建失败（mechdawn-build.ps1）' }
 
 $dll = Join-Path $mod 'bin\Release\DSP-MechDawn.dll'
 if (-not (Test-Path $dll)) { throw "找不到构建产物：$dll" }

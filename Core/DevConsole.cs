@@ -6,6 +6,7 @@ using System.Text;
 using HarmonyLib;
 using BepInEx.Configuration;
 using DSPMechDawn.Data;
+using DSPMechDawn.Features.RecipePicker;
 using DSPMechDawn.Features.RecipeTabs;
 using DSPMechDawn.Features.Relic;
 using UnityEngine;
@@ -466,37 +467,46 @@ namespace DSPMechDawn
                 output.AppendLine(string.Format("  {0}（{1}）type={2} 配方={3} 可显示={4}",
                     def.Id, item.name, type, total, visible));
             }
-            output.AppendLine("  说明：2701→22 / 2702→23 / 2703→24 / 2704→25 / 2705→21 / 2713→20");
+            output.AppendLine("  说明〔0.4.0〕：2701–2704 已删除（仅保留 BuildIndex=0 旧档兼容壳，type 应为 0）；2705→21 物质重组炉；2713→20 元素熔炉；配方已并入原版制造台(4)/熔炉(1)/化工厂(2)");
         }
 
-        /// <summary>0.3.4 「熔炼」页签自检：分类器命中数、已解锁数、页签是否注入。</summary>
+        /// <summary>「熔炼/制造」两个自定义页签自检：清单条数、页签是否注入。</summary>
         private static void DumpSmeltTab(StringBuilder output)
         {
-            output.AppendLine("  [熔炼页] Enabled=" + RecipeTabsFeature.Enabled + " TabLabel=\"" + RecipeTabsFeature.TabLabel + "\"");
-            output.AppendLine("  页签按钮已注入=" + SmeltTabUi.TabInjected);
-            List<RecipeProto> all = SmeltRecipeClassifier.Collect(true);
-            List<RecipeProto> unlocked = SmeltRecipeClassifier.Collect(false);
-            output.AppendLine(string.Format("  分类器命中 {0} 条（沙盒全量）/ {1} 条（已解锁）/ 单页上限 {2} 格",
-                all.Count, unlocked.Count, SmeltTabUi.MaxSlots));
-            if (all.Count > SmeltTabUi.MaxSlots)
+            output.AppendLine("  [自定义页签] Enabled=" + RecipeTabsFeature.Enabled
+                + " 页签=「" + RecipeTabsFeature.SmeltTabLabel + "」「" + RecipeTabsFeature.CraftTabLabel + "」");
+            output.AppendLine("  页签按钮已注入=" + RecipeTabUi.TabInjected);
+            List<RecipeProto> smeltAll = SmeltRecipeClassifier.CollectSmelt(true);
+            List<RecipeProto> smeltUnlocked = SmeltRecipeClassifier.CollectSmelt(false);
+            List<RecipeProto> craftAll = SmeltRecipeClassifier.CollectCraft(true);
+            List<RecipeProto> craftUnlocked = SmeltRecipeClassifier.CollectCraft(false);
+            output.AppendLine(string.Format("  熔炼页清单 {0} 条（沙盒全量）/ {1} 条（已解锁）；制造页清单 {2} / {3}；单页上限 {4} 格",
+                smeltAll.Count, smeltUnlocked.Count, craftAll.Count, craftUnlocked.Count, RecipeTabUi.MaxSlots));
+            if (smeltAll.Count > RecipeTabUi.MaxSlots || craftAll.Count > RecipeTabUi.MaxSlots)
             {
-                output.AppendLine("  [警告] 超过单页上限，超出部分不会显示");
+                output.AppendLine("  [警告] 有页签超过单页上限，超出部分不会显示");
             }
+            output.AppendLine("  熔炼页 ID（运行期）：" + JoinRecipeIds(smeltAll, 110));
+            output.AppendLine("  制造页 ID（运行期）：" + JoinRecipeIds(craftAll, 110));
+        }
+
+        private static string JoinRecipeIds(List<RecipeProto> list, int max)
+        {
             StringBuilder ids = new StringBuilder();
-            for (int i = 0; i < all.Count; i++)
+            for (int i = 0; i < list.Count; i++)
             {
                 if (i > 0)
                 {
                     ids.Append(',');
                 }
-                ids.Append(all[i].ID);
-                if (i >= 99)
+                ids.Append(list[i].ID);
+                if (i >= max - 1)
                 {
                     ids.Append("...");
                     break;
                 }
             }
-            output.AppendLine("  ID 列表（运行期）：" + ids);
+            return ids.ToString();
         }
 
         private static void TranslateKey(string text, StringBuilder output)
@@ -598,6 +608,9 @@ namespace DSPMechDawn
                 case "unlockall":
                     UnlockAll(output);
                     break;
+                case "unlockalltech":
+                    UnlockAllTech(output);
+                    break;
                 case "unlocktech":
                     UnlockTech(parts, output);
                     break;
@@ -691,6 +704,56 @@ namespace DSPMechDawn
                 case "smelt":
                     DumpSmeltTab(output);
                     break;
+                case "recipepages":
+                    RecipePickerDiag.DumpReplicator(output);
+                    break;
+                case "auditrecipes":
+                    RecipePickerDiag.AuditRecipes(output);
+                    break;
+                case "uitab":
+                    {
+                        int page = 1;
+                        if (parts.Length > 1)
+                        {
+                            int.TryParse(parts[1], out page);
+                        }
+                        output.AppendLine(RecipeTabUi.SelectPage(page));
+                    }
+                    break;
+                case "picker":
+                    output.Append(RecipePickerPageUi.Describe());
+                    RecipePickerDiag.DumpPicker(output);
+                    break;
+                case "pickeropen":
+                    {
+                        int filter = 1;
+                        if (parts.Length > 1)
+                        {
+                            int.TryParse(parts[1], out filter);
+                        }
+                        RecipePickerDiag.OpenPicker(output, filter);
+                    }
+                    break;
+                case "pickerclose":
+                    RecipePickerDiag.ClosePicker(output);
+                    break;
+                case "jumptest":
+                    {
+                        int recipeId = 0;
+                        if (parts.Length > 1)
+                        {
+                            int.TryParse(parts[1], out recipeId);
+                        }
+                        if (recipeId <= 0)
+                        {
+                            output.AppendLine("  用法：jumptest <运行期配方ID>");
+                        }
+                        else
+                        {
+                            RecipePickerDiag.JumpTest(output, recipeId);
+                        }
+                    }
+                    break;
                 case "tabs":
                     if (!RecipeTabsFeature.Enabled)
                     {
@@ -716,11 +779,28 @@ namespace DSPMechDawn
                         {
                             output.AppendLine("  打开合成窗口失败：" + ex.Message);
                         }
-                        output.Append(SmeltTabUi.DiagnosePages());
+                        output.Append(RecipeTabUi.DiagnosePages());
                     }
                     break;
                 case "newgame":
                     StartNewGame(parts, output);
+                    break;
+                case "relicmodel":
+                    {
+                        StringBuilder sbModels = new StringBuilder();
+                        DSPMechDawn.Features.Relic.RelicDiagnostics.DumpModels(sbModels);
+                        output.Append(sbModels.ToString());
+                    }
+                    break;
+                case "relicgoto":
+                    DSPMechDawn.Features.Relic.RelicDiagnostics.RequestGoto(parts, output);
+                    break;
+                case "veins":
+                    {
+                        StringBuilder sbVeins = new StringBuilder();
+                        DSPMechDawn.Features.Worldgen.VeinDiag.Dump(sbVeins);
+                        output.Append(sbVeins.ToString());
+                    }
                     break;
                 case "loadplanet":
                     LoadPlanetFactory(parts, output);
@@ -888,6 +968,40 @@ namespace DSPMechDawn
                 }
             }
             output.AppendLine("  unlockall：解锁 " + ok + "/" + GeneratedTechs.All.Length + " 项机械黎明科技");
+        }
+
+        /// <summary>
+        /// 开发期：解锁 LDB 里的**全部科技**（原版 + 本 MOD），用于无人值守的配方 UI 验收
+        /// （只看已解锁配方，才能确认「配方页/选择器里哪些配方真的可见」）。
+        /// 只影响当前测试档，不是正式玩法入口。
+        /// </summary>
+        private static void UnlockAllTech(StringBuilder output)
+        {
+            if (GameMain.history == null || LDB.techs == null || LDB.techs.dataArray == null)
+            {
+                output.AppendLine("  科技数据未就绪（先进入存档）");
+                return;
+            }
+            int ok = 0;
+            int failed = 0;
+            foreach (TechProto tech in LDB.techs.dataArray)
+            {
+                if (tech == null)
+                {
+                    continue;
+                }
+                try
+                {
+                    GameMain.history.UnlockTech(tech.ID);
+                    ok++;
+                }
+                catch
+                {
+                    failed++;
+                }
+            }
+            output.AppendLine(string.Format("  unlockalltech：解锁 {0} 项（失败 {1}），科技总数 {2}",
+                ok, failed, LDB.techs.dataArray.Length));
         }
 
         private static void UnlockTech(string[] parts, StringBuilder output)
@@ -1502,10 +1616,12 @@ namespace DSPMechDawn
         /// </summary>
         private static void StartNewGame(string[] parts, StringBuilder output)
         {
-            if (GameMain.instance == null)
+            // 主菜单也能开新档：DSPGame.StartGameSkipPrologue 只写静态字段 + CreateLoader，
+            // 不依赖 GameMain.instance（GameFull.cs:349010-349025），所以这里不能用
+            // 「GameMain.instance == null」当守卫（否则主菜单执行必然失败）。
+            if (DSPGame.Game != null)
             {
-                output.AppendLine("  游戏实例未就绪，无法开新档。");
-                return;
+                output.AppendLine("  当前已在一局游戏中；newgame 会 EndGame 后重开（如需保留请先 save）。");
             }
             int seed = parts.Length > 1 ? int.Parse(parts[1]) : 12345678;
             int starCount = parts.Length > 2 ? int.Parse(parts[2]) : 64;

@@ -797,7 +797,7 @@
     "C:\\WorkWork\\DSP MOD\\DSP-MPD-runtime-debug\\tools\\nuget-packages": {}
   },
   "project": {
-    "version": "0.3.4",
+    "version": "0.4.0",
     "restore": {
       "projectUniqueName": "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
       "projectName": "DSP-MechDawn",

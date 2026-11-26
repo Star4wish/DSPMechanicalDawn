@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 
@@ -42,8 +43,6 @@ namespace DSPMechDawn.Features.ElementFurnace
         private static bool _loggedFilter;
         private static bool _loggedPage1;
         private static bool _loggedPage2;
-        private static bool _loggedCompat;
-        private static bool _loggedNoMigration;
 
         /// <summary>字段解析：先按名字找（快），名字不符时按**字段类型**做唯一匹配（抗改名）。</summary>
         private static FieldInfo ResolveField(string expectedName, Type expectedType)
@@ -77,6 +76,18 @@ namespace DSPMechDawn.Features.ElementFurnace
             {
                 return null;
             }
+        }
+
+        /// <summary>2713 的选择器正在打开（供选择器 UI 层判断是否需要保留「页①Smelt / 页②专属」两页语义）。〔0.4.0〕</summary>
+        internal static bool FurnacePickerActive
+        {
+            get { return _furnacePickerActive; }
+        }
+
+        /// <summary>当前页号（1/2；0=未捕获），供 UI 层协调分页。〔0.4.0〕</summary>
+        internal static int CurrentPage
+        {
+            get { return _currentPage; }
         }
 
         // ---------------------------------------------------------------- 补丁入口
@@ -177,41 +188,106 @@ namespace DSPMechDawn.Features.ElementFurnace
                 return;
             }
 
+            // 〔0.4.0〕数据层把所有 MOD 配方移出原版 1/2 页（Type=1/20 → GridIndex 3xxx），
+            // 原版引擎不再按 GridIndex 往这两页填 MOD 配方；因此两页都改为本层「按类型收集 + 填空槽」：
+            //   页① = 全部 Type=Smelt 的已解锁配方（含原版 6 条与本 MOD 冶炼配方）
+            //   页② = 14 条 Type=20 元素熔炉专属（1976 解锁后可见）
+            // 排序按 (GridIndex, ID) 稳定，填格只找空槽、不覆盖原版已填内容（原版 Smelt 6 条仍在 1xxx 页①原槽）。
             if (page == 1)
             {
-                LogPage1IfNeeded(protoArray);
-                if (!HasExclusiveOnPage(dataArray, ElementFurnaceConsts.ExclusiveRecipePage))
+                int filled = FillPageByType(dataArray, 1, ElementFurnaceConsts.SmeltRecipeType,
+                    protoArray, indexArray, iconSet, history);
+                if (!_loggedPage1)
                 {
-                    // 数据层尚未迁移：兼容模式，把专属补到第 1 页空槽（不覆盖 Smelt）。
-                    int compat = InjectExclusiveRecipes(dataArray, 1, protoArray, indexArray, iconSet, history);
-                    if (compat > 0 && !_loggedCompat)
-                    {
-                        _loggedCompat = true;
-                        Plugin.Log.LogWarning(string.Format(
-                            "[元素熔炉] 页②专属层未启用：14 条专属配方仍不在第 2 页（GridIndex 2xxx），" +
-                            "已兼容性地补进第 1 页空槽 {0} 条。需要 Lead 把专属配方 GridIndex 改到 2101–2114" +
-                            "（见 IMPLEMENTATION-20261110.md）。", compat));
-                    }
-                    else if (compat == 0 && !_loggedNoMigration)
-                    {
-                        _loggedNoMigration = true;
-                        Plugin.Log.LogWarning("[元素熔炉] 页②专属层未启用且第 1 页没有空槽可补：" +
-                            "专属配方本轮不可见。请把 14 条专属 GridIndex 改到 2101–2114（页②）。");
-                    }
+                    _loggedPage1 = true;
+                    Plugin.Log.LogInfo(string.Format(
+                        "[元素熔炉] 2713 选择器页①（Smelt 层）：补入 {0} 条（原版已填的配方保留原槽；遗迹开局即可选用）。", filled));
                 }
                 return;
             }
 
             if (page == ElementFurnaceConsts.ExclusiveRecipePage)
             {
-                int injected = InjectExclusiveRecipes(dataArray, page, protoArray, indexArray, iconSet, history);
+                int injected = FillPageByType(dataArray, page, ElementFurnaceConsts.CustomRecipeType,
+                    protoArray, indexArray, iconSet, history);
                 if (!_loggedPage2 && injected > 0)
                 {
                     _loggedPage2 = true;
                     Plugin.Log.LogInfo(string.Format(
-                        "[元素熔炉] 2713 配方选择器第 2 页补入 {0} 条 Type={1} 专属配方（页②只剩专属层，设计 §10.6）。",
+                        "[元素熔炉] 2713 配方选择器第 2 页补入 {0} 条 Type={1} 专属配方（页②只剩专属层，设计 §8.1）。",
                         injected, ElementFurnaceConsts.CustomRecipeType));
                 }
+            }
+        }
+
+        /// <summary>
+        /// 〔0.4.0〕把指定 Type 的已解锁配方填进当前页的空槽（按 GridIndex/ID 排序、去重、不覆盖已有格）。
+        /// 用于数据层把 MOD 配方统一挪到 3xxx/4xxx 之后的两页填充。
+        /// </summary>
+        private static int FillPageByType(RecipeProto[] dataArray, int page, byte recipeType,
+            RecipeProto[] protoArray, uint[] indexArray, IconSet iconSet, GameHistoryData history)
+        {
+            try
+            {
+                List<RecipeProto> candidates = new List<RecipeProto>(128);
+                HashSet<int> alreadyOnPage = new HashSet<int>();
+                for (int i = 0; i < protoArray.Length; i++)
+                {
+                    if (protoArray[i] != null)
+                    {
+                        alreadyOnPage.Add(protoArray[i].ID);
+                    }
+                }
+                for (int i = 0; i < dataArray.Length; i++)
+                {
+                    RecipeProto proto = dataArray[i];
+                    if (proto == null || (byte)proto.Type != recipeType)
+                    {
+                        continue;
+                    }
+                    if (proto.GridIndex < 1101 || !history.RecipeUnlocked(proto.ID))
+                    {
+                        continue;
+                    }
+                    if (alreadyOnPage.Contains(proto.ID))
+                    {
+                        continue;
+                    }
+                    candidates.Add(proto);
+                }
+                candidates.Sort(delegate (RecipeProto a, RecipeProto b)
+                {
+                    int c = a.GridIndex.CompareTo(b.GridIndex);
+                    return c != 0 ? c : a.ID.CompareTo(b.ID);
+                });
+
+                int filled = 0;
+                int slot = 0;
+                for (int i = 0; i < candidates.Count; i++)
+                {
+                    while (slot < protoArray.Length && protoArray[slot] != null)
+                    {
+                        slot++;
+                    }
+                    if (slot >= protoArray.Length || slot >= indexArray.Length)
+                    {
+                        Plugin.Log.LogWarning(string.Format(
+                            "[元素熔炉] 页{0} 单页 112 格已满：Type={1} 配方还有 {2} 条未能显示（需要翻页）。",
+                            page, recipeType, candidates.Count - i));
+                        break;
+                    }
+                    RecipeProto proto = candidates[i];
+                    indexArray[slot] = ResolveIcon(proto, iconSet);
+                    protoArray[slot] = proto;
+                    slot++;
+                    filled++;
+                }
+                return filled;
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning("[元素熔炉] 填页失败（已隔离，保留原版内容）：" + e.Message);
+                return 0;
             }
         }
 
@@ -256,97 +332,6 @@ namespace DSPMechDawn.Features.ElementFurnace
                 }
             }
             return 0;
-        }
-
-        /// <summary>第 1 页是否已经由原版按 filter=Smelt 填好了（诊断用，一次性）。</summary>
-        private static void LogPage1IfNeeded(RecipeProto[] protoArray)
-        {
-            if (_loggedPage1 || !ElementFurnaceConfig.VerboseLog)
-            {
-                return;
-            }
-            int smelt = 0;
-            for (int i = 0; i < protoArray.Length; i++)
-            {
-                RecipeProto proto = protoArray[i];
-                if (proto != null && (byte)proto.Type == ElementFurnaceConsts.SmeltRecipeType)
-                {
-                    smelt++;
-                }
-            }
-            if (smelt <= 0)
-            {
-                return;
-            }
-            _loggedPage1 = true;
-            Plugin.Log.LogInfo(string.Format(
-                "[元素熔炉] 2713 配方选择器第 1 页 = 原版 Smelt 层：已解锁 {0} 条（filter 由 20 改写成 Smelt 后由原版原生填充，" +
-                "不依赖本层反射；遗迹开局即可选用）。", smelt));
-        }
-
-        /// <summary>数据层里是否存在「在第 2 页的专属配方」——决定用页②模式还是兼容模式。</summary>
-        private static bool HasExclusiveOnPage(RecipeProto[] dataArray, int page)
-        {
-            for (int i = 0; i < dataArray.Length; i++)
-            {
-                RecipeProto proto = dataArray[i];
-                if (proto == null || (byte)proto.Type != ElementFurnaceConsts.CustomRecipeType)
-                {
-                    continue;
-                }
-                if (proto.GridIndex >= 1101 && proto.GridIndex / 1000 == page)
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        /// <summary>
-        /// 把 Type=20 专属配方按自身 GridIndex 填进指定页的空槽（不覆盖已有格子）。
-        /// 只补「已解锁（1976）」的配方；图标见 <see cref="ResolveIcon"/> 的三级兜底。
-        /// </summary>
-        private static int InjectExclusiveRecipes(RecipeProto[] dataArray, int page, RecipeProto[] protoArray,
-            uint[] indexArray, IconSet iconSet, GameHistoryData history)
-        {
-            int injected = 0;
-            for (int i = 0; i < dataArray.Length; i++)
-            {
-                RecipeProto proto = dataArray[i];
-                if (proto == null || (byte)proto.Type != ElementFurnaceConsts.CustomRecipeType)
-                {
-                    continue;
-                }
-                int gridIndex = proto.GridIndex;
-                if (gridIndex < 1101 || gridIndex / 1000 != page)
-                {
-                    continue;
-                }
-                if (!history.RecipeUnlocked(proto.ID))
-                {
-                    continue;
-                }
-                int row = (gridIndex - page * 1000) / 100 - 1;
-                int col = gridIndex % 100 - 1;
-                if (row < 0 || col < 0 || row >= 8 || col >= 14)
-                {
-                    continue;
-                }
-                int slot = row * 14 + col;
-                if (slot < 0 || slot >= protoArray.Length || slot >= indexArray.Length)
-                {
-                    continue;
-                }
-                if (protoArray[slot] != null)
-                {
-                    continue; // 不覆盖任何已有格子（专属优先，Smelt 次之，兼容模式同理）
-                }
-                uint icon = ResolveIcon(proto, iconSet);
-                indexArray[slot] = icon;
-                protoArray[slot] = proto;
-                injected++;
-            }
-            return injected;
         }
 
         /// <summary>

@@ -143,7 +143,7 @@ namespace DSPMechDawn
                     Plugin.Log.LogError(string.Format("注册建筑 {0} 失败：{1}", def.Id, ex));
                 }
             }
-            Plugin.Log.LogInfo(string.Format("建筑注册完成：{0}/{1}（模型 700–708，建造索引 811–819）", ok, GeneratedItems.Buildings.Length));
+            Plugin.Log.LogInfo(string.Format("建筑注册完成：{0}/{1}（模型 700–708；其中 {2} 个为〔0.4.0〕旧档兼容壳 BuildIndex=0，建造索引 815–819）", ok, GeneratedItems.Buildings.Length, ShellCount()));
         }
 
         // ------------------------------------------------------------------ recipes
@@ -396,6 +396,26 @@ namespace DSPMechDawn
                 Plugin.Log.LogError("磁线圈工业改到 1981 失败：" + ex5);
             }
 
+            // 〔0.4.0〕EditProto 之后必须再写一次：57/63 在本 MOD 的 Edits 里，
+            // CommonAPI 的 EditRecipe 可能把它们的 GridIndex 覆盖回去。
+            try
+            {
+                ApplyVanillaGridMoves(false);
+            }
+            catch (Exception ex7)
+            {
+                Plugin.Log.LogError("[0.4.0] EditProto 之后原版冶炼配方移页失败：" + ex7);
+            }
+
+            try
+            {
+                ApplyVanillaGridFixups(false);
+            }
+            catch (Exception ex8)
+            {
+                Plugin.Log.LogError("[0.4.0] EditProto 之后原版配方撞格修复失败：" + ex8);
+            }
+
             // v1.12：1011 改名陨铁后，燃料/矿簇/图标等原版语义必须一起改造（EditProto 之后才稳定）。
             try
             {
@@ -407,7 +427,9 @@ namespace DSPMechDawn
             }
 
             // prefabDesc 还没加载出来时留到下一帧再试（正常在 PostAdd 内就已加载）。
-            if (buildingApplied < 5)
+            // 〔0.4.0〕4 座建筑删除后只剩 2705 一处会写类型（applied 由 &gt;=5 改为 &gt;=1），
+            // 否则收尾阶段永远不会置 postEditsApplied，前置检查与 DevAutoLoad 都会卡住。
+            if (buildingApplied < 1)
             {
                 return;
             }
@@ -463,6 +485,26 @@ namespace DSPMechDawn
                 Plugin.Log.LogError("收尾阶段磁线圈工业改到 1981 失败：" + ex6);
             }
 
+            // 〔0.4.0〕原版 6 条 Type=1 冶炼配方只移 GridIndex（能进熔炼页、又不与原版 1/2 页重复）。
+            try
+            {
+                ApplyVanillaGridMoves();
+            }
+            catch (Exception ex8)
+            {
+                Plugin.Log.LogError("[0.4.0] 原版冶炼配方移页失败：" + ex8);
+            }
+
+            // 〔0.4.0〕原版编辑配方 150/151 与 41/44 同类型撞格修复（只改 GridIndex）。
+            try
+            {
+                ApplyVanillaGridFixups();
+            }
+            catch (Exception ex9)
+            {
+                Plugin.Log.LogError("[0.4.0] 原版配方撞格修复失败：" + ex9);
+            }
+
             // M1/M2/M3：配方行写了 Tech，但科技行的 UnlockRecipes 必须同步收进该配方，
             // 否则新档研发完科技后配方仍锁定（运行期只认 TechProto.UnlockRecipes）。
             try
@@ -488,9 +530,10 @@ namespace DSPMechDawn
 
         /// <summary>
         /// 建筑克隆的是原版同尺寸机器，克隆源只决定外观/接口/耗电基准，
-        /// 具体"能装哪类配方"由 prefabDesc.assemblerRecipeType 决定，必须按设计文档逐个改写。
-        /// 破碎机=Assemble(4)、焦炉=Smelt(1)、电解槽=Chemical(2)、单晶炉=Smelt(1)、物质重组炉=Assemble(4)。
-        /// 元素熔炉(2713) 只在装了 furnace 特性时才改成自定义 20，不在这里写。
+        /// 具体"能装哪类配方"由 prefabDesc.assemblerRecipeType 决定。
+        /// 〔0.4.0〕2701–2704 已删除（仅保留旧档兼容壳，BuildIndex=0、不再返回类型），
+        /// 原专属类型 22/23/24/25 一并撤销，配方改回原版类型（制造/冶炼/化工）；
+        /// 2705 物质重组炉仍走 21；元素熔炉(2713) 的 20 只在装了 furnace 特性时才写，不在这里写。
         /// </summary>
         /// <summary>
         /// §9.1：1011 可燃冰改名为「陨铁」并作为新矿脉产物，原版「可燃冰→石墨烯」配方必须停用，
@@ -642,6 +685,125 @@ namespace DSPMechDawn
         /// 46122–46124（科技 1967）、46030（1921）、46057（1914）同理由此闭环。
         /// 已有的跳过，不制造重复项；Tech=0 的开局配方不处理（初始即解锁）。
         /// </summary>
+        /// <summary>
+        /// 〔0.4.0〕原版 6 条 `Type=1 冶炼` 配方只移动 GridIndex（内容 / 类型 / 解锁 / 手搓不动）：
+        /// 37 晶格硅 / 57 玻璃 / 60 金刚石 / 61 金刚石（高效）/ 63 钢材 / 66 钛合金 → 3612–3617。
+        /// 这样「熔炼页 = 全部冶炼配方」，原版物品页/建筑页不再重复出现这些配方（用户 issue 2/5）。
+        /// 为什么不用 `RecipeEditDef`：`ProtoRegistry.EditRecipe` 会用传入的 In/Out/Time 覆盖原版内容，
+        /// 而这里要求配方内容一字不动，所以只在收尾阶段直接写 `RecipeProto.GridIndex`。
+        /// 幂等；两处调用（onLoadingFinished + EditProto 之后）保证 57/63 被 EditRecipe 覆盖后也能回填。
+        /// </summary>
+        private static void ApplyVanillaGridMoves(bool verbose = true)
+        {
+            int applied = 0;
+            int missing = 0;
+            int[] ids = GeneratedRecipes.VanillaGridMoveIds;
+            int[] grids = GeneratedRecipes.VanillaGridMoveGrids;
+            if (ids == null || grids == null || ids.Length != grids.Length)
+            {
+                Plugin.Log.LogError("[0.4.0] VanillaGridMoves 表长度不一致，跳过原版冶炼配方移页。");
+                return;
+            }
+            for (int i = 0; i < ids.Length; i++)
+            {
+                RecipeProto proto = LDB.recipes.Select(ids[i]);
+                if (proto == null)
+                {
+                    missing++;
+                    if (verbose)
+                    {
+                        Plugin.Log.LogWarning("[0.4.0] 找不到原版冶炼配方 " + ids[i] + "，无法移页。");
+                    }
+                    continue;
+                }
+                if (proto.GridIndex != grids[i])
+                {
+                    proto.GridIndex = grids[i];
+                    applied++;
+                }
+            }
+            if (verbose)
+            {
+                Plugin.Log.LogInfo(string.Format(
+                    "[0.4.0] 原版冶炼配方移页：{0}/{1} 条写入 3xxx（37 晶格硅→{2} / 57 玻璃→{3} / 60 金刚石→{4} / 61 金刚石(高效)→{5} / 63 钢材→{6} / 66 钛合金→{7}；缺失 {8}）",
+                    applied, ids.Length, grids[0], grids[1], grids[2], grids[3], grids[4], grids[5], missing));
+            }
+        }
+
+        /// <summary>
+        /// 〔0.4.0〕原版编辑配方 150/151（护卫舰/驱逐舰）的 GridIndex 撞格修复：
+        /// 原版 150/151 与 41（氘核燃料棒）/44（反物质燃料棒）**同为 `ERecipeType.Assemble`**、GridIndex 也相同
+        /// （实测 150=1610/41=1610、151=1611/44=1611），配方选择器里 150/151 会覆盖 41/44（issue：auditrecipes 撞格）。
+        /// 处理：只在**同类型**里找未占用的 `1xxx` 槽位（GridIndex≥1101、row<8、col<14），按 id 升序逐条分配，
+        /// 幂等；不动配方内容/类型/解锁。写入点与 VanillaGridMoves 同一时机（收尾 + EditProto 之后）。
+        /// </summary>
+        private static void ApplyVanillaGridFixups(bool verbose = true)
+        {
+            int[] fixIds = GeneratedRecipes.VanillaGridFixIds;
+            int assigned = 0;
+            for (int i = 0; i < fixIds.Length; i++)
+            {
+                RecipeProto proto = LDB.recipes.Select(fixIds[i]);
+                if (proto == null)
+                {
+                    if (verbose)
+                    {
+                        Plugin.Log.LogWarning("[0.4.0] 找不到原版配方 " + fixIds[i] + "，跳过撞格修复。");
+                    }
+                    continue;
+                }
+                // 收集「同类型、不是自己」的已占用槽位
+                HashSet<int> occupied = new HashSet<int>();
+                for (int k = 0; k < LDB.recipes.dataArray.Length; k++)
+                {
+                    RecipeProto other = LDB.recipes.dataArray[k];
+                    if (other == null || other.ID == proto.ID || other.Type != proto.Type)
+                    {
+                        continue;
+                    }
+                    if (other.GridIndex >= 1101)
+                    {
+                        occupied.Add(other.GridIndex);
+                    }
+                }
+                // 从 1101 起按合法槽位（page1, row 1..7, col 0..13）找空位；同类型未占用即可。
+                int chosen = 0;
+                for (int row = 1; row <= 7 && chosen == 0; row++)
+                {
+                    for (int col = 0; col < 14; col++)
+                    {
+                        int candidate = 1000 + row * 100 + col + 1;
+                        if (!occupied.Contains(candidate))
+                        {
+                            chosen = candidate;
+                            break;
+                        }
+                    }
+                }
+                if (chosen == 0)
+                {
+                    Plugin.Log.LogWarning("[0.4.0] 配方 " + proto.ID + " 找不到空闲 1xxx 槽位，保持原 GridIndex=" + proto.GridIndex);
+                    continue;
+                }
+                if (proto.GridIndex != chosen)
+                {
+                    int old = proto.GridIndex;
+                    proto.GridIndex = chosen;
+                    assigned++;
+                    if (verbose)
+                    {
+                        Plugin.Log.LogInfo(string.Format(
+                            "[0.4.0] 撞格修复：原版配方 {0}（{1}）GridIndex {2} → {3}（同类型 Assemble 空位；原 1610/1611 与 41/44 冲突）",
+                            proto.ID, proto.Name, old, chosen));
+                    }
+                }
+            }
+            if (verbose)
+            {
+                Plugin.Log.LogInfo(string.Format("[0.4.0] 原版撞格修复完成：{0}/{1} 条（150/151 vs 41/44）", assigned, fixIds.Length));
+            }
+        }
+
         private static void AppendRecipeUnlocksToTechs(bool verbose = true)
         {
             // v1.12：被新链取代的 5 条配方虽然原型保留（旧档兼容），但不能再出现在科技解锁列表里，
@@ -733,43 +895,39 @@ namespace DSPMechDawn
                     modelProto.prefabDesc.assemblerRecipeType = type;
                 }
             }
-            if (verbose || applied >= 5)
+            if (verbose || applied >= 1)
             {
-                int type22 = 0;
-                int type23 = 0;
-                int type24 = 0;
-                int type25 = 0;
-                foreach (RecipeDef def in newRecipeList)
-                {
-                    switch (def.Type)
-                    {
-                        case 22: type22++; break;
-                        case 23: type23++; break;
-                        case 24: type24++; break;
-                        case 25: type25++; break;
-                    }
-                }
                 Plugin.Log.LogInfo(string.Format(
-                    "建筑配方类型已写入 {0} 处（2701→22 破碎机 / 2702→23 焦炉 / 2703→24 电解槽 / 2704→25 单晶炉 / 2705→21 物质重组炉）；专用配方数 22={1}、23={2}、24={3}、25={4}",
-                    applied, type22, type23, type24, type25));
+                    "建筑配方类型已写入 {0} 处（2705→21 物质重组炉；2701–2704 旧档兼容壳不再分配类型；2713 由 ElementFurnace 特性写 20），旧档兼容壳 {1} 个（BuildIndex=0，不进建造菜单）",
+                    applied, ShellCount()));
             }
             return applied;
         }
 
         private static int RecipeTypeForBuilding(int docId)
         {
-            // v1.12：4 座自建建筑改用独立自定义配方类型（22/23/24/25），由 CustomRecipeTypes 统一登记，
-            // 避免与「熔炼/化工/制造」等原版类型共用而互相串配方；2705 仍走 21（物质重组炉）。
-            byte recipeType;
-            if (CustomRecipeTypes.TryGetRecipeType(docId, out recipeType))
-            {
-                return recipeType;
-            }
+            // 〔0.4.0〕4 座自建建筑（2701–2704）已删除，专属类型 22/23/24/25 撤销；
+            // 它们的 ItemProto 仅作旧档兼容壳保留，不再分配 assemblerRecipeType（返回 0 即跳过）。
+            // 2705 物质重组炉仍走 21；2713 由 ElementFurnace 特性负责。
             if (docId == 2705)
             {
                 return 21;
             }
             return 0;
+        }
+
+        /// <summary>〔0.4.0〕旧档兼容壳（ItemProto 保留但已不可建造）数量，只用于日志/自检。</summary>
+        private static int ShellCount()
+        {
+            int n = 0;
+            foreach (ItemDef def in GeneratedItems.Buildings)
+            {
+                if (def.LegacyShell)
+                {
+                    n++;
+                }
+            }
+            return n;
         }
 
         private static void ApplyRecipeFlags(bool verbose = true)
@@ -853,9 +1011,44 @@ namespace DSPMechDawn
                 }
             }
 
+            // 〔0.4.0〕旧档兼容壳自检：ItemProto 必须还在（旧档 protoId 能查到）、BuildIndex 必须为 0（不进建造菜单）、
+            // 且不应再有 22–25 型配方残留（4 座建筑的专属类型已撤销）。
+            int shells = 0;
+            int shellBuildable = 0;
+            foreach (ItemDef def in GeneratedItems.Buildings)
+            {
+                if (!def.LegacyShell)
+                {
+                    continue;
+                }
+                shells++;
+                ItemProto shellProto = LDB.items.Select(def.Id);
+                if (shellProto != null && shellProto.BuildIndex > 0)
+                {
+                    shellBuildable++;
+                }
+            }
+            int legacyTypes = 0;
+            foreach (RecipeDef def in GeneratedRecipes.NewRecipes)
+            {
+                if (def.Type >= 22 && def.Type <= 25)
+                {
+                    legacyTypes++;
+                }
+            }
+
             Plugin.Log.LogInfo(string.Format(
-                "机械黎明自检结果：缺失物品 {0} / 缺失配方 {1} / 缺失科技 {2}（建筑 {3}）",
-                missingItems, missingRecipes, missingTechs, buildingItems.Count));
+                "机械黎明自检结果：缺失物品 {0} / 缺失配方 {1} / 缺失科技 {2}（建筑注册 {3}：可建造 {4} + 旧档兼容壳 {5}；兼容壳 BuildIndex>0 的 {6} 个；配方类型 22–25 残留 {7} 条）",
+                missingItems, missingRecipes, missingTechs, buildingItems.Count,
+                buildingItems.Count - shells, shells, shellBuildable, legacyTypes));
+            if (shellBuildable > 0)
+            {
+                Plugin.Log.LogWarning(string.Format("[0.4.0] {0} 个旧档兼容壳的 BuildIndex 不是 0，仍会出现在建造菜单！", shellBuildable));
+            }
+            if (legacyTypes > 0)
+            {
+                Plugin.Log.LogWarning(string.Format("[0.4.0] 仍有 {0} 条 Type=22–25 配方，类型合并未完成！", legacyTypes));
+            }
         }
     }
 }

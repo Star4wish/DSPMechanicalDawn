@@ -88,9 +88,8 @@ namespace DSPMechDawn.Features.Worldgen
         /// </summary>
         internal static bool ModWorldgenSaveOrigin;
 
-        private const float NearLandingSpread = 0.10f;
-        private const float FarSpread = 0.0f; // 远处随机方向
-        private const int MaxPositionAttempts = 256;
+        // 落位常量已移到 VeinClusterPlanner（v0.3.5 起按原版 GenerateVeins 聚簇：
+        // 旧的 NearLandingSpread=0.10 / FarSpread=0 已删除，见 VeinClusterPlanner.cs）。
 
         internal static void Install(Harmony harmony)
         {
@@ -983,71 +982,61 @@ namespace DSPMechDawn.Features.Worldgen
             List<VeinData> pending = new List<VeinData>(256);
             StringBuilder detail = new StringBuilder();
 
-            int groupCursor = startGroup;
-            for (int r = 0; r < table.Length; r++)
+            // ---- 阶段 1b：落位规划（v0.3.5，用户第 2 轮反馈第 10 项）----
+            // 复刻原版 PlanetAlgorithm.GenerateVeins 的「先定矿组中心、再长簇」：旧实现是每个细胞独立随机落点，
+            // 远处矿种（FarSpread=0）更是全星球乱撒 → 玩家看到「散乱」而不是原版的一簇矿柱。
+            // 详见 VeinClusterPlanner.cs 头注释与反编译证据 GameFull.cs:544852-545256。
+            List<VeinGroupPlan> plans;
+            try
             {
-                VeinRule rule = table[r];
-                if (!WorldgenRules.ItemExists(rule.ProductId))
+                plans = VeinClusterPlanner.Plan(planet, raw, table, rng, startGroup, _replaceMode,
+                    Verbose ? detail : null);
+            }
+            catch (Exception ex)
+            {
+                // 规划失败时 raw 完全没动（本方法所有写操作都在阶段 2），放弃注入以保护存档。
+                Plugin.Log.LogError("[Worldgen] 矿脉落位规划失败（raw 未改动，放弃注入以保护存档）：" + ex);
+                return;
+            }
+
+            if (plans == null || plans.Count == 0)
+            {
+                Plugin.Log.LogError("[Worldgen] 一个矿组都没规划出来（规则全部无效或都无法落地），放弃注入以保护存档。");
+                return;
+            }
+
+            // ---- 阶段 1c：展开成细胞（仍不改 raw）----
+            int plannedGroups = plans.Count;
+            int plannedCells = 0;
+            for (int p = 0; p < plans.Count; p++)
+            {
+                VeinGroupPlan plan = plans[p];
+                if (plan == null || plan.Cells.Count == 0)
                 {
-                    Plugin.Log.LogError(string.Format(
-                        "[Worldgen] 物品 {0}（{1}）未注册，该规则跳过（数据层注入可能失败）。",
-                        rule.ProductId, rule.Label));
                     continue;
                 }
-
-                EVeinType veinType;
-                int modelBase;
-                int modelCount;
-                if (!WorldgenRules.TryResolveVeinType(rule, out veinType, out modelBase, out modelCount))
+                long[] amounts = SplitAmount(plan.Amount, plan.Cells.Count);
+                for (int c = 0; c < plan.Cells.Count; c++)
                 {
-                    continue;
-                }
+                    VeinData vein = default(VeinData);
+                    vein.type = plan.Type;
+                    vein.groupIndex = (short)plan.GroupIndex;
+                    vein.amount = (int)amounts[c];
+                    vein.productId = plan.ProductId;
+                    vein.modelIndex = (short)(plan.ModelBase + (plan.ModelCount > 0 ? rng.Next(plan.ModelCount) : 0));
+                    vein.pos = plan.Cells[c];
 
-                long baseAmount = rule.AmountPerGroup / rule.CellsPerGroup;
-                long remainder = rule.AmountPerGroup % rule.CellsPerGroup;
-
-                for (int g = 0; g < rule.Groups; g++)
-                {
-                    groupCursor++;
-                    Vector3 anchor = PickAnchor(planet, rule, g);
-
-                    int groupCells = 0;
-                    for (int c = 0; c < rule.CellsPerGroup; c++)
+                    try
                     {
-                        long amount = baseAmount + (c == 0 ? remainder : 0L);
-                        if (amount < 1L)
-                        {
-                            amount = 1L; // 引擎侧有 amount 下限概念（原版最小 20），这里不追求精确下限
-                        }
-
-                        Vector3 pos = FindLandPosition(planet, raw, rng, anchor, rule.NearLanding ? NearLandingSpread : FarSpread);
-
-                        VeinData vein = default(VeinData);
-                        vein.type = veinType;
-                        vein.groupIndex = (short)groupCursor;
-                        vein.amount = (int)amount;
-                        vein.productId = rule.ProductId;
-                        vein.modelIndex = (short)(modelBase + (modelCount > 0 ? rng.Next(modelCount) : 0));
-                        vein.pos = pos;
-
-                        try
-                        {
-                            raw.EraseVegetableAtPoint(pos);
-                        }
-                        catch
-                        {
-                            // 植被清理是观感优化，失败不影响矿脉
-                        }
-
-                        pending.Add(vein);
-                        groupCells++;
+                        raw.EraseVegetableAtPoint(vein.pos);
+                    }
+                    catch
+                    {
+                        // 植被清理是观感优化，失败不影响矿脉
                     }
 
-                    if (Verbose)
-                    {
-                        detail.AppendFormat("[{0} {1}组#{2} 产物{3} 细胞{4} 储量{5:N0}]",
-                            rule.Label, r, g, rule.ProductId, groupCells, rule.AmountPerGroup);
-                    }
+                    pending.Add(vein);
+                    plannedCells++;
                 }
             }
 
@@ -1082,7 +1071,7 @@ namespace DSPMechDawn.Features.Worldgen
             Plugin.Log.LogInfo(string.Format(
                 "[Worldgen] 出生星球 id={0} seed={1} 注入完成：{2} 组 / {3} 细胞，总储量 {4:N0}"
                 + "；模式={5}；丢弃原版 {6} 细胞 / {7:N0} 储量；保留原版 {8:N0} 储量。",
-                planet.id, planet.seed, groupCursor - startGroup, pending.Count,
+                planet.id, planet.seed, plannedGroups, pending.Count,
                 SumPendingAmount(pending), _replaceMode ? "Replace" : "AddOnly",
                 droppedCells, droppedAmount, keptAmount));
 
@@ -1117,132 +1106,26 @@ namespace DSPMechDawn.Features.Worldgen
             return max;
         }
 
-        /// <summary>近出生点的规则用原版出生点坐标做锚方向；其余返回零向量（纯随机落点）。</summary>
-        private static Vector3 PickAnchor(PlanetData planet, VeinRule rule, int groupOrdinal)
+        /// <summary>把一组储量精确拆到 N 个细胞（余数给第 0 个），并保证每个细胞 ≥1。</summary>
+        private static long[] SplitAmount(long total, int cells)
         {
-            if (!rule.NearLanding)
+            if (cells <= 0)
             {
-                return Vector3.zero;
+                return new long[0];
             }
-
-            Vector3 anchor;
-            if (rule.ProductId == WorldgenRules.ItemNaturalCopper)
+            long[] amounts = new long[cells];
+            long baseAmount = total / cells;
+            long remainder = total % cells;
+            for (int i = 0; i < cells; i++)
             {
-                anchor = planet.birthResourcePoint1;
-            }
-            else if (rule.ProductId == WorldgenRules.ItemMeteoricIron)
-            {
-                anchor = planet.birthResourcePoint0;
-            }
-            else
-            {
-                anchor = planet.birthPoint;
-            }
-
-            if (anchor.sqrMagnitude < 1e-6f)
-            {
-                anchor = planet.birthPoint;
-            }
-            if (anchor.sqrMagnitude < 1e-6f)
-            {
-                return Vector3.zero;
-            }
-
-            // 同矿种的第 2 组绕出生点旋开 24°，避免两组细胞完全重叠
-            return RotateAround(anchor, groupOrdinal * 24f);
-        }
-
-        /// <summary>
-        /// 在星球表面找一个「陆地」落点（与原版 GenerateVeins 同判据：有水的星球要求 h >= planet.radius），
-        /// 最多 256 次；全部失败时退回「高度最高的候选」，保证不崩。
-        /// </summary>
-        private static Vector3 FindLandPosition(PlanetData planet, PlanetRawData raw, System.Random rng,
-            Vector3 anchorDir, float spread)
-        {
-            Vector3 best = Vector3.zero;
-            float bestHeight = float.MinValue;
-
-            for (int attempt = 0; attempt < MaxPositionAttempts; attempt++)
-            {
-                Vector3 dir;
-                if (anchorDir.sqrMagnitude > 1e-6f)
+                long amount = baseAmount + (i == 0 ? remainder : 0L);
+                if (amount < 1L)
                 {
-                    dir = anchorDir.normalized + new Vector3(
-                        NextSpread(rng, spread), NextSpread(rng, spread), NextSpread(rng, spread));
+                    amount = 1L; // 引擎侧有 amount 下限概念（原版最小 20），这里不追求精确下限
                 }
-                else
-                {
-                    dir = RandomUnit(rng);
-                }
-
-                if (dir.sqrMagnitude < 1e-6f)
-                {
-                    continue;
-                }
-
-                float height = raw.QueryHeight(dir);
-                if (height > bestHeight)
-                {
-                    bestHeight = height;
-                    best = dir.normalized * height;
-                }
-
-                bool isLand = planet.waterItemId == 0 || height >= planet.radius;
-                if (isLand && height > 1f)
-                {
-                    return dir.normalized * height;
-                }
+                amounts[i] = amount;
             }
-
-            if (bestHeight == float.MinValue)
-            {
-                // 极端兜底：出生点方向 × 半径
-                Vector3 fallback = planet.birthPoint.sqrMagnitude > 1e-6f
-                    ? planet.birthPoint.normalized
-                    : Vector3.up;
-                return fallback * planet.radius;
-            }
-            return best;
-        }
-
-        private static float NextSpread(System.Random rng, float spread)
-        {
-            if (spread <= 0f)
-            {
-                return 0f;
-            }
-            return (float)(rng.NextDouble() * 2.0 - 1.0) * spread;
-        }
-
-        private static Vector3 RandomUnit(System.Random rng)
-        {
-            float x = (float)(rng.NextDouble() * 2.0 - 1.0);
-            float y = (float)(rng.NextDouble() * 2.0 - 1.0);
-            float z = (float)(rng.NextDouble() * 2.0 - 1.0);
-            Vector3 v = new Vector3(x, y, z);
-            if (v.sqrMagnitude < 1e-4f)
-            {
-                return Vector3.up;
-            }
-            return v.normalized;
-        }
-
-        private static Vector3 RotateAround(Vector3 dir, float degrees)
-        {
-            if (Math.Abs(degrees) < 0.01f || dir.sqrMagnitude < 1e-6f)
-            {
-                return dir;
-            }
-            Vector3 axis = Vector3.Cross(dir.normalized, Vector3.up);
-            if (axis.sqrMagnitude < 1e-4f)
-            {
-                axis = Vector3.Cross(dir.normalized, Vector3.right);
-            }
-            if (axis.sqrMagnitude < 1e-4f)
-            {
-                return dir;
-            }
-            return Quaternion.AngleAxis(degrees, axis.normalized) * dir;
+            return amounts;
         }
     }
 }

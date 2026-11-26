@@ -69,16 +69,18 @@ namespace DSPMechDawn.Features.Worldgen
         public const string TableSmallMines = "SmallMines";
 
         // §6.5 每行 → 一组规则；CellsPerGroup 统一 8（原版小矿 6、普通矿 20~70；8 兼顾观感与单体储量）
+        // 落位（v0.3.5 用户第 2 轮反馈第 10 项）：蓝糖阶段三矿 陨铁 1011 / 光栅石 1014 / 单极磁石 1016
+        // 全部改到出生点附近（NearLanding=true）；金伯利/分形硅石仍在远处。
         private static readonly VeinRule[] FullTable =
         {
-            // 三片开局小矿（§3 / §6.4，Handcraft 三条配方的原料）：靠近落地点
+            // 出生点附近：开局手搓三片小矿 + 蓝糖阶段光栅石（电磁矩阵 46191 的原料）
             new VeinRule("陨铁",     ItemMeteoricIron,    2, 165000L, 8, true,  0),
             new VeinRule("天然铜",   ItemNaturalCopper,   2, 110000L, 8, true,  (int)EVeinType.Copper),
             new VeinRule("单极磁石", ItemUnipolarMagnet,  2,  25000L, 8, true,  0),
+            new VeinRule("光栅石",   ItemGratingCrystal,  2,   4400L, 8, true,  0),
             // 后续珍奇：分布在远处
             new VeinRule("金伯利",   ItemKimberlite,      3,  44000L, 8, false, 0),
             new VeinRule("分形硅石", ItemFractalSilicon,  3,  22000L, 8, false, 0),
-            new VeinRule("光栅石",   ItemGratingCrystal,  2,   4400L, 8, false, 0),
         };
 
         private static readonly VeinRule[] SmallMineTable =

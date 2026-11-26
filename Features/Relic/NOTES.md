@@ -286,3 +286,31 @@ dump                # 落地后再 dump，确认标志位段写入后读档不�
   * `RelicPlacement.cs:195` `PlanetData.mainGrid` → `planet.aux?.mainGrid`（`mainGrid` 属于 `PlanetAuxData`，`GameFull.cs:205163/205167`）。
   * `RelicPrereq.cs:70/72` `PluginInfo` → 全限定 `BepInEx.PluginInfo`（与本项目 `DSPMechDawn.PluginInfo` 冲突）。
 * 整体构建与隔离构建均 0 错 0 警。
+
+---
+
+## 10. v0.3.5 遗迹「实体在但模型不可见」（用户第 2 轮反馈第 8 项）
+
+- **现象**：新档日志显示 `[Relic] 已注入 6007 … entityId=1 模型=666 … 纬度=90.0°`、`2713 … 模型=708 … 纬度=88.6°`，
+  实体/位置/模型索引全对，但飞到星球看不到模型。
+- **根因**（反编译 `PlanetModelingManager.LoadingPlanetFactoryMain`）：
+  * stage 4（`GameFull.cs:551120-551137`）遍历 `entityPool` 调 `factory.CreateEntityDisplayComponents(l)` 建模型（`gpuiManager.AddModel` 写入 `modelId`）；
+  * stage 8（`:551191-551202`）`gpuiManager.SyncAllGPUBuffer()`；
+  * 之后才 `factory.LocalizeEntities()` → `planet.NotifyFactoryLoaded()`（`:551204-551205`）；
+  * **遗迹注入挂在 `NotifyFactoryLoaded` 的 Postfix** → stage 4 早已跑完、GPU buffer 已同步 ⇒ 新实体的 `modelId` 恒为 0，永不渲染。
+  * 注入时 `planet.factoryLoaded = false` 的 hack 只是绕开 `CreateEntityLogicComponents` 末尾 `RefreshPowerConsumers()` 的 NRE；
+    而 `AddEntityDataWithComponents`（`:209093`）`if (planet.factoryLoaded || factingCompletedStage >= 4) CreateEntityDisplayComponents(num)`
+    正因为这次置 false 被跳过 —— 两个现象同源。
+  * 与「极点旋转退化」无关：`Quaternion.LookRotation(Vector3.forward, dir)` 在 `dir≈up` 时 forward ⟂ up，合法。
+- **修复**：`RelicDisplay.cs`（新增）
+  * `EnsureVisible(planet, eid, out detail)`：注入后显式 `factory.CreateEntityDisplayComponents(eid)` +
+    `GameMain.gpuiManager.SyncAllGPUBuffer()`（stage 8 已同步过，新增实例必须再同步），并校验 `modelId != 0` / `prefabDesc != null`；
+  * `RepairAll(planet)`：工厂加载时把「遗迹实体在、`modelId=0`」的存量档补建显示端（不动实体/标志位/位置）；
+  * `RelicPlacement.Inject` 成功后调用 `EnsureVisible`；`RelicFeature.OnFactoryLoaded` 末尾调用 `RepairAll`；
+  * 顺手修 `Quaternion.LookRotation` 在 `dir ≈ Vector3.forward` 时的退化（`MakeRotation` 退用 `Vector3.right`）。
+- **诊断**：`RelicDiagnostics.cs`（新增）
+  * `DumpModels(StringBuilder)` → DevConsole `relicmodel`：所有已加载工厂的遗迹 `entityId/proto/模型/modelId/经纬度`；
+  * `RequestGoto(...)` → DevConsole `relicgoto <planetId> [lat] [lon]`：把机甲送到遗迹旁拍截图
+    （`ArrivePlanet` + UnloadFactory/LoadFactory 重建显示端 + 按 `InitLandingPlace` 同款公式摆放机甲）；
+    为此新增 `PlanetData.NotifyLoaded` Postfix（只服务该诊断）。
+- **可见性自检**：`relic` / `relicmodel` 里 `modelId != 0` 即「引擎已分配渲染实例」；实机截图见 `_analysis/worldgen-fix/`。

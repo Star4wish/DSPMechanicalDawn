@@ -23,6 +23,7 @@ namespace DSPMechDawn.Features.Relic
         internal static void Apply(Harmony harmony)
         {
             PatchNotifyFactoryLoaded(harmony);
+            PatchNotifyLoaded(harmony);
             PatchSaveIo(harmony);
             PatchTech1993(harmony);
         }
@@ -50,6 +51,42 @@ namespace DSPMechDawn.Features.Relic
             }
         }
 
+        /// <summary>
+        /// v0.3.5：星球建模完成回调，只服务于 DevConsole `relicgoto` 的传送状态机
+        /// （本机鼠标注入无效，无法手动飞到 105/106 拍遗迹截图）。
+        /// </summary>
+        private static void PatchNotifyLoaded(Harmony harmony)
+        {
+            try
+            {
+                MethodInfo target = AccessTools.Method(typeof(PlanetData), "NotifyLoaded", new Type[0]);
+                if (target == null)
+                {
+                    Plugin.Log.LogWarning("[Relic] 找不到 PlanetData.NotifyLoaded()，遗迹传送诊断不可用（不影响遗迹注入）。");
+                    return;
+                }
+                harmony.Patch(target, postfix: new HarmonyMethod(
+                    typeof(RelicPatches).GetMethod(nameof(NotifyLoadedPostfix), BindingFlags.Static | BindingFlags.NonPublic)));
+                Plugin.Log.LogInfo("[Relic] 补丁已装：PlanetData.NotifyLoaded Postfix（传送诊断）。");
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError("[Relic] 安装 NotifyLoaded 补丁失败（已隔离）：" + ex);
+            }
+        }
+
+        private static void NotifyLoadedPostfix(PlanetData __instance)
+        {
+            try
+            {
+                RelicDiagnostics.OnPlanetLoaded(__instance);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[Relic] NotifyLoaded 后置诊断失败（已隔离）：" + ex.Message);
+            }
+        }
+
         private static void NotifyFactoryLoadedPostfix(PlanetData __instance)
         {
             try
@@ -60,6 +97,16 @@ namespace DSPMechDawn.Features.Relic
             {
                 // 注入失败绝不能让工厂加载失败。
                 Plugin.Log.LogError("[Relic] 工厂加载后注入遗迹失败（已隔离，游戏继续）：" + ex);
+            }
+
+            try
+            {
+                // v0.3.5：传送诊断的收尾（在注入/自愈之后执行，此时实体与显示端都已就绪）。
+                RelicDiagnostics.OnPlanetFactoryLoaded(__instance);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[Relic] 工厂加载后置诊断失败（已隔离）：" + ex.Message);
             }
         }
 

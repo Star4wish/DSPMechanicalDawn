@@ -243,6 +243,18 @@ namespace DSPMechDawn.Features.Relic
                         "[Relic] 模板 {0} 注入失败（已隔离，游戏继续）：{1}", template.Label, ex));
                 }
             }
+
+            // v0.3.5（用户第 2 轮反馈第 8 项）：旧档自愈。
+            // 0.3.4 注入的遗迹实体在、但 modelId=0（注入发生在 stage 8 建模循环之后），
+            // 这里在工厂加载结束时统一补建显示端；新建档走上面的注入路径已自带补建。
+            try
+            {
+                RelicDisplay.RepairAll(planet);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[Relic] 旧档模型自愈失败（已隔离，游戏继续）：" + ex.Message);
+            }
         }
 
         private static void TryInjectOne(PlanetData planet, RuinTemplate template)

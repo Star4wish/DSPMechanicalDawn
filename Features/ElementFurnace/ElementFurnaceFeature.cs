@@ -470,39 +470,41 @@ namespace DSPMechDawn.Features.ElementFurnace
                     "{0} 专属配方核查通过：LDB 中 Type={1} 配方共 {2} 条 [{3}]；2713 专属 14 条全部就位。",
                     Tag, ElementFurnaceConsts.CustomRecipeType, customIds.Count, Join(customIds)));
 
-                // 附加核查：14 条专属的 GridIndex 是否落在页②（2xxx）——两页 UI 的前提（§10.6）。
-                int onPage2 = 0;
-                List<string> wrongPage = new List<string>();
+                // 〔0.4.0〕14 条专属的 GridIndex 已从 2xxx 统一移到 3xxx（MOD 配方移出原版 1/2 页），
+                // 页②不再依赖 GridIndex 页号，而由 ElementFurnacePickerLayer.FillPageByType 按 Type=20 填充。
+                // 这里只校验「14 条都存在、类型为 20、GridIndex 可显示（>=1101）」，不再要求 2xxx。
+                int visible = 0;
+                List<string> bad = new List<string>();
                 for (int i = 0; i < ElementFurnaceConsts.SpecExclusiveRecipeIds.Length; i++)
                 {
                     int id = ElementFurnaceConsts.SpecExclusiveRecipeIds[i];
                     RecipeProto proto = LDB.recipes.Select(id);
                     if (proto == null)
                     {
+                        bad.Add(id + "@missing");
                         continue;
                     }
-                    if (proto.GridIndex / 1000 == ElementFurnaceConsts.ExclusiveRecipePage)
+                    if (proto.GridIndex >= 1101 && (byte)proto.Type == ElementFurnaceConsts.CustomRecipeType)
                     {
-                        onPage2++;
+                        visible++;
                     }
                     else
                     {
-                        wrongPage.Add(id.ToString() + "@" + proto.GridIndex);
+                        bad.Add(id + "@" + proto.GridIndex + "/type" + (byte)proto.Type);
                     }
                 }
-                if (wrongPage.Count == 0)
+                if (bad.Count == 0)
                 {
                     Plugin.Log.LogInfo(string.Format(
-                        "{0} 配方分页核查通过：14/14 专属配方位于第 {1} 页（GridIndex 2xxx）⇒ 页①Smelt / 页②专属 成立。",
-                        Tag, ElementFurnaceConsts.ExclusiveRecipePage));
+                        "{0} 配方分页核查通过：14/14 专属配方均为 Type={1} 且 GridIndex>=1101（0.4.0 起页②按类型填充，不再要求 2xxx）⇒ 页①Smelt / 页②专属 成立。",
+                        Tag, ElementFurnaceConsts.CustomRecipeType));
                 }
                 else if (!_inventoryPageWarned)
                 {
                     _inventoryPageWarned = true;
                     Plugin.Log.LogWarning(string.Format(
-                        "{0} 配方分页未达标：第 {1} 页 {2}/14 条；不在第 {1} 页的：{3}。" +
-                        "两页 UI 会退化为「第 1 页补专属」兼容模式，需要 Lead 把这 14 条 GridIndex 改到 2101–2114。",
-                        Tag, ElementFurnaceConsts.ExclusiveRecipePage, onPage2, JoinText(wrongPage)));
+                        "{0} 配方分页未达标：{1}/14 条可显示（Type={2} 且 GridIndex>=1101）；异常：{3}。",
+                        Tag, visible, ElementFurnaceConsts.CustomRecipeType, JoinText(bad)));
                 }
             }
             catch (Exception e)
