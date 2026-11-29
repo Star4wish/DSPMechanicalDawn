@@ -36,57 +36,6 @@
           "build/BepInEx.PluginInfoProps.props": {}
         }
       },
-      "DysonSphereProgram.GameLibs/0.10.35.29088-r.0": {
-        "type": "package",
-        "compile": {
-          "lib/net45/Assembly-CSharp.dll": {},
-          "lib/net45/UnityEngine.UI.dll": {}
-        },
-        "runtime": {
-          "lib/net45/_._": {}
-        }
-      },
-      "DysonSphereProgram.Modding.CommonAPI/1.6.5": {
-        "type": "package",
-        "dependencies": {
-          "DysonSphereProgram.Modding.DSPModSave": "1.2.0",
-          "DysonSphereProgram.Modding.LDBTool": "3.0.0",
-          "DysonSphereProgram.Modding.NebulaMultiplayerModApi": "2.0.0"
-        },
-        "compile": {
-          "lib/net472/CommonAPI.dll": {}
-        },
-        "runtime": {
-          "lib/net472/_._": {}
-        }
-      },
-      "DysonSphereProgram.Modding.DSPModSave/1.2.0": {
-        "type": "package",
-        "compile": {
-          "lib/net472/DSPModSave.dll": {}
-        },
-        "runtime": {
-          "lib/net472/_._": {}
-        }
-      },
-      "DysonSphereProgram.Modding.LDBTool/3.0.0": {
-        "type": "package",
-        "compile": {
-          "lib/net472/LDBTool.dll": {}
-        },
-        "runtime": {
-          "lib/net472/_._": {}
-        }
-      },
-      "DysonSphereProgram.Modding.NebulaMultiplayerModApi/2.0.0": {
-        "type": "package",
-        "compile": {
-          "lib/netstandard2.0/NebulaAPI.dll": {}
-        },
-        "runtime": {
-          "lib/netstandard2.0/_._": {}
-        }
-      },
       "HarmonyX/2.7.0": {
         "type": "package",
         "dependencies": {
@@ -241,69 +190,6 @@
         "bepinex.plugininfoprops.1.1.0.nupkg.sha512",
         "bepinex.plugininfoprops.nuspec",
         "build/BepInEx.PluginInfoProps.props"
-      ]
-    },
-    "DysonSphereProgram.GameLibs/0.10.35.29088-r.0": {
-      "sha512": "IqrRUetxRkf1o2L7q6ty6RxbmWqG0EGgSwaGPgrOcMLPNreQ0eee0tUlKEuJfgj4iKdl4ZTSrdBgQEq92M+RTg==",
-      "type": "package",
-      "path": "dysonsphereprogram.gamelibs/0.10.35.29088-r.0",
-      "files": [
-        ".nupkg.metadata",
-        "dysonsphereprogram.gamelibs.0.10.35.29088-r.0.nupkg.sha512",
-        "dysonsphereprogram.gamelibs.nuspec",
-        "lib/net45/Assembly-CSharp.dll",
-        "lib/net45/UnityEngine.UI.dll",
-        "lib/netstandard2.0/Assembly-CSharp.dll",
-        "lib/netstandard2.0/UnityEngine.UI.dll"
-      ]
-    },
-    "DysonSphereProgram.Modding.CommonAPI/1.6.5": {
-      "sha512": "1VJ3hNzvmmk6aekCF0RtmOl4vbaDtQscDNNDhIvpmMQEh3j1wESezWPPVyrQB4/+0uVlDgRoqTOJo6RS74XpIQ==",
-      "type": "package",
-      "path": "dysonsphereprogram.modding.commonapi/1.6.5",
-      "files": [
-        ".nupkg.metadata",
-        ".signature.p7s",
-        "dysonsphereprogram.modding.commonapi.1.6.5.nupkg.sha512",
-        "dysonsphereprogram.modding.commonapi.nuspec",
-        "lib/net472/CommonAPI.dll"
-      ]
-    },
-    "DysonSphereProgram.Modding.DSPModSave/1.2.0": {
-      "sha512": "i70jjFTXtvE0UfD2PLqlkkLhF317KrcVl1W/PFoza9nWsAZuz12pyVaUS6h35hkqVN4k8ZODkVn2UpFiVr07aw==",
-      "type": "package",
-      "path": "dysonsphereprogram.modding.dspmodsave/1.2.0",
-      "files": [
-        ".nupkg.metadata",
-        ".signature.p7s",
-        "dysonsphereprogram.modding.dspmodsave.1.2.0.nupkg.sha512",
-        "dysonsphereprogram.modding.dspmodsave.nuspec",
-        "lib/net472/DSPModSave.dll"
-      ]
-    },
-    "DysonSphereProgram.Modding.LDBTool/3.0.0": {
-      "sha512": "RY9gnVs6X6RQ5pdOrtEIYFuKijQXYZG8kcAeUEjZz+WvkmqI23igUhHFYrmTz25WGbtGzsle06fbG0K4bA0rZQ==",
-      "type": "package",
-      "path": "dysonsphereprogram.modding.ldbtool/3.0.0",
-      "files": [
-        ".nupkg.metadata",
-        ".signature.p7s",
-        "README.md",
-        "dysonsphereprogram.modding.ldbtool.3.0.0.nupkg.sha512",
-        "dysonsphereprogram.modding.ldbtool.nuspec",
-        "lib/net472/LDBTool.dll"
-      ]
-    },
-    "DysonSphereProgram.Modding.NebulaMultiplayerModApi/2.0.0": {
-      "sha512": "ExoBArVwtbUpn2r1tTSE12sPQVxeBzmzC3MqDMxuhZTz8wgEl2RLT/USLy7DDaoK7XMAjXi29DBjopxSmsYPMA==",
-      "type": "package",
-      "path": "dysonsphereprogram.modding.nebulamultiplayermodapi/2.0.0",
-      "files": [
-        ".nupkg.metadata",
-        ".signature.p7s",
-        "dysonsphereprogram.modding.nebulamultiplayermodapi.2.0.0.nupkg.sha512",
-        "dysonsphereprogram.modding.nebulamultiplayermodapi.nuspec",
-        "lib/netstandard2.0/NebulaAPI.dll"
       ]
     },
     "HarmonyX/2.7.0": {
@@ -787,27 +673,30 @@
       "BepInEx.Analyzers >= 1.0.8",
       "BepInEx.Core >= 5.4.21",
       "BepInEx.PluginInfoProps >= 1.1.0",
-      "DysonSphereProgram.GameLibs >= 0.10.35.29088-r.0",
-      "DysonSphereProgram.Modding.CommonAPI >= 1.6.5",
       "HarmonyX >= 2.7.0",
       "Microsoft.NETFramework.ReferenceAssemblies >= 1.0.2"
     ]
   },
   "packageFolders": {
-    "C:\\WorkWork\\DSP MOD\\DSP-MPD-runtime-debug\\tools\\nuget-packages": {}
+    "C:\\XCM\\DSP MOD\\tools\\nuget-packages": {},
+    "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages": {}
   },
   "project": {
-    "version": "0.4.0",
+    "version": "0.4.1",
     "restore": {
-      "projectUniqueName": "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
+      "projectUniqueName": "C:\\XCM\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
       "projectName": "DSP-MechDawn",
-      "projectPath": "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
-      "packagesPath": "C:\\WorkWork\\DSP MOD\\DSP-MPD-runtime-debug\\tools\\nuget-packages",
-      "outputPath": "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\obj\\",
+      "projectPath": "C:\\XCM\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
+      "packagesPath": "C:\\XCM\\DSP MOD\\tools\\nuget-packages",
+      "outputPath": "C:\\XCM\\DSP MOD\\DSPMechanicalDawn\\obj\\",
       "projectStyle": "PackageReference",
+      "fallbackFolders": [
+        "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
+      ],
       "configFilePaths": [
-        "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\NuGet.Config",
-        "C:\\Users\\徐春明\\AppData\\Roaming\\NuGet\\NuGet.Config",
+        "C:\\XCM\\DSP MOD\\DSPMechanicalDawn\\NuGet.Config",
+        "C:\\XCM\\DSP MOD\\tools\\appdata\\NuGet\\NuGet.Config",
+        "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
         "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
       ],
       "originalTargetFrameworks": [
@@ -851,17 +740,6 @@
             "target": "Package",
             "version": "[1.1.0, )"
           },
-          "DysonSphereProgram.GameLibs": {
-            "include": "Compile, Build, Native, ContentFiles, Analyzers, BuildTransitive",
-            "suppressParent": "All",
-            "target": "Package",
-            "version": "[0.10.35.29088-r.0, )"
-          },
-          "DysonSphereProgram.Modding.CommonAPI": {
-            "include": "Compile, Build, Native, ContentFiles, Analyzers, BuildTransitive",
-            "target": "Package",
-            "version": "[1.6.5, )"
-          },
           "HarmonyX": {
             "target": "Package",
             "version": "[2.7.0, )"
@@ -872,7 +750,7 @@
             "version": "[1.0.2, )"
           }
         },
-        "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.402\\RuntimeIdentifierGraph.json"
+        "runtimeIdentifierGraphPath": "C:\\XCM\\DSP MOD\\tools\\dotnet-sdk\\sdk\\10.0.401\\RuntimeIdentifierGraph.json"
       }
     }
   }

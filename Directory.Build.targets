@@ -1,0 +1,37 @@
+<Project>
+
+  <!--
+    离线构建兜底（可选，不影响联网构建）：
+    本机 NuGet 缓存里没有 DysonSphereProgram.GameLibs / Modding.CommonAPI 两个包，
+    而工程 nuget.config 又清空了源。只要能找到游戏安装目录，就用游戏内同一批程序集代替：
+      GameLibs      → DSPGAME_Data\Managed\Assembly-CSharp.dll + UnityEngine.UI.dll
+      CommonAPI     → BepInEx\plugins\CommonAPI-CommonAPI\CommonAPI.dll
+    三者都是 Private=false，不会被打进 bin，也不会进发布包。
+
+    触发条件：能找到 $(DSPManagedDir)\Assembly-CSharp.dll（即本机装了游戏）。
+    联网/换机时想走 NuGet 原路：删除本文件即可。
+  -->
+
+  <PropertyGroup>
+    <MechDawnOfflineRefs Condition="'$(MechDawnOfflineRefs)' == '' AND Exists('$(DSPManagedDir)\Assembly-CSharp.dll')">true</MechDawnOfflineRefs>
+    <MechDawnCommonApiDir>$(DSPGameDir)\BepInEx\plugins\CommonAPI-CommonAPI</MechDawnCommonApiDir>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(MechDawnOfflineRefs)' == 'true'">
+    <PackageReference Remove="DysonSphereProgram.GameLibs" />
+    <PackageReference Remove="DysonSphereProgram.Modding.CommonAPI" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(MechDawnOfflineRefs)' == 'true'">
+    <Reference Include="$(DSPManagedDir)\Assembly-CSharp.dll">
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="$(DSPManagedDir)\UnityEngine.UI.dll">
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="$(MechDawnCommonApiDir)\CommonAPI.dll">
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>

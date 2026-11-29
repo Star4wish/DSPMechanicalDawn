@@ -33,8 +33,8 @@ namespace DSPMechDawn.Features.ElementFurnace
         /// <summary>克隆源模型（194 = 2315 位面熔炉的模型）。</summary>
         internal const int SourceModelId = 194;
 
-        /// <summary>建造配方 ID（Type=Assemble，GridIndex=2710）。文档 46185 → 运行期 80185-46000+8000。</summary>
-        internal static readonly int BuildRecipeId = MechDawnConst.MapRecipeId(46185);
+        /// <summary>建造配方 ID（Type=Assemble，GridIndex=2710）。文档 8185 → 运行期 80185-8000+8000。</summary>
+        internal static readonly int BuildRecipeId = MechDawnConst.MapRecipeId(8185);
 
         /// <summary>解锁 2713 与 14 条专属配方的隐藏手搓科技。</summary>
         internal const int TechId = 1976;
@@ -61,18 +61,18 @@ namespace DSPMechDawn.Features.ElementFurnace
 
         /// <summary>
         /// 规格 §10.4 要求的 **14 条专属配方**（v1.5 口径）：
-        /// 8 条原版 ID 接管（1/2/3/4/17/34/59/65）+ 46163/46164 + 原矿直熔 46174–46177。
+        /// 8 条原版 ID 接管（1/2/3/4/17/34/59/65）+ 8163/8164 + 原矿直熔 8174–8177。
         /// 数据层（Data/GeneratedRecipes.cs）已把这 14 条全部写成 Type=20（CustomType=true）。
         ///
-        /// 历史坑（审计报告 §5.1 10-b）：旧版本这里只有 10 条，且注释误称「46174–46177 实际是 Type=1」，
+        /// 历史坑（审计报告 §5.1 10-b）：旧版本这里只有 10 条，且注释误称「8174–8177 实际是 Type=1」，
         /// 导致自检永远不校验 4 条直熔配方 → 数据回退时会「假绿」。v1.11-2713 已按数据层事实改为 14 条。
         /// </summary>
         internal static readonly int[] SpecExclusiveRecipeIds =
         {
             1, 2, 3, 4, 17, 34, 59, 65,      // 原版 ID 接管（完美炼铁/磁选/炼铜/切石/炼碳/碎英/炼硅/炼钛）
-            MechDawnConst.MapRecipeId(46163), MechDawnConst.MapRecipeId(46164),                   // 完美炼硅（工业硅）/ 完美炼钙
-            MechDawnConst.MapRecipeId(46174), MechDawnConst.MapRecipeId(46175),                   // 原矿直熔：铁铜 / 铁钛
-            MechDawnConst.MapRecipeId(46176), MechDawnConst.MapRecipeId(46177)                    // 原矿直熔：铜钛 / 奥利哈刚
+            MechDawnConst.MapRecipeId(8163), MechDawnConst.MapRecipeId(8164),                   // 完美炼硅（工业硅）/ 完美炼钙
+            MechDawnConst.MapRecipeId(8174), MechDawnConst.MapRecipeId(8175),                   // 原矿直熔：铁铜 / 铁钛
+            MechDawnConst.MapRecipeId(8176), MechDawnConst.MapRecipeId(8177)                    // 原矿直熔：铜钛 / 奥利哈刚
         };
     }
 }

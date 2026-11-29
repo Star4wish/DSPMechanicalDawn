@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -44,17 +44,15 @@ namespace DSPMechDawn.Features.RecipeTabs
         private static readonly MethodInfo MSelectIndex = AccessTools.Method(typeof(UIReplicatorWindow), "SetSelectedRecipeIndex");
 
         private static UIButton _tabSmelt;
-        private static UIButton _tabCraft;
         private static UIReplicatorWindow _window;
         private static bool _warnedMissingFields;
         private static bool _warnedSmeltOverflow;
-        private static bool _warnedCraftOverflow;
         private static List<RecipeProto> _smeltCache;
         private static List<RecipeProto> _craftCache;
         private static int _cacheFrame = -1;
 
         /// <summary>当前是否已注入成功（日志/自检用）。</summary>
-        internal static bool TabInjected { get { return _tabSmelt != null && _tabCraft != null; } }
+        internal static bool TabInjected { get { return _tabSmelt != null; } }
 
         internal static string DumpFile { get { return Path.Combine(DevConsole.DevDir, "tabs_dump.txt"); } }
 
@@ -82,13 +80,12 @@ namespace DSPMechDawn.Features.RecipeTabs
                     delta = win.typeButton2.transform.localPosition - win.typeButton1.transform.localPosition;
                 }
                 _tabSmelt = CloneTab(win, template, PageSmelt, RecipeTabsFeature.SmeltTabLabel, delta, 1);
-                _tabCraft = CloneTab(win, template, PageCraft, RecipeTabsFeature.CraftTabLabel, delta, 2);
                 _window = win;
                 if (TabInjected)
                 {
                     Plugin.Log.LogInfo(string.Format(
-                        "[RecipeTabs] 已注入第 {0}/{1} 个标签「{2}」「{3}」（克隆 {4}，无新美术资源）",
-                        PageSmelt, PageCraft, RecipeTabsFeature.SmeltTabLabel, RecipeTabsFeature.CraftTabLabel, template.name));
+                        "[RecipeTabs] 已注入标签「{0}」（第 {1} 页；克隆 {2}，无新美术资源）；「制造」页已撤销，其配方迁回物品/建筑页",
+                        RecipeTabsFeature.SmeltTabLabel, PageSmelt, template.name));
                 }
             }
             catch (Exception ex)
@@ -190,10 +187,7 @@ namespace DSPMechDawn.Features.RecipeTabs
             {
                 FillPage(win, GetSmeltRecipes(win.isInstantItem), indexArray, stateArray, protoArray, ref _warnedSmeltOverflow, "熔炼");
             }
-            else if (page == PageCraft)
-            {
-                FillPage(win, GetCraftRecipes(win.isInstantItem), indexArray, stateArray, protoArray, ref _warnedCraftOverflow, "制造");
-            }
+            // 〔0.4.1〕「制造」页已撤销：MOD 非冶炼配方在数据层迁回物品/建筑页，这里不再需要第 4 页填充。
             // 第 1/2 页：引擎原样填充，本类不清理、不重排（这是 issue 3/5 的修复点）
         }
 
@@ -290,14 +284,13 @@ namespace DSPMechDawn.Features.RecipeTabs
 
         internal static void AfterTypeClick(UIReplicatorWindow win, int type)
         {
-            if (win == null || _tabSmelt == null || _tabCraft == null)
+            if (win == null || _tabSmelt == null)
             {
                 return;
             }
             ApplyButtonState(win.typeButton1, PageItems, type);
             ApplyButtonState(win.typeButton2, PageBuildings, type);
             ApplyButtonState(_tabSmelt, PageSmelt, type);
-            ApplyButtonState(_tabCraft, PageCraft, type);
         }
 
         private static void ApplyButtonState(UIButton button, int page, int currentType)
@@ -339,9 +332,8 @@ namespace DSPMechDawn.Features.RecipeTabs
             }
             else if (SmeltRecipeClassifier.IsCraftTabRecipe(recipe))
             {
-                page = PageCraft;
-                RefreshCache(win.isInstantItem);
-                list = _craftCache;
+                // 〔0.4.1〕「制造」页撤销后，这些配方就在物品/建筑页，交给引擎按 GridIndex 定位。
+                return false;
             }
             else
             {
@@ -436,10 +428,10 @@ namespace DSPMechDawn.Features.RecipeTabs
             sb.AppendLine("===== 合成器页签 dump " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " =====");
             sb.AppendLine(string.Format("Enabled={0} TabInjected={1} 熔炼清单={2} 条 制造清单={3} 条 单页上限={4}",
                 RecipeTabsFeature.Enabled, TabInjected, _smeltCache.Count, _craftCache.Count, MaxSlots));
-            summary.AppendLine(string.Format("  熔炼清单={0} 条 / 制造清单={1} 条 / 单页上限={2}",
+            summary.AppendLine(string.Format("  熔炼清单={0} 条 / 制造清单(已并入物品建筑页)={1} 条 / 单页上限={2}",
                 _smeltCache.Count, _craftCache.Count, MaxSlots));
 
-            int[] pages = new int[] { PageItems, PageBuildings, PageSmelt, PageCraft };
+            int[] pages = new int[] { PageItems, PageBuildings, PageSmelt }; // 〔0.4.1〕制造页已撤销
             List<int>[] pageIds = new List<int>[pages.Length];
             for (int i = 0; i < pages.Length; i++)
             {
@@ -567,9 +559,9 @@ namespace DSPMechDawn.Features.RecipeTabs
             {
                 return "  合成窗口不存在（先 openui replicator）";
             }
-            if (page < PageItems || page > PageCraft)
+            if (page < PageItems || page > PageSmelt)
             {
-                return "  用法：uitab 1|2|3|4";
+                return "  用法：uitab 1|2|3（1=物品 2=建筑 3=熔炼；制造页已撤销）";
             }
             if (!TabInjected && page > PageBuildings)
             {
@@ -667,7 +659,6 @@ namespace DSPMechDawn.Features.RecipeTabs
         internal static void ResetForSession()
         {
             _tabSmelt = null;
-            _tabCraft = null;
             _window = null;
             _smeltCache = null;
             _craftCache = null;

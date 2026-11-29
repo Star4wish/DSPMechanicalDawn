@@ -43,6 +43,7 @@ namespace DSPMechDawn.Features.RecipePicker
         private static int _page = 1;
         private static int _totalPages = 1;
         private static int _totalRecipes;
+        private static List<int> _pages = new List<int>();
         private static bool _warnedMissingFields;
         private static int _lastLogFrame = -1;
 
@@ -197,17 +198,28 @@ namespace DSPMechDawn.Features.RecipePicker
                 }
                 try
                 {
+                    // 〔0.4.1〕两个按钮不再固定当「上一页/下一页」：
+                    //   ≤2 页时直接跳到第 1/2 页（按钮上写的是「物品」「建筑」「熔炼」…）；
+                    //   >2 页时当上一页/下一页（首尾循环）。
                     if (type == 1)
                     {
-                        _page = Math.Max(1, _page - 1);
+                        _page = _totalPages > 2 ? _page - 1 : 1;
                     }
                     else if (type == 2)
                     {
-                        _page = Math.Min(Math.Max(1, _totalPages), _page + 1);
+                        _page = _totalPages > 2 ? _page + 1 : 2;
                     }
                     else if (type > 0)
                     {
-                        _page = Math.Min(Math.Max(1, _totalPages), type);
+                        _page = type;
+                    }
+                    if (_page < 1)
+                    {
+                        _page = Math.Max(1, _totalPages);
+                    }
+                    if (_page > _totalPages)
+                    {
+                        _page = 1;
                     }
                     if (FCurrentType != null)
                     {
@@ -250,9 +262,10 @@ namespace DSPMechDawn.Features.RecipePicker
             Array.Clear(indexArray, 0, indexArray.Length);
             Array.Clear(protoArray, 0, protoArray.Length);
 
-            List<RecipeProto> recipes = Collect();
-            _totalRecipes = recipes.Count;
-            _totalPages = Math.Max(1, (recipes.Count + CellCount - 1) / CellCount);
+            // 〔0.4.1〕不再「全部配方按顺序塞满」：改成与合成器一致——
+            // 先按 GridIndex 千位分页（物品/建筑/熔炼…），每页内部按原格位摆放（保留空洞）。
+            _pages = CollectPages();
+            _totalPages = Math.Max(1, _pages.Count);
             if (_page < 1)
             {
                 _page = 1;
@@ -266,58 +279,114 @@ namespace DSPMechDawn.Features.RecipePicker
                 FCurrentType.SetValue(picker, _page);
             }
 
-            IconSet iconSet = GameMain.iconSet;
-            int offset = (_page - 1) * CellCount;
-            for (int cell = 0; cell < CellCount; cell++)
-            {
-                int index = offset + cell;
-                if (index >= recipes.Count)
-                {
-                    break;
-                }
-                RecipeProto recipe = recipes[index];
-                if (cell >= indexArray.Length || cell >= protoArray.Length)
-                {
-                    break;
-                }
-                indexArray[cell] = ResolveIcon(recipe, iconSet);
-                protoArray[cell] = recipe;
-            }
-            UpdateButtons(picker);
+            int page = _pages.Count > 0 ? _pages[_page - 1] : 1;
+            _totalRecipes = FillPage(page, indexArray, protoArray);
+            UpdateButtons(picker, page);
         }
 
-        /// <summary>该 filter 类型下的全部已解锁可显示配方，按 (GridIndex, ID) 稳定排序。</summary>
-        private static List<RecipeProto> Collect()
+        /// <summary>该 filter 类型下出现过的页号（GridIndex 千位），升序。页号 → 页签文案见 <see cref="PageLabel"/>。</summary>
+        private static List<int> CollectPages()
         {
-            List<RecipeProto> list = new List<RecipeProto>(160);
+            List<int> pages = new List<int>(4);
             RecipeProto[] all = LDB.recipes != null ? LDB.recipes.dataArray : null;
             if (all == null)
             {
-                return list;
+                return pages;
             }
             GameHistoryData history = GameMain.history;
             for (int i = 0; i < all.Length; i++)
             {
                 RecipeProto recipe = all[i];
-                if (recipe == null || recipe.GridIndex < 1101 || (byte)recipe.Type != (byte)_filterType)
+                if (!IsVisible(recipe, history))
                 {
                     continue;
                 }
-                if (history != null && !history.RecipeUnlocked(recipe.ID))
+                int page = recipe.GridIndex / 1000;
+                if (!pages.Contains(page))
                 {
-                    continue;
+                    pages.Add(page);
                 }
-                list.Add(recipe);
             }
-            list.Sort(delegate (RecipeProto a, RecipeProto b)
+            pages.Sort();
+            return pages;
+        }
+
+        private static bool IsVisible(RecipeProto recipe, GameHistoryData history)
+        {
+            if (recipe == null || recipe.GridIndex < 1101)
             {
-                if (a.GridIndex != b.GridIndex)
+                return false;
+            }
+            if ((byte)recipe.Type != (byte)_filterType)
+            {
+                return false;
+            }
+            if (history != null && !history.RecipeUnlocked(recipe.ID))
+            {
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// 按**原格位**填一页（row = 百位-1，col = 末两位-1，8×14），保留空洞。
+        /// 这是第 4 项的核心：选择器里的排列顺序与合成器完全一致，不再「挤满所有空格」。
+        /// </summary>
+        private static int FillPage(int page, uint[] indexArray, RecipeProto[] protoArray)
+        {
+            RecipeProto[] all = LDB.recipes != null ? LDB.recipes.dataArray : null;
+            if (all == null)
+            {
+                return 0;
+            }
+            GameHistoryData history = GameMain.history;
+            IconSet iconSet = GameMain.iconSet;
+            int count = 0;
+            for (int i = 0; i < all.Length; i++)
+            {
+                RecipeProto recipe = all[i];
+                if (!IsVisible(recipe, history))
                 {
-                    return a.GridIndex.CompareTo(b.GridIndex);
+                    continue;
                 }
-                return a.ID.CompareTo(b.ID);
-            });
-            return list;
+                if (recipe.GridIndex / 1000 != page)
+                {
+                    continue;
+                }
+                int row = (recipe.GridIndex - page * 1000) / 100 - 1;
+                int col = recipe.GridIndex % 100 - 1;
+                if (row < 0 || row >= Rows || col < 0 || col >= Cols)
+                {
+                    continue;
+                }
+                int slot = row * Cols + col;
+                if (slot < 0 || slot >= indexArray.Length || slot >= protoArray.Length)
+                {
+                    continue;
+                }
+                indexArray[slot] = ResolveIcon(recipe, iconSet);
+                protoArray[slot] = recipe;
+                count++;
+            }
+            return count;
+        }
+
+        /// <summary>页号 → 页签文案（与合成器页签同名）。</summary>
+        private static string PageLabel(int page)
+        {
+            switch (page)
+            {
+                case 1:
+                    return "物品";
+                case 2:
+                    return "建筑";
+                case 3:
+                    return "熔炼";
+                case 4:
+                    return "制造";
+                default:
+                    return "第 " + page + " 页";
+            }
         }
 
         private static uint ResolveIcon(RecipeProto recipe, IconSet iconSet)
@@ -348,30 +417,84 @@ namespace DSPMechDawn.Features.RecipePicker
             return 0u;
         }
 
-        private static void UpdateButtons(UIRecipePicker picker)
+        private static void UpdateButtons(UIRecipePicker picker, int page)
         {
             try
             {
-                // 上一页/下一页模式：都不高亮；按可用性置灰
-                bool prev = _page > 1;
-                bool next = _page < _totalPages;
+                bool many = _totalPages > 2;
+                string label1;
+                string label2;
+                if (_totalPages <= 1)
+                {
+                    label1 = PageLabel(page);
+                    label2 = PageLabel(page);
+                }
+                else if (!many)
+                {
+                    label1 = PageLabel(_pages[0]);
+                    label2 = PageLabel(_pages[1]);
+                }
+                else
+                {
+                    label1 = "◀ 上一页";
+                    label2 = "下一页 ▶";
+                }
+
                 if (picker.typeButton1 != null)
                 {
-                    picker.typeButton1.highlighted = false;
+                    picker.typeButton1.gameObject.SetActive(true);
+                    SetButtonLabel(picker.typeButton1, label1);
+                    picker.typeButton1.highlighted = (_totalPages <= 1) || (!many && _page == 1);
                     if (picker.typeButton1.button != null)
                     {
-                        picker.typeButton1.button.interactable = prev;
+                        picker.typeButton1.button.interactable = _totalPages > 1;
                     }
                 }
                 if (picker.typeButton2 != null)
                 {
-                    picker.typeButton2.highlighted = false;
-                    if (picker.typeButton2.button != null)
+                    bool show = _totalPages > 1;
+                    picker.typeButton2.gameObject.SetActive(show);
+                    if (show)
                     {
-                        picker.typeButton2.button.interactable = next;
+                        SetButtonLabel(picker.typeButton2, label2);
+                        picker.typeButton2.highlighted = !many && _page == 2;
+                        if (picker.typeButton2.button != null)
+                        {
+                            picker.typeButton2.button.interactable = true;
+                        }
                     }
                 }
-                UpdatePageLabel(picker);
+                UpdatePageLabel(picker, page);
+            }
+            catch
+            {
+            }
+        }
+
+        /// <summary>把页签按钮上的文案换成本页名（合成器里它们是「物品/建筑」，这里是「熔炼」等）。</summary>
+        private static void SetButtonLabel(UIButton button, string label)
+        {
+            if (button == null || string.IsNullOrEmpty(label))
+            {
+                return;
+            }
+            try
+            {
+                UnityEngine.UI.Text text = button.GetComponentInChildren<UnityEngine.UI.Text>(true);
+                if (text == null)
+                {
+                    return;
+                }
+                if (text.text == label)
+                {
+                    return;
+                }
+                Component localizer = text.GetComponent("Localizer");
+                if (localizer != null)
+                {
+                    UnityEngine.Object.Destroy(localizer);
+                }
+                text.text = label;
             }
             catch
             {
@@ -385,9 +508,10 @@ namespace DSPMechDawn.Features.RecipePicker
         private static UnityEngine.UI.Text _pageLabel;
         private static GameObject _pageLabelGo;
 
-        private static void UpdatePageLabel(UIRecipePicker picker)
+        private static void UpdatePageLabel(UIRecipePicker picker, int page)
         {
-            if (_totalPages <= 1)
+            // ≤2 页时按钮上已经写着页名，不再叠一行页码；>2 页才显示「第 x/y 页」。
+            if (_totalPages <= 2)
             {
                 if (_pageLabelGo != null)
                 {
@@ -435,7 +559,7 @@ namespace DSPMechDawn.Features.RecipePicker
             }
             if (_pageLabel != null)
             {
-                _pageLabel.text = "第 " + _page + "/" + _totalPages + " 页 · " + _totalRecipes + " 条";
+                _pageLabel.text = "第 " + _page + "/" + _totalPages + " 页 · " + PageLabel(page) + " · " + _totalRecipes + " 条";
             }
         }
 
@@ -485,20 +609,44 @@ namespace DSPMechDawn.Features.RecipePicker
             catch
             {
             }
-            sb.AppendLine(string.Format("  [选择器接管] active={0} furnace={1} filter={2}({3}) 页={4}/{5} 配方={6} 条",
-                _active, FurnaceOwnsPicker, (int)filter, filter, _page, _totalPages, _totalRecipes));
+            sb.AppendLine(string.Format("  [选择器接管] active={0} furnace={1} filter={2}({3}) 页={4}/{5} 本页配方={6} 条 页组=[{7}]",
+                _active, FurnaceOwnsPicker, (int)filter, filter, _page, _totalPages, _totalRecipes, JoinPages()));
             if (!_active)
             {
                 sb.AppendLine("  （未接管：filter==None 或 2713 元素熔炉，走原版/ElementFurnacePickerLayer）");
                 return sb.ToString();
             }
-            List<RecipeProto> recipes = Collect();
-            int from = (_page - 1) * CellCount;
-            int to = Math.Min(recipes.Count, _page * CellCount);
-            sb.AppendLine("  当前页配方索引 " + from + ".." + to + "：");
-            for (int i = from; i < to; i++)
+            int page = _pages.Count > 0 ? _pages[_page - 1] : 1;
+            sb.AppendLine("  当前页「" + PageLabel(page) + "」按原格位摆放（与合成器一致）：");
+            RecipeProto[] all = LDB.recipes != null ? LDB.recipes.dataArray : null;
+            if (all != null)
             {
-                sb.AppendLine("    [" + (i - from) + "] " + RecipePickerDiag.RecipeBrief(recipes[i]));
+                GameHistoryData history = GameMain.history;
+                for (int i = 0; i < all.Length; i++)
+                {
+                    RecipeProto recipe = all[i];
+                    if (!IsVisible(recipe, history) || recipe.GridIndex / 1000 != page)
+                    {
+                        continue;
+                    }
+                    int row = (recipe.GridIndex - page * 1000) / 100 - 1;
+                    int col = recipe.GridIndex % 100 - 1;
+                    sb.AppendLine("    (" + row + "," + col + ") " + RecipePickerDiag.RecipeBrief(recipe));
+                }
+            }
+            return sb.ToString();
+        }
+
+        private static string JoinPages()
+        {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < _pages.Count; i++)
+            {
+                if (i > 0)
+                {
+                    sb.Append(',');
+                }
+                sb.Append(_pages[i]).Append(':').Append(PageLabel(_pages[i]));
             }
             return sb.ToString();
         }

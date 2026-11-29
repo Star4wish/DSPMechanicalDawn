@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using HarmonyLib;
 
 namespace DSPMechDawn.Features.PowerPlants
@@ -104,6 +104,9 @@ namespace DSPMechDawn.Features.PowerPlants
                 Plugin.Log.LogInfo(string.Format(
                     "[PowerPlants] 安装中：DynamicFuelTier={0} PoleBuildGuard={1}",
                     DynamicFuelTier, PoleBuildGuard));
+
+                // 〔0.4.1〕2710 黎明引擎建造吸附极点（配置 + 日志）。
+                PoleSnapPatch.Init();
 
                 try
                 {

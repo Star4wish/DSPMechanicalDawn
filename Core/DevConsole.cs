@@ -10,6 +10,7 @@ using DSPMechDawn.Features.RecipePicker;
 using DSPMechDawn.Features.RecipeTabs;
 using DSPMechDawn.Features.Relic;
 using UnityEngine;
+using DSPMechDawn.Features.MassDriver;
 
 namespace DSPMechDawn
 {
@@ -403,6 +404,276 @@ namespace DSPMechDawn
         }
 
         /// <summary>0.3.2 程序化打开 UI（截图取证用）。</summary>
+        /// <summary>〔0.4.1〕在指定星球（工厂已加载）上完整建造建筑：buildatp &lt;planetId&gt; &lt;itemId&gt; &lt;latDeg&gt; [lonDeg]</summary>
+        private static void BuildAtPlanet(string[] parts, StringBuilder output)
+        {
+            if (parts.Length < 4 || GameMain.data == null || GameMain.data.galaxy == null)
+            {
+                output.AppendLine("  用法：buildatp <planetId> <itemId> <latDeg> [lonDeg]");
+                return;
+            }
+            int planetId, itemId;
+            float lat, lon = 0f;
+            if (!int.TryParse(parts[1], out planetId) || !int.TryParse(parts[2], out itemId) || !float.TryParse(parts[3], out lat))
+            {
+                output.AppendLine("  参数解析失败");
+                return;
+            }
+            if (parts.Length > 4)
+            {
+                float.TryParse(parts[4], out lon);
+            }
+            PlanetData planet = GameMain.data.galaxy.PlanetById(planetId);
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  星球工厂未加载：" + planetId);
+                return;
+            }
+            ItemProto proto = LDB.items.Select(itemId);
+            if (proto == null)
+            {
+                output.AppendLine("  物品不存在：" + itemId);
+                return;
+            }
+            float latR = lat * Mathf.Deg2Rad;
+            float lonR = lon * Mathf.Deg2Rad;
+            Vector3 dir = new Vector3(Mathf.Cos(latR) * Mathf.Sin(lonR), Mathf.Sin(latR), Mathf.Cos(latR) * Mathf.Cos(lonR));
+            float height = planet.radius;
+            try
+            {
+                float modified = planet.data.QueryModifiedHeight(dir * planet.radius);
+                if (modified > 1f && modified < planet.radius * 3f)
+                {
+                    height = modified;
+                }
+            }
+            catch
+            {
+            }
+            Vector3 pos = dir * (height + 0.3f);
+            Quaternion rot = Quaternion.LookRotation(Vector3.forward, dir);
+            PlanetFactory factory = planet.factory;
+            PrebuildData prebuild = default(PrebuildData);
+            prebuild.protoId = (short)itemId;
+            prebuild.modelIndex = (short)proto.ModelIndex;
+            prebuild.pos = pos;
+            prebuild.rot = rot;
+            prebuild.pos2 = pos;
+            prebuild.rot2 = rot;
+            prebuild.itemRequired = 1;
+            prebuild.id = 0;
+            int prebuildId = factory.AddPrebuildDataWithComponents(prebuild);
+            output.AppendLine("  预建造 " + itemId + " @ " + planet.displayName + " -> prebuildId=" + prebuildId);
+            if (prebuildId <= 0)
+            {
+                return;
+            }
+            try
+            {
+                factory.BuildFinally(GameMain.mainPlayer, prebuildId, true, true);
+                output.AppendLine("  BuildFinally 完成（planet=" + planet.id + "）");
+            }
+            catch (Exception ex)
+            {
+                output.AppendLine("  BuildFinally 异常：" + ex.GetType().Name + " " + ex.Message);
+            }
+        }
+
+        /// <summary>〔0.4.1〕把 2706 的投递目标设为指定塔：mdtarget &lt;stationId&gt;</summary>
+        private static void SetMassDriverTarget(string[] parts, StringBuilder output)
+        {
+            int stationId = 0;
+            if (parts.Length > 1)
+            {
+                int.TryParse(parts[1], out stationId);
+            }
+            if (stationId <= 0)
+            {
+                output.AppendLine("  用法：mdtarget <stationId>");
+                return;
+            }
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上");
+                return;
+            }
+            PlanetFactory factory = planet.factory;
+            FactorySystem fs = factory.factorySystem;
+            for (int i = 1; i < fs.ejectorCursor; i++)
+            {
+                EjectorComponent ej = fs.ejectorPool[i];
+                if (ej.id != i || ej.entityId <= 0 || ej.entityId >= factory.entityPool.Length)
+                {
+                    continue;
+                }
+                if (factory.entityPool[ej.entityId].protoId != 2706)
+                {
+                    continue;
+                }
+                DriverState st;
+                if (!MassDriverCore.TryGetState(factory, ej.entityId, out st) || st == null)
+                {
+                    output.AppendLine("  找不到状态");
+                    return;
+                }
+                GalacticTransport gt = GameMain.data.galacticTransport;
+                StationComponent target = (stationId < gt.stationCursor) ? gt.stationPool[stationId] : null;
+                if (target == null || target.id != stationId)
+                {
+                    output.AppendLine("  塔不存在：" + stationId);
+                    return;
+                }
+                st.TargetStationId = stationId;
+                st.TargetPlanetId = target.planetId;
+                output.AppendLine("  已设目标：塔 station " + stationId + " @ 星球 " + target.planetId);
+                return;
+            }
+            output.AppendLine("  本星球没有 2706");
+        }
+        /// <summary>〔0.4.1〕切换到建造模式并手持指定物品（不放置，只看预览）。用法：hold 2710</summary>
+        private static void HoldBuildItem(string[] parts, StringBuilder output)
+        {
+            int itemId = 0;
+            if (parts.Length > 1)
+            {
+                int.TryParse(parts[1], out itemId);
+            }
+            if (itemId <= 0 || LDB.items.Select(itemId) == null)
+            {
+                output.AppendLine("  用法：hold <itemId>（示例：hold 2710）");
+                return;
+            }
+            Player mainPlayer = GameMain.mainPlayer;
+            if (mainPlayer == null || mainPlayer.controller == null)
+            {
+                output.AppendLine("  玩家未就绪");
+                return;
+            }
+            // 走游戏自己的入口：先把手持物品换掉，再把命令切到 Build（游戏会据此设置 cmd.mode）。
+            if (mainPlayer.inhandItemId > 0)
+            {
+                mainPlayer.SetHandItems(0, 0);
+            }
+            mainPlayer.SetHandItems(itemId, 0);
+            mainPlayer.controller.cmd.type = ECommand.Build;
+            mainPlayer.controller.cmd.stage = 0;
+            output.AppendLine("  已切换到建造模式，手持 " + itemId + "（" + LDB.items.Select(itemId).name + "）");
+        }
+        /// <summary>〔0.4.1〕强制发起一次 2706 投递飞行（调试用；会临时把货物设为能量矩阵×10）。</summary>
+        private static void ForceMassDriverFlight(StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  当前没有本地星球工厂");
+                return;
+            }
+            PlanetFactory factory = planet.factory;
+            FactorySystem fs = factory.factorySystem;
+            for (int i = 1; i < fs.ejectorCursor; i++)
+            {
+                EjectorComponent ej = fs.ejectorPool[i];
+                if (ej.id != i || ej.entityId <= 0 || ej.entityId >= factory.entityPool.Length)
+                {
+                    continue;
+                }
+                if (factory.entityPool[ej.entityId].protoId != 2706)
+                {
+                    continue;
+                }
+                DriverState st;
+                if (!MassDriverCore.TryGetState(factory, ej.entityId, out st) || st == null)
+                {
+                    output.AppendLine("  找不到 2706 的状态记录（先让它跑一帧）");
+                    return;
+                }
+                if (GameMain.data == null || GameMain.data.galacticTransport == null)
+                {
+                    output.AppendLine("  银河物流系统未就绪");
+                    return;
+                }
+                GalacticTransport gt = GameMain.data.galacticTransport;
+                StationComponent target = null;
+                // 优先用窗口里选中的目标（可以是别的星球，用于验证跨星球再入）。
+                if (st.TargetStationId > 0 && st.TargetStationId < gt.stationCursor)
+                {
+                    StationComponent picked = gt.stationPool[st.TargetStationId];
+                    if (picked != null && picked.id == st.TargetStationId && picked.isStellar && !picked.isCollector)
+                    {
+                        target = picked;
+                    }
+                }
+                if (target == null)
+                {
+                    for (int k = 1; k < gt.stationCursor; k++)
+                    {
+                        StationComponent s = gt.stationPool[k];
+                        if (s != null && s.id == k && s.isStellar && !s.isCollector && s.planetId == planet.id)
+                        {
+                            target = s;
+                            break;
+                        }
+                    }
+                }
+                if (target == null)
+                {
+                    output.AppendLine("  本星球没有星际物流塔，无法演示同星球投递");
+                    return;
+                }
+                // 选一个目标塔真的能收的物品（取它第一个非空槽位），避免"落地但没槽位"的假失败。
+                int probeItem = 6001;
+                if (target.storage != null)
+                {
+                    for (int k = 0; k < target.storage.Length; k++)
+                    {
+                        if (target.storage[k].itemId > 0)
+                        {
+                            probeItem = target.storage[k].itemId;
+                            break;
+                        }
+                    }
+                }
+                st.CargoItemId = probeItem;
+                st.CargoCount = 10;
+                st.CargoInc = 0;
+                bool ok = MassDriverFlight.TryDeliver(factory, st, target);
+                output.AppendLine("  mdflight: " + (ok
+                    ? ("已抛出 能量矩阵×10 → 塔 station " + target.id)
+                    : "失败（容器不可用或跨星球）"));
+                return;
+            }
+            output.AppendLine("  本星球没有 2706 质量驱动器");
+        }
+        /// <summary>〔0.4.1〕打开本星球第一台 2706 的弹射器窗口（调试/验证用）。</summary>
+        private static void OpenFirstMassDriver(StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  当前没有本地星球工厂");
+                return;
+            }
+            PlanetFactory factory = planet.factory;
+            FactorySystem fs = factory.factorySystem;
+            for (int i = 1; i < fs.ejectorCursor; i++)
+            {
+                EjectorComponent ej = fs.ejectorPool[i];
+                if (ej.id != i || ej.entityId <= 0 || ej.entityId >= factory.entityPool.Length)
+                {
+                    continue;
+                }
+                if (factory.entityPool[ej.entityId].protoId != 2706)
+                {
+                    continue;
+                }
+                UIRoot.instance.uiGame.ejectorWindow.ejectorId = i;
+                UIRoot.instance.uiGame.ejectorWindow._Open();
+                output.AppendLine("  已打开 2706 质量驱动器窗口：ejectorId=" + i + " entity=" + ej.entityId);
+                return;
+            }
+            output.AppendLine("  本星球没有 2706 质量驱动器");
+        }
         private static void OpenUi(string[] parts, StringBuilder output)
         {
             if (UIRoot.instance == null || UIRoot.instance.uiGame == null)
@@ -424,8 +695,16 @@ namespace DSPMechDawn
                     case "replicator":
                         UIRoot.instance.uiGame.replicator._Open();
                         break;
+                    case "itempicker":
+                        // 〔0.4.1〕物品选择器（物流塔/分拣器筛选同一个窗口），用于验证 MOD 页签。
+                        UIRoot.instance.uiGame.itemPicker._Open();
+                        break;
+                    case "ejector":
+                        // 〔0.4.1〕打开本星球第一台 2706 质量驱动器的窗口（验证终点选择面板）。
+                        OpenFirstMassDriver(output);
+                        break;
                     default:
-                        output.AppendLine("  用法：openui tech|inventory|replicator");
+                        output.AppendLine("  用法：openui tech|inventory|replicator|itempicker|ejector");
                         return;
                 }
                 output.AppendLine("  已请求打开 UI：" + which);
@@ -719,6 +998,22 @@ namespace DSPMechDawn
                         }
                         output.AppendLine(RecipeTabUi.SelectPage(page));
                     }
+                    break;
+                case "buildatp":
+                    // 〔0.4.1〕在指定星球的已加载工厂上完整建造一个建筑（跨星球投递测试用）。
+                    BuildAtPlanet(parts, output);
+                    break;
+                case "mdtarget":
+                    // 〔0.4.1〕把 2706 的投递目标直接设为指定物流塔。
+                    SetMassDriverTarget(parts, output);
+                    break;
+                case "hold":
+                    // 〔0.4.1〕切到建造模式并手持指定物品（验证 2710 极点吸附预览用）。
+                    HoldBuildItem(parts, output);
+                    break;
+                case "mdflight":
+                    // 〔0.4.1〕强制生成一个投递飞行包裹（同星球），用于验证抛物线动画/落地入库。
+                    ForceMassDriverFlight(output);
                     break;
                 case "picker":
                     output.Append(RecipePickerPageUi.Describe());

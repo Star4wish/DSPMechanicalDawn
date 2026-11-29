@@ -29,6 +29,8 @@ namespace DSPMechDawn.Features.MassDriver
                     return;
                 }
                 MassDriverPatches.AttachPatches(harmony);
+                // 〔0.4.1〕投递动画（飞行包裹）配置与日志。
+                MassDriverFlight.Init();
                 Plugin.Log.LogInfo("[MassDriver] 2706 质量驱动器特性已安装（等待 OnLoadingFinished 校验 PrefabDesc）");
             }
             catch (Exception ex)

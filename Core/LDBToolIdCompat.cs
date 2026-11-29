@@ -48,16 +48,19 @@ namespace DSPMechDawn
             }
         }
 
-        /// <summary>LDBTool.IdBind 后置：把本 MOD 配方的 ID 从旧配置值纠正为映射值。</summary>
+        /// <summary>
+        /// 〔0.4.1〕LDBTool.IdBind 后置：只做一件事 —— 把本 MOD 配方被旧配置钉住的 **46xxx** 归一成 8xxx。
+        ///
+        /// 为什么还需要它：LDBTool 在**本插件 Awake 之前**就把 `CustomID.cfg` 读进内存了，
+        /// 所以“先删配置文件再注册”对本次会话无效，IdBind 仍会把 ID 改回 46001 之类（>12000，IconSet 越界）。
+        /// 这里只在「名字以 MechDawn_Recipe_ 开头且 ID 落在 46000–46999」时减 38000，
+        /// 不参与任何通用映射；LDBTool 会把这个 8xxx 写回配置，下次启动即自愈。
+        /// </summary>
         private static void IdBindPostfix(Proto __0)
         {
             try
             {
-                if (__0 == null)
-                {
-                    return;
-                }
-                if (!(__0 is RecipeProto))
+                if (__0 == null || !(__0 is RecipeProto))
                 {
                     return;
                 }
@@ -66,19 +69,62 @@ namespace DSPMechDawn
                 {
                     return;
                 }
-                int mapped = MechDawnConst.MapRecipeId(__0.ID);
-                if (mapped != __0.ID)
+                if (__0.ID >= 46000 && __0.ID <= 46999)
                 {
+                    int fixedId = __0.ID - 38000;
                     Plugin.Log.LogWarning(string.Format(
-                        "[LDBToolID兼容] 配方 {0} 的 ID 被 LDBTool 配置改回 {1}，已纠正为运行期映射值 {2}（旧 CustomID.cfg 残留；建议删除对应行）",
-                        name, __0.ID, mapped));
-                    __0.ID = mapped;
+                        "[配方ID] 旧配置把 {0} 钉在 {1}，已归一为 {2}（LDBTool 配置将在本次退出时自愈）",
+                        name, __0.ID, fixedId));
+                    __0.ID = fixedId;
                 }
             }
             catch (Exception ex)
             {
-                Plugin.Log.LogError("[LDBToolID兼容] 纠正配方 ID 异常（已隔离）：" + ex);
+                Plugin.Log.LogError("[配方ID] 归一旧配方 ID 异常（已隔离）：" + ex);
             }
         }
-    }
+        // ------------------------------------------------------------------
+        // 〔0.4.1〕清理旧版残留：数据 ID 已直接改为 8xxx，映射层取消。
+        // 旧版 LDBTool.CustomID.cfg 里仍有 `MechDawn_Recipe_46xxx_Name = 46xxx`，
+        // 若不清理，LDBTool 的 IdBind 会把配方 ID 钉回 46xxx（>12000，IconSet 越界）。
+        // 只删除「键名以 MechDawn_Recipe_ 开头」的行，其余 MOD/原版配置原样保留，并先备份。
+        // ------------------------------------------------------------------
+        internal static void PurgeStaleRecipeConfig(BepInEx.Logging.ManualLogSource log)
+        {
+            try
+            {
+                string path = System.IO.Path.Combine(BepInEx.Paths.ConfigPath, "LDBTool", "LDBTool.CustomID.cfg");
+                if (!System.IO.File.Exists(path))
+                {
+                    return;
+                }
+                string[] lines = System.IO.File.ReadAllLines(path, System.Text.Encoding.UTF8);
+                System.Collections.Generic.List<string> kept = new System.Collections.Generic.List<string>(lines.Length);
+                int removed = 0;
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string trimmed = (lines[i] ?? string.Empty).Trim();
+                    if (trimmed.StartsWith("MechDawn_Recipe_", StringComparison.Ordinal))
+                    {
+                        removed++;
+                        continue;
+                    }
+                    kept.Add(lines[i]);
+                }
+                if (removed == 0)
+                {
+                    return;
+                }
+                string backup = path + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                System.IO.File.Copy(path, backup, true);
+                System.IO.File.WriteAllLines(path, kept.ToArray(), new System.Text.UTF8Encoding(false));
+                log.LogWarning(string.Format(
+                    "[配方ID] 已清理 LDBTool.CustomID.cfg 中 {0} 条旧 46xxx 配方残留（备份：{1}）；配方 ID 现在直接使用 8xxx",
+                    removed, System.IO.Path.GetFileName(backup)));
+            }
+            catch (Exception ex)
+            {
+                log.LogWarning("[配方ID] 清理 LDBTool 配置失败（不影响本次注册）：" + ex.Message);
+            }
+        }    }
 }

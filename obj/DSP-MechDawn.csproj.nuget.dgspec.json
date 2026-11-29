@@ -1,21 +1,25 @@
 {
   "format": 1,
   "restore": {
-    "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj": {}
+    "C:\\XCM\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj": {}
   },
   "projects": {
-    "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj": {
-      "version": "0.4.0",
+    "C:\\XCM\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj": {
+      "version": "0.4.1",
       "restore": {
-        "projectUniqueName": "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
+        "projectUniqueName": "C:\\XCM\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
         "projectName": "DSP-MechDawn",
-        "projectPath": "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
-        "packagesPath": "C:\\WorkWork\\DSP MOD\\DSP-MPD-runtime-debug\\tools\\nuget-packages",
-        "outputPath": "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\obj\\",
+        "projectPath": "C:\\XCM\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
+        "packagesPath": "C:\\XCM\\DSP MOD\\tools\\nuget-packages",
+        "outputPath": "C:\\XCM\\DSP MOD\\DSPMechanicalDawn\\obj\\",
         "projectStyle": "PackageReference",
+        "fallbackFolders": [
+          "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
+        ],
         "configFilePaths": [
-          "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\NuGet.Config",
-          "C:\\Users\\徐春明\\AppData\\Roaming\\NuGet\\NuGet.Config",
+          "C:\\XCM\\DSP MOD\\DSPMechanicalDawn\\NuGet.Config",
+          "C:\\XCM\\DSP MOD\\tools\\appdata\\NuGet\\NuGet.Config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
           "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
         ],
         "originalTargetFrameworks": [
@@ -59,17 +63,6 @@
               "target": "Package",
               "version": "[1.1.0, )"
             },
-            "DysonSphereProgram.GameLibs": {
-              "include": "Compile, Build, Native, ContentFiles, Analyzers, BuildTransitive",
-              "suppressParent": "All",
-              "target": "Package",
-              "version": "[0.10.35.29088-r.0, )"
-            },
-            "DysonSphereProgram.Modding.CommonAPI": {
-              "include": "Compile, Build, Native, ContentFiles, Analyzers, BuildTransitive",
-              "target": "Package",
-              "version": "[1.6.5, )"
-            },
             "HarmonyX": {
               "target": "Package",
               "version": "[2.7.0, )"
@@ -80,7 +73,7 @@
               "version": "[1.0.2, )"
             }
           },
-          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.402\\RuntimeIdentifierGraph.json"
+          "runtimeIdentifierGraphPath": "C:\\XCM\\DSP MOD\\tools\\dotnet-sdk\\sdk\\10.0.401\\RuntimeIdentifierGraph.json"
         }
       }
     }

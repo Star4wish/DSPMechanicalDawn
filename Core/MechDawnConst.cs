@@ -6,7 +6,7 @@ namespace DSPMechDawn
     {
         internal const string Guid = "org.xcm.dsp.mechdawn";
         internal const string Name = "Mechanical Dawn";
-        internal const string Version = "0.4.0";
+        internal const string Version = "0.4.1";
 
         /// <summary>元素熔炉专属配方类型（文档 Type=20；引擎 ERecipeType 无此值，按自定义值使用）。</summary>
         internal const int ElementFurnaceRecipeType = 20;
@@ -14,57 +14,35 @@ namespace DSPMechDawn
         internal const string LocalizationPrefix = "MechDawn_";
 
         // ==================================================================
-        // 运行期 ID 映射：设计文档里的 45xxx/46xxx 不能直接当引擎数组下标用
+        // 运行期 ID：数据文件里直接写引擎可用的号段，不再做运行期映射
         // ==================================================================
         //
-        // 物品：引擎 `ItemProto.InitItemIndices()` 用 new int[12000] 按物品 ID 直接索引，
-        //       所以 45001–45098 在运行期映射为 6100 + (文档ID − 45001)（见 Injector.RegisterItems）。
-        //
-        // 配方：引擎 `IconSet.Create()` 里
-        //         recipeIconIndex = new uint[12000];
-        //         recipeIconIndex[recipe.ID] = ...;        // ← 46xxx 直接越界 → IndexOutOfRangeException
-        //       且 `signalIconIndex[recipe.ID + 20000]` 只有 60000 长度；
-        //       另外 `AssemblerComponent` / `BlueprintBuilding` 用 short 存 recipeId（必须 < 32767）。
-        //       因此 46000–46999 在运行期映射为 8000 + (文档ID − 46000) = 8001–8999
-        //       （当前实际用到 46213 → 8213；<12000 满足 IconSet，<32767 满足存档/蓝图，+20000 仍 <60000）。
-        //       映射编译期固定、存档安全；文档/总表仍按 46xxx 描述，UI/日志里看到的是运行期 ID。
-        internal const int DocItemIdMin = 45001;
-        internal const int DocItemIdMax = 45098;
-        internal const int RuntimeItemIdBase = 6100;
-
-        internal const int DocRecipeIdMin = 46000;
-        internal const int DocRecipeIdMax = 46999;
+        // 历史：设计文档早期用 45xxx/46xxx 编号，运行期再映射成 6100+/8001+。
+        // 〔0.4.1〕按用户要求去掉这层映射（副作用是 LDBTool.CustomID.cfg 会把 ID 钉回 46xxx，
+        // 必须额外补丁纠正，日志噪音与排查成本都高）。现在：
+        //   - 物品：`Data/GeneratedItems.cs` 直接写 6100–6197 / 2701–2713；
+        //   - 配方：`Data/GeneratedRecipes.cs` 直接写 8001–8213，科技解锁清单同步为 8xxx；
+        //     <12000 满足 IconSet 数组上限、<32767 满足存档/蓝图的 short。
+        // 兼容性：0.2.1 以来运行期一直是 8xxx，**已发布存档不受影响**；
+        //        旧版 LDBTool 配置里的 46xxx 残留由 `LDBToolIdCompat.PurgeStaleRecipeConfig()` 启动时清理。
         internal const int RuntimeRecipeIdBase = 8000;
 
-        /// <summary>文档配方 ID（46xxx）→ 运行期配方 ID（8001–8999；当前使用到 8213）。非 46xxx 原样返回。</summary>
-        internal static int MapRecipeId(int docRecipeId)
+        /// <summary>〔0.4.1〕配方 ID 已直接使用 8xxx，恒等映射（保留方法名供既有调用点复用）。</summary>
+        internal static int MapRecipeId(int recipeId)
         {
-            if (docRecipeId >= DocRecipeIdMin && docRecipeId <= DocRecipeIdMax)
-            {
-                return RuntimeRecipeIdBase + (docRecipeId - DocRecipeIdMin);
-            }
-            return docRecipeId;
+            return recipeId;
         }
 
-        /// <summary>运行期配方 ID → 文档配方 ID（仅用于日志/调试显示，非 46xxx 原样返回）。</summary>
-        internal static int UnmapRecipeId(int runtimeRecipeId)
+        /// <summary>〔0.4.1〕恒等映射（同上，保留给日志/调试调用点）。</summary>
+        internal static int UnmapRecipeId(int recipeId)
         {
-            if (runtimeRecipeId > RuntimeRecipeIdBase
-                && runtimeRecipeId <= RuntimeRecipeIdBase + (DocRecipeIdMax - DocRecipeIdMin))
-            {
-                return DocRecipeIdMin + (runtimeRecipeId - RuntimeRecipeIdBase);
-            }
-            return runtimeRecipeId;
+            return recipeId;
         }
 
-        /// <summary>文档物品 ID（45xxx）→ 运行期物品 ID（6100–6197）。非 45xxx 原样返回。</summary>
-        internal static int MapItemId(int docItemId)
+        /// <summary>〔0.4.1〕物品 ID 同样已是运行期号段，恒等映射（保留给诊断调用点）。</summary>
+        internal static int MapItemId(int itemId)
         {
-            if (docItemId >= DocItemIdMin && docItemId <= DocItemIdMax)
-            {
-                return RuntimeItemIdBase + (docItemId - DocItemIdMin);
-            }
-            return docItemId;
+            return itemId;
         }
     }
 }

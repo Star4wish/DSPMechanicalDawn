@@ -63,17 +63,18 @@ namespace DSPMechDawn
                 "{0} {1} loading... | 路径={2} | ID 规划：物品 6100–6197 / 建筑 2701–2713 / 模型 700–708 / 配方 46xxx（运行期映射 8001–8999）/ 科技 19xx",
                 MechDawnConst.Name, MechDawnConst.Version, location));
 
-            // 必须在注册原型之前挂 LDBTool.IdBind 自愈补丁：LDBTool 会用
-            // LDBTool.CustomID.cfg 里持久化的旧 ID（0.2.0 遗留 46xxx）覆盖我们传入的运行期映射 ID。
-            // 独立 Harmony 实例 + 独立 try/catch：失败只降级为「旧配置可能回退」，不影响加载。
+            // 〔0.4.1〕配方 ID 已直接使用 8xxx（不再做通用映射）。
+            // 但 LDBTool 会在本插件之前把 CustomID.cfg 读进内存，旧 46xxx 仍会被写回，
+            // 所以：① 先删文件里的旧行（下次启动即干净）；② 挂一个只认 46xxx 的窄归一补丁兜住本次会话。
+            LDBToolIdCompat.PurgeStaleRecipeConfig(Log);
             try
             {
-                Harmony earlyHarmony = new Harmony(MechDawnConst.Guid + ".ldbtoolid");
+                Harmony earlyHarmony = new Harmony(MechDawnConst.Guid + ".recipeid");
                 LDBToolIdCompat.Install(earlyHarmony);
             }
             catch (Exception idEx)
             {
-                Log.LogError("[LDBToolID兼容] 早期挂载失败（已隔离）：" + idEx);
+                Log.LogError("[配方ID] 归一补丁挂载失败（已隔离）：" + idEx);
             }
             using (ProtoRegistry.StartModLoad(MechDawnConst.Guid))
             {
@@ -186,6 +187,9 @@ namespace DSPMechDawn
         private void Update()
         {
             Injector.TryApplyPostEdits();
+            // 〔0.4.1〕文案看门狗：LDBTool 收尾阶段会重建 proto 实例（名字被打回本地化键），
+            // 这里持续盯一小段时间，发现回退立即补刷。
+            ProtoLocalization.Tick();
             // 前置检查必须等 LDBTool 把各 MOD 的 proto（含 6007/1993）真正并进 LDB 之后再跑，
             // 否则在 onLoadingFinished 阶段会误报「缺 MolecularHub」。
             if (!prereqReported && Injector.PostEditsApplied)

@@ -1,4 +1,4 @@
-# 机械黎明 / Mechanical Dawn — DSP MOD 0.4.0
+# 机械黎明 / Mechanical Dawn — DSP MOD 0.4.1
 
 把《戴森球计划》前期的「矿石 → 精矿 → 金属 → 合金」整条冶炼链重建，并加入 5 座可建造新建筑、73 种材料与 41 项科技。
 实现依据：`开发文档\机械黎明-设计文档-v2.0.md` + `开发文档\机械黎明-配方科技总表-v2.0.xlsx`。
@@ -24,13 +24,46 @@
 
 ## 发布打包
 
+### 1. R2 / Thunderstore 上传包（推荐）
+
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File pack.ps1
-# 产出 dist\DSP_MechDawn-<version>.zip（DLL + manifest + Resources\icons，正斜杠条目，可直接给 r2modman）
+powershell -NoProfile -ExecutionPolicy Bypass -File pack-r2.ps1 -Build
+# 产出 dist\DSP_MechDawn-0.4.0-r2modman.zip  +  同名 .sha256
+# 成功标志：R2 PACKAGE OK
 ```
 
-> 注意：`pack.ps1` 带 UTF-8 BOM。PowerShell 5.1 会把无 BOM 的 .ps1 当 ANSI 读，中文注释会导致解析报错
+包结构（Thunderstore 规范，可直接上传 R2 / 上传表单 / r2modman「从文件安装」）：
+
+```
+manifest.json                                  ← 包内版本，description 裁到 250 字符内
+icon.png                                       ← 256×256（工程根目录那张）
+README.md
+CHANGELOG.md
+BepInEx/plugins/DSP-MechDawn/DSP-MechDawn.dll
+BepInEx/plugins/DSP-MechDawn/Resources/icons/*.png   ← 125 张
+```
+
+脚本内置校验（任一不满足即非零退出）：`name` 字符集与长度、semver、`description` ≤250、依赖串
+`Team-Name-x.y.z` 格式、DLL FileVersion 与包版本一致、125 张图标齐全、条目全为正斜杠、无系统垃圾文件、
+`icon.png` 为 256×256 PNG。zip 用固定时间戳打包，同一份输入两次产出的 SHA256 相同（本次 `1FA27581…`）。
+
+`-NoBuild` 只打包不编译；`-Version 0.4.1` 可覆盖版本号。离线环境编译时脚本会临时挂一个
+`Directory.Build.targets`，把缺失的两个 NuGet 包（`DysonSphereProgram.GameLibs`、
+`DysonSphereProgram.Modding.CommonAPI`）换成游戏目录里的 `Assembly-CSharp.dll` /
+`UnityEngine.UI.dll` / `CommonAPI.dll`，构建结束自动删除。
+
+### 2. 手工部署用的扁平包
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File pack.ps1
+# 产出 dist\DSP_MechDawn-<version>.zip（DLL + manifest + Resources\icons，正斜杠条目）
+```
+
+> 注意两个脚本都存为 UTF-8 BOM。PowerShell 5.1 会把无 BOM 的 .ps1 当 ANSI 读，中文注释会导致解析报错
 > （`The Try statement is missing its Catch or Finally block` 这类看起来毫不相干的错误）。
+>
+> `pack.ps1` 的构建步骤调用 `..\_tooling\mechdawn-build.ps1`（共享构建锁），该脚本不在本仓库内；
+> 本机走 R2 发布请直接用 `pack-r2.ps1 -Build`。
 
 ## 内容
 

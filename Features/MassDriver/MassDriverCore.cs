@@ -448,6 +448,8 @@ namespace DSPMechDawn.Features.MassDriver
                 }
                 _logicTick++;
                 _logicTicksSinceFixed++;
+                // 〔0.4.1〕先推进在飞包裹（落地入库），再跑工厂逻辑。
+                MassDriverFlight.Tick();
                 ProcessAllFactories(_logicTick);
             }
             catch (Exception ex)
@@ -723,18 +725,18 @@ namespace DSPMechDawn.Features.MassDriver
             bool useNet = false;
             if (netModePossible)
             {
-                target = FindTargetStation(factory, st.CargoItemId, st.CargoCount, true);
+                target = FindTargetStation(factory, st, st.CargoItemId, st.CargoCount, true);
                 useNet = target != null;
             }
             if (target == null && st.SailCount >= MassDriverConsts.SailPerShot)
             {
-                target = FindTargetStation(factory, st.CargoItemId, st.CargoCount, false);
+                target = FindTargetStation(factory, st, st.CargoItemId, st.CargoCount, false);
                 useNet = false;
             }
             if (target == null)
             {
                 // 区分失败原因，便于玩家排查（都不扣料）
-                StationComponent anyCargoTarget = FindTargetStation(factory, st.CargoItemId, st.CargoCount, false);
+                StationComponent anyCargoTarget = FindTargetStation(factory, st, st.CargoItemId, st.CargoCount, false);
                 if (anyCargoTarget == null)
                 {
                     SetStatus(st, MassDriverStatus.TargetMissing, time,
@@ -1411,12 +1413,20 @@ namespace DSPMechDawn.Features.MassDriver
             int added = 0;
             if (target != null && SlotCanAccept(target, st.CargoItemId, st.CargoCount))
             {
-                added = target.AddItem(st.CargoItemId, st.CargoCount, st.CargoInc);
+                // 〔0.4.1〕同星球：生成飞行包裹（抛物飞向塔、落点入库）；跨星球/关闭动画时走即时交付。
+                if (MassDriverFlight.TryDeliver(factory, st, target))
+                {
+                    added = st.CargoCount;
+                }
+                else
+                {
+                    added = target.AddItem(st.CargoItemId, st.CargoCount, st.CargoInc);
+                }
             }
             if (added <= 0 && !st.NetMode)
             {
                 // 帆模式才允许"换一个塔交付"；网模式下网是在原目标塔扣的，换塔会让减速网与货物错位
-                StationComponent fallback = FindTargetStation(factory, st.CargoItemId, st.CargoCount, false);
+                StationComponent fallback = FindTargetStation(factory, st, st.CargoItemId, st.CargoCount, false);
                 if (fallback != null && (target == null || fallback.id != target.id))
                 {
                     target = fallback;
@@ -1501,7 +1511,7 @@ namespace DSPMechDawn.Features.MassDriver
         /// requireNet=true 时还要求该塔有减速网槽位且 count >= 1（网模式）。
         /// 跳过轨道采集器（isCollector，它们不接收玩家交付）。
         /// </summary>
-        private static StationComponent FindTargetStation(PlanetFactory factory, int itemId, int count, bool requireNet)
+        private static StationComponent FindTargetStation(PlanetFactory factory, DriverState st, int itemId, int count, bool requireNet)
         {
             if (itemId <= 0 || count <= 0 || factory.planet == null || factory.planet.star == null)
             {
@@ -1515,6 +1525,17 @@ namespace DSPMechDawn.Features.MassDriver
             if (gt.stationPool == null)
             {
                 return null;
+            }
+            // 〔0.4.1〕玩家在 2706 窗口里指定的目标优先（允许跨星球；"同星系最近塔"只作为回退）。
+            if (st != null && st.TargetStationId > 0 && st.TargetStationId < gt.stationCursor)
+            {
+                StationComponent chosen = gt.stationPool[st.TargetStationId];
+                if (chosen != null && chosen.id == st.TargetStationId && chosen.isStellar && !chosen.isCollector
+                    && SlotCanAccept(chosen, itemId, count)
+                    && (!requireNet || SlotHasAtLeast(chosen, MassDriverConsts.BrakeNetItemId, MassDriverConsts.BrakeNetPerShot)))
+                {
+                    return chosen;
+                }
             }
             GalaxyData galaxy = GameMain.data.galaxy;
             int starIndex = factory.planet.star.index;
