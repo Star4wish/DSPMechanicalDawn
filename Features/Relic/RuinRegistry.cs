@@ -42,6 +42,21 @@ namespace DSPMechDawn.Features.Relic
         /// <summary>是否限定母星系（家园星系）。</summary>
         public bool BirthGalaxyOnly = true;
 
+        /// <summary>旧档是否执行「遗迹北迁」（普通遗迹 true；玩家可自建的通用仓库等模板应 false，避免误删玩家建筑）。</summary>
+        public bool MigrateOldToPole = true;
+
+        /// <summary>星球上已存在同 ID 建筑时是否补写标志位并跳过（通用建筑模板应 false）。</summary>
+        public bool AssumeEntityPresent = true;
+
+        /// <summary>锚点建筑 protoId（&gt;0 时优先在该建筑附近 8 m 选点；找不到则退回极点/出生点）。</summary>
+        public int AnchorProtoId;
+
+        /// <summary>注入时写入仓储的物品 ID（0 = 不写）。</summary>
+        public int StorageItemId;
+
+        /// <summary>写入仓储的数量。</summary>
+        public int StorageItemCount;
+
         internal string GetFlagKey()
         {
             if (!string.IsNullOrEmpty(FlagKey))
@@ -105,6 +120,25 @@ namespace DSPMechDawn.Features.Relic
                 RequiresMolecularHub = true,
                 BirthGalaxyOnly = true,
                 OrbitIndex = 4,
+            },
+            new RuinTemplate
+            {
+                ProtoId = 2101,
+                Label = "小仓库遗迹（黎明之种×100）",
+                ModelIndex = 0,
+                ThemeKeywords = IceKeywords,
+                PlanetTypes = new EPlanetType[] { EPlanetType.Ice },
+                Count = 1,
+                OncePerSave = true,
+                FlagKey = "ruin_2101_dawnseed",
+                RequiresMolecularHub = false,
+                BirthGalaxyOnly = true,
+                OrbitIndex = 4,
+                AnchorProtoId = 2705,
+                StorageItemId = 6190,
+                StorageItemCount = 100,
+                MigrateOldToPole = false,
+                AssumeEntityPresent = false,
             },
         };
 

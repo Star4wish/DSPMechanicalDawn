@@ -5,77 +5,86 @@ using System.Text;
 using HarmonyLib;
 using UnityEngine;
 using DSPMechDawn.Features.ElementFurnace;
+using DSPMechDawn.Features.RecipeTabs;
 
 namespace DSPMechDawn.Features.RecipePicker
 {
     /// <summary>
-    /// 机器配方选择器 `UIRecipePicker` 的分页接管（task-5 issue 1/2/9，Lead 决策 Q4B）。
+    /// 机器配方选择器 `UIRecipePicker` 的页签化接管（0.5.0 §B，用户第 3 轮 #7/#8/#15）。
     ///
-    /// 引擎事实（GameFull.cs:435176-435212）：
-    ///   `RefreshIcons` 先按 `filter == proto.Type` 等值过滤，再按 `GridIndex/1000 == currentType` 落格；
-    ///   只有 `typeButton1/2` 两个翻页按钮（data = 1/2），页号写死在 GridIndex 千位里。
-    /// 数据层本次把 MOD 配方移出原版 1/2 页（Type∈{1,20}→3xxx，其它 MOD→4xxx），
-    /// 于是**原版引擎按页过滤后一条 MOD 配方都看不到**（issue 1「熔炉只有物品/建筑两页」、issue 9 的成因）。
+    /// 引擎事实（GameFull.cs:434878-435212）：
+    /// - 只有 `typeButton1/typeButton2` 两个翻页按钮（data=1/2），`RefreshIcons` 先按 `filter == proto.Type`
+    ///   等值过滤、再按 `GridIndex/1000 == currentType` 落格 —— 页签集合被硬编码成「物品/建筑两页」。
     ///
-    /// 本类接管规则（`filter != None`、且**不是** 2713 元素熔炉时）：
-    ///   - 忽略 GridIndex 千位，改成「该 filter 类型下**全部已解锁**配方」按 (GridIndex, ID) 排序，
-    ///     112 格/页顺序铺满；原版 typeButton1/2 复用为「上一页 / 下一页」（装得下时两个都不可点 = 单页）。
+    /// 0.5.0 改为「页签集合由该机器可接受的配方类型决定」（从根源，不硬编码）：
+    /// - 熔炉类（电弧熔炉/位面熔炉/负熵熔炉，filter=Smelt(1)）→ 单页签「熔炼」，内容 Type=1；
+    /// - 元素熔炉 2713（Popup 原始 filter=20，被 `ElementFurnacePatches` 改写成 Smelt）→ 单页签「熔炼」，内容 Type∈{1,20}；
+    /// - 化工厂/量子化工厂/原油精炼厂/分馏塔/微型粒子对撞机（filter 2/3/8/5）→ 单页签「化工」，内容为各自 Type；
+    /// - 制造台 45/46/47/154（filter=Assemble(4)）→「物品」+「建筑」两个页签；
+    /// - filter==None（分子装配枢纽 6007 等通用机，`UIRecipePicker.Popup(pos, cb, None)`）→ 全部 4 个页签；
+    /// - 其它未知类型（如本 MOD 自定义建筑类型）→ 单页签「全部」，内容为该类型。
     ///
-    /// **2713 元素熔炉不归本类管**：它的选择器由 `ElementFurnacePickerLayer` 负责
-    /// （页①全部 Smelt / 页②14 条 Type=20 专属）。判定用 Lead 提供的
-    /// `ElementFurnacePickerLayer.FurnacePickerActive`（Popup 原始 filter==20 时置位）。
-    ///
-    /// 兼容性：字段/方法缺失时 WARN 并完全回退原版行为；任何异常只降级、不影响选择器打开。
+    /// UI 做法：隐藏原版两个按钮，用 `typeButton1` 克隆出 N 个页签按钮（等距摆放、复用原版图形），
+    /// 多页时在页签右侧再克隆 ◀/▶ 与「第 X/Y 页」文本；单页时不显示翻页控件。
+    /// 任何异常只降级为原版两页行为，不影响选择器打开。
     /// </summary>
     internal static class RecipePickerPageUi
     {
-        internal const int Cols = 14;
-        internal const int Rows = 8;
-        internal const int CellCount = Cols * Rows;
+        internal const int CellCount = RecipeCategoryLayout.PageSize;
 
         private static readonly FieldInfo FFilter = AccessTools.Field(typeof(UIRecipePicker), "filter");
         private static readonly FieldInfo FCurrentType = AccessTools.Field(typeof(UIRecipePicker), "currentType");
         private static readonly FieldInfo FIndexArray = AccessTools.Field(typeof(UIRecipePicker), "indexArray");
         private static readonly FieldInfo FProtoArray = AccessTools.Field(typeof(UIRecipePicker), "protoArray");
 
-        private static bool _active;
-        private static int _filterType = -1;
-        private static int _page = 1;
-        private static int _totalPages = 1;
-        private static int _totalRecipes;
-        private static List<int> _pages = new List<int>();
-        private static bool _warnedMissingFields;
-        private static int _lastLogFrame = -1;
-
-        internal static bool TakeoverActive { get { return _active; } }
-
-        internal static int CurrentPage { get { return _page; } }
-
-        internal static int TotalPages { get { return _totalPages; } }
-
-        internal static int TotalRecipes { get { return _totalRecipes; } }
-
-        private static bool FurnaceOwnsPicker
+        /// <summary>一个页签的定义。</summary>
+        private sealed class TabSpec
         {
-            get
+            internal RecipeCategory Category;
+            /// <summary>限定 Type（null = 不限定，按 category 分类收集）。</summary>
+            internal byte[] Types;
+
+            internal TabSpec(RecipeCategory category, byte[] types)
             {
-                try
-                {
-                    return ElementFurnacePickerLayer.FurnacePickerActive;
-                }
-                catch
-                {
-                    return false;
-                }
+                Category = category;
+                Types = types;
             }
         }
 
+        private static bool _active;
+        private static int _filterOriginal = -1;
+        private static List<TabSpec> _tabs = new List<TabSpec>();
+        private static int _tabIndex;
+        private static int _subPage = 1;
+        private static int _totalPages = 1;
+        private static int _totalRecipes;
+        private static bool _warnedMissingFields;
+        private static int _lastLogFrame = -1;
+
+        private static readonly List<GameObject> _created = new List<GameObject>();
+        private static readonly List<UIButton> _tabButtons = new List<UIButton>();
+        private static UIButton _prevButton;
+        private static UIButton _nextButton;
+        private static GameObject _pageLabelGo;
+        private static UnityEngine.UI.Text _pageLabel;
+        private static UIRecipePicker _window;
+
+        internal static bool TakeoverActive { get { return _active; } }
+
+        internal static int CurrentTab { get { return _tabIndex; } }
+
+        internal static int CurrentSubPage { get { return _subPage; } }
+
         // ==================================================================
-        // Popup 前缀：记录本次选择器的「原始 filter」，决定是否接管
-        // （优先级 300：早于 ElementFurnacePatches 的默认 400，才能看到 20 这个原始值）
+        // Harmony：Popup / _OnOpen / RefreshIcons / OnTypeButtonClick
         // ==================================================================
+
+        /// <summary>
+        /// Popup 前缀（Priority=300，早于 ElementFurnacePatches 的默认 400）：记录**原始** filter，
+        /// 决定页签集合；20（元素熔炉）在这里能先看到，随后被熔炉补丁改写成 Smelt 也不影响我们的判定。
+        /// </summary>
         [HarmonyPatch(typeof(UIRecipePicker), "Popup",
-            new Type[] { typeof(UnityEngine.Vector2), typeof(Action<RecipeProto>), typeof(ERecipeType) })]
+            new Type[] { typeof(Vector2), typeof(Action<RecipeProto>), typeof(ERecipeType) })]
         [HarmonyPriority(300)]
         internal static class PopupWithFilterPatch
         {
@@ -84,26 +93,13 @@ namespace DSPMechDawn.Features.RecipePicker
             {
                 try
                 {
-                    int original = (byte)_filter;
-                    if (original == ElementFurnaceConsts.CustomRecipeType)
-                    {
-                        // 2713 元素熔炉：交给 ElementFurnacePickerLayer（页①Smelt / 页②专属）
-                        _active = false;
-                        _filterType = -1;
-                    }
-                    else if (original != 0)
-                    {
-                        _active = true;
-                        _filterType = original;
-                    }
-                    else
-                    {
-                        _active = false;
-                        _filterType = -1;
-                    }
-                    _page = 1;
-                    _totalPages = 1;
-                    _totalRecipes = 0;
+                    _filterOriginal = (byte)_filter;
+                    _active = true;
+                    _tabIndex = 0;
+                    _subPage = 1;
+                    Plugin.Log.LogInfo("[配方选择器] 打开：原始 filter=" + _filterOriginal + "（"
+                        + FilterName(_filterOriginal) + "）→ 页签 "
+                        + BuildTabs(_filterOriginal).Count + " 个");
                 }
                 catch (Exception ex)
                 {
@@ -113,23 +109,22 @@ namespace DSPMechDawn.Features.RecipePicker
             }
         }
 
-        /// <summary>无 filter 的 Popup（其它 MOD 的通用选择器）：本类完全不介入。</summary>
         [HarmonyPatch(typeof(UIRecipePicker), "Popup",
-            new Type[] { typeof(UnityEngine.Vector2), typeof(Action<RecipeProto>) })]
+            new Type[] { typeof(Vector2), typeof(Action<RecipeProto>) })]
         internal static class PopupWithoutFilterPatch
         {
             [HarmonyPrefix]
             private static void Prefix()
             {
-                _active = false;
-                _filterType = -1;
-                _page = 1;
+                // 2 参 Popup 的语义是 filter=None（6007 分子装配枢纽等通用机走这里）
+                _filterOriginal = 0;
+                _active = true;
+                _tabIndex = 0;
+                _subPage = 1;
             }
         }
 
-        // ==================================================================
-        // _OnOpen 前缀：每次打开都从第 1 页开始
-        // ==================================================================
+        /// <summary>`_OnOpen` 前缀：重建页签 → 选「第一个有内容的页签」→ 预渲染。</summary>
         [HarmonyPatch(typeof(UIRecipePicker), "_OnOpen")]
         internal static class OnOpenPatch
         {
@@ -138,53 +133,56 @@ namespace DSPMechDawn.Features.RecipePicker
             {
                 try
                 {
-                    if (!_active || FurnaceOwnsPicker)
+                    if (!_active)
                     {
                         return;
                     }
-                    _page = 1;
-                    if (FCurrentType != null)
-                    {
-                        FCurrentType.SetValue(__instance, 1);
-                    }
+                    _window = __instance;
+                    _tabs = BuildTabs(_filterOriginal);
+                    DestroyCreated();
+                    BuildTabButtons(__instance);
+                    _tabIndex = FindFirstNonEmptyTab(__instance);
+                    _subPage = 1;
+                    SetCurrentType(__instance, _tabIndex + 1);
                 }
                 catch (Exception ex)
                 {
-                    Plugin.Log.LogDebug("[配方选择器] _OnOpen 前缀异常（已隔离）：" + ex.Message);
+                    LogOnce("[配方选择器] _OnOpen 前缀异常（已隔离，回退原版）：" + ex);
+                    _active = false;
                 }
             }
         }
 
-        // ==================================================================
-        // RefreshIcons 前缀：接管渲染（不再走引擎的 GridIndex 页号过滤）
-        // ==================================================================
+        /// <summary>`RefreshIcons` 前缀：接管渲染（不再走引擎的 Type 过滤 + GridIndex 页过滤）。</summary>
         [HarmonyPatch(typeof(UIRecipePicker), "RefreshIcons")]
         internal static class RefreshIconsPatch
         {
             [HarmonyPrefix]
             private static bool Prefix(UIRecipePicker __instance)
             {
-                if (!_active || FurnaceOwnsPicker)
+                if (!_active)
                 {
                     return true;
                 }
                 try
                 {
                     Render(__instance);
+                    UpdateTabButtons();
                     return false;
                 }
                 catch (Exception ex)
                 {
-                    LogOnce("[配方选择器] RefreshIcons 接管失败，回退引擎实现（MOD 配方可能看不到）：" + ex);
+                    LogOnce("[配方选择器] RefreshIcons 接管失败，回退引擎实现：" + ex);
                     _active = false;
                     return true;
                 }
             }
         }
 
-        // ==================================================================
-        // OnTypeButtonClick 前缀：typeButton1/2 改作「上一页/下一页」
-        // ==================================================================
+        /// <summary>
+        /// `OnTypeButtonClick` 前缀：接管期间引擎的 currentType 只是「第几个页签」（1 起），
+        /// 原版两个按钮已隐藏，但 `_OnOpen` 会调用一次，这里统一按我们的页签重渲染。
+        /// </summary>
         [HarmonyPatch(typeof(UIRecipePicker), "OnTypeButtonClick")]
         [HarmonyPriority(300)]
         internal static class TypeButtonClickPatch
@@ -192,40 +190,21 @@ namespace DSPMechDawn.Features.RecipePicker
             [HarmonyPrefix]
             private static bool Prefix(UIRecipePicker __instance, int type)
             {
-                if (!_active || FurnaceOwnsPicker)
+                if (!_active)
                 {
                     return true;
                 }
                 try
                 {
-                    // 〔0.4.1〕两个按钮不再固定当「上一页/下一页」：
-                    //   ≤2 页时直接跳到第 1/2 页（按钮上写的是「物品」「建筑」「熔炼」…）；
-                    //   >2 页时当上一页/下一页（首尾循环）。
-                    if (type == 1)
+                    int index = type - 1;
+                    if (index >= 0 && index < _tabs.Count)
                     {
-                        _page = _totalPages > 2 ? _page - 1 : 1;
+                        _tabIndex = index;
                     }
-                    else if (type == 2)
-                    {
-                        _page = _totalPages > 2 ? _page + 1 : 2;
-                    }
-                    else if (type > 0)
-                    {
-                        _page = type;
-                    }
-                    if (_page < 1)
-                    {
-                        _page = Math.Max(1, _totalPages);
-                    }
-                    if (_page > _totalPages)
-                    {
-                        _page = 1;
-                    }
-                    if (FCurrentType != null)
-                    {
-                        FCurrentType.SetValue(__instance, _page);
-                    }
+                    _subPage = 1;
+                    SetCurrentType(__instance, _tabIndex + 1);
                     Render(__instance);
+                    UpdateTabButtons();
                     return false;
                 }
                 catch (Exception ex)
@@ -237,13 +216,173 @@ namespace DSPMechDawn.Features.RecipePicker
             }
         }
 
+        /// <summary>`_OnClose` 前缀：销毁自建页签控件并恢复原版两个按钮（避免其它路径使用选择器时按钮缺失）。</summary>
+        [HarmonyPatch(typeof(UIRecipePicker), "_OnClose")]
+        internal static class OnClosePatch
+        {
+            [HarmonyPrefix]
+            private static void Prefix(UIRecipePicker __instance)
+            {
+                try
+                {
+                    DestroyCreated();
+                    if (__instance != null)
+                    {
+                        if (__instance.typeButton1 != null)
+                        {
+                            __instance.typeButton1.gameObject.SetActive(true);
+                        }
+                        if (__instance.typeButton2 != null)
+                        {
+                            __instance.typeButton2.gameObject.SetActive(true);
+                        }
+                    }
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        // ==================================================================
+        // 页签集合
+        // ==================================================================
+
+        private static List<TabSpec> BuildTabs(int filter)
+        {
+            List<TabSpec> tabs = new List<TabSpec>(4);
+            if (filter == 20)
+            {
+                // 元素熔炉：与熔炉一致，但保留 Type=20 专属（§B #7）
+                tabs.Add(new TabSpec(RecipeCategory.Smelt, new byte[] { 1, 20 }));
+            }
+            else if (filter == 1)
+            {
+                tabs.Add(new TabSpec(RecipeCategory.Smelt, new byte[] { 1 }));
+            }
+            else if (RecipeCategoryLayout.IsChemicalType((byte)filter))
+            {
+                tabs.Add(new TabSpec(RecipeCategory.Chemical, new byte[] { (byte)filter }));
+            }
+            else if (filter == 4)
+            {
+                tabs.Add(new TabSpec(RecipeCategory.Items, new byte[] { 4 }));
+                tabs.Add(new TabSpec(RecipeCategory.Buildings, new byte[] { 4 }));
+            }
+            else if (filter == 0)
+            {
+                // 通用机（6007 分子装配枢纽）：全部 4 个页签
+                tabs.Add(new TabSpec(RecipeCategory.Items, null));
+                tabs.Add(new TabSpec(RecipeCategory.Buildings, null));
+                tabs.Add(new TabSpec(RecipeCategory.Smelt, null));
+                tabs.Add(new TabSpec(RecipeCategory.Chemical, null));
+            }
+            else
+            {
+                tabs.Add(new TabSpec(RecipeCategory.All, new byte[] { (byte)filter }));
+            }
+            return tabs;
+        }
+
+        internal static string FilterName(int filter)
+        {
+            switch (filter)
+            {
+                case 0: return "None/通用";
+                case 1: return "Smelt/熔炉类";
+                case 2: return "Chemical/化工";
+                case 3: return "Refine/精炼";
+                case 4: return "Assemble/制造台";
+                case 5: return "Particle/对撞机";
+                case 8: return "Fractionate/分馏";
+                case 20: return "元素熔炉专属";
+                default: return "Type" + filter;
+            }
+        }
+
+        private static string TabLabel(TabSpec tab)
+        {
+            if (tab.Category == RecipeCategory.All)
+            {
+                return RecipeCategoryLayout.Label(RecipeCategory.All);
+            }
+            return RecipeCategoryLayout.Label(tab.Category);
+        }
+
+        /// <summary>某页签的「按列布局」页数据（0.6.0 #3：每产物一列、同族列相邻）。</summary>
+        private static List<List<RecipeProto>> BuildPagesForTab(TabSpec tab, bool instant)
+        {
+            if (tab.Category == RecipeCategory.All)
+            {
+                return RecipeCategoryLayout.BuildPagesByTypes(tab.Types, instant);
+            }
+            List<List<RecipeProto>> pages = RecipeCategoryLayout.BuildPages(tab.Category, instant);
+            if (tab.Types == null)
+            {
+                return pages;
+            }
+            // 机器只接受特定 Type：先取该类页签全量，再按 Type 过滤后重新排布
+            List<RecipeProto> flat = new List<RecipeProto>(64);
+            for (int pi = 0; pi < pages.Count; pi++)
+            {
+                List<RecipeProto> page = pages[pi];
+                for (int i = 0; i < page.Count; i++)
+                {
+                    RecipeProto r = page[i];
+                    if (r != null && Array.IndexOf(tab.Types, (byte)r.Type) >= 0)
+                    {
+                        flat.Add(r);
+                    }
+                }
+            }
+            return RecipeCategoryLayout.BuildPagesFromRecipes(flat);
+        }
+
+        private static int CountTabRecipes(List<List<RecipeProto>> pages)
+        {
+            int n = 0;
+            for (int i = 0; i < pages.Count; i++)
+            {
+                n += RecipeCategoryLayout.CountNonEmpty(pages[i]);
+            }
+            return n;
+        }
+
+        private static string FirstRecipeText(List<List<RecipeProto>> pages)
+        {
+            for (int pi = 0; pi < pages.Count; pi++)
+            {
+                List<RecipeProto> page = pages[pi];
+                for (int i = 0; i < page.Count; i++)
+                {
+                    if (page[i] != null)
+                    {
+                        return RecipeTabUi.Brief(page[i]);
+                    }
+                }
+            }
+            return "-";
+        }
+
+        private static int FindFirstNonEmptyTab(UIRecipePicker picker)
+        {
+            for (int i = 0; i < _tabs.Count; i++)
+            {
+                if (CountTabRecipes(BuildPagesForTab(_tabs[i], false)) > 0)
+                {
+                    return i;
+                }
+            }
+            return 0;
+        }
+
         // ==================================================================
         // 渲染
         // ==================================================================
 
         private static void Render(UIRecipePicker picker)
         {
-            if (picker == null)
+            if (picker == null || _tabs.Count == 0)
             {
                 return;
             }
@@ -262,131 +401,38 @@ namespace DSPMechDawn.Features.RecipePicker
             Array.Clear(indexArray, 0, indexArray.Length);
             Array.Clear(protoArray, 0, protoArray.Length);
 
-            // 〔0.4.1〕不再「全部配方按顺序塞满」：改成与合成器一致——
-            // 先按 GridIndex 千位分页（物品/建筑/熔炼…），每页内部按原格位摆放（保留空洞）。
-            _pages = CollectPages();
-            _totalPages = Math.Max(1, _pages.Count);
-            if (_page < 1)
+            if (_tabIndex < 0 || _tabIndex >= _tabs.Count)
             {
-                _page = 1;
+                _tabIndex = 0;
             }
-            if (_page > _totalPages)
+            TabSpec tab = _tabs[_tabIndex];
+            // 选择器与原版一致：只显示**已解锁**配方（沙盒「即时物品」开关只影响合成器，不影响机器选择器）
+            List<List<RecipeProto>> pages = BuildPagesForTab(tab, false);
+            _totalRecipes = CountTabRecipes(pages);
+            _totalPages = RecipeCategoryLayout.PageCount(pages);
+            if (_subPage < 1)
             {
-                _page = _totalPages;
+                _subPage = 1;
             }
-            if (FCurrentType != null)
+            if (_subPage > _totalPages)
             {
-                FCurrentType.SetValue(picker, _page);
+                _subPage = _totalPages;
             }
-
-            int page = _pages.Count > 0 ? _pages[_page - 1] : 1;
-            _totalRecipes = FillPage(page, indexArray, protoArray);
-            UpdateButtons(picker, page);
-        }
-
-        /// <summary>该 filter 类型下出现过的页号（GridIndex 千位），升序。页号 → 页签文案见 <see cref="PageLabel"/>。</summary>
-        private static List<int> CollectPages()
-        {
-            List<int> pages = new List<int>(4);
-            RecipeProto[] all = LDB.recipes != null ? LDB.recipes.dataArray : null;
-            if (all == null)
-            {
-                return pages;
-            }
-            GameHistoryData history = GameMain.history;
-            for (int i = 0; i < all.Length; i++)
-            {
-                RecipeProto recipe = all[i];
-                if (!IsVisible(recipe, history))
-                {
-                    continue;
-                }
-                int page = recipe.GridIndex / 1000;
-                if (!pages.Contains(page))
-                {
-                    pages.Add(page);
-                }
-            }
-            pages.Sort();
-            return pages;
-        }
-
-        private static bool IsVisible(RecipeProto recipe, GameHistoryData history)
-        {
-            if (recipe == null || recipe.GridIndex < 1101)
-            {
-                return false;
-            }
-            if ((byte)recipe.Type != (byte)_filterType)
-            {
-                return false;
-            }
-            if (history != null && !history.RecipeUnlocked(recipe.ID))
-            {
-                return false;
-            }
-            return true;
-        }
-
-        /// <summary>
-        /// 按**原格位**填一页（row = 百位-1，col = 末两位-1，8×14），保留空洞。
-        /// 这是第 4 项的核心：选择器里的排列顺序与合成器完全一致，不再「挤满所有空格」。
-        /// </summary>
-        private static int FillPage(int page, uint[] indexArray, RecipeProto[] protoArray)
-        {
-            RecipeProto[] all = LDB.recipes != null ? LDB.recipes.dataArray : null;
-            if (all == null)
-            {
-                return 0;
-            }
-            GameHistoryData history = GameMain.history;
+            // 列布局：页数据已按 row*14+col 排好（null=空槽）
+            List<RecipeProto> pageData = pages[_subPage - 1];
             IconSet iconSet = GameMain.iconSet;
-            int count = 0;
-            for (int i = 0; i < all.Length; i++)
+            int limit = Math.Min(pageData.Count, Math.Min(CellCount, Math.Min(indexArray.Length, protoArray.Length)));
+            for (int slot = 0; slot < limit; slot++)
             {
-                RecipeProto recipe = all[i];
-                if (!IsVisible(recipe, history))
-                {
-                    continue;
-                }
-                if (recipe.GridIndex / 1000 != page)
-                {
-                    continue;
-                }
-                int row = (recipe.GridIndex - page * 1000) / 100 - 1;
-                int col = recipe.GridIndex % 100 - 1;
-                if (row < 0 || row >= Rows || col < 0 || col >= Cols)
-                {
-                    continue;
-                }
-                int slot = row * Cols + col;
-                if (slot < 0 || slot >= indexArray.Length || slot >= protoArray.Length)
+                RecipeProto recipe = pageData[slot];
+                if (recipe == null)
                 {
                     continue;
                 }
                 indexArray[slot] = ResolveIcon(recipe, iconSet);
                 protoArray[slot] = recipe;
-                count++;
             }
-            return count;
-        }
-
-        /// <summary>页号 → 页签文案（与合成器页签同名）。</summary>
-        private static string PageLabel(int page)
-        {
-            switch (page)
-            {
-                case 1:
-                    return "物品";
-                case 2:
-                    return "建筑";
-                case 3:
-                    return "熔炼";
-                case 4:
-                    return "制造";
-                default:
-                    return "第 " + page + " 页";
-            }
+            UpdatePageControls(picker);
         }
 
         private static uint ResolveIcon(RecipeProto recipe, IconSet iconSet)
@@ -394,15 +440,13 @@ namespace DSPMechDawn.Features.RecipePicker
             try
             {
                 if (iconSet != null && iconSet.recipeIconIndex != null
-                    && recipe.ID >= 0 && recipe.ID < iconSet.recipeIconIndex.Length)
+                    && recipe.ID >= 0 && recipe.ID < iconSet.recipeIconIndex.Length
+                    && iconSet.recipeIconIndex[recipe.ID] != 0u)
                 {
-                    uint icon = iconSet.recipeIconIndex[recipe.ID];
-                    if (icon != 0u)
-                    {
-                        return icon;
-                    }
+                    return iconSet.recipeIconIndex[recipe.ID];
                 }
-                if (iconSet != null && iconSet.itemIconIndex != null && recipe.Results != null && recipe.Results.Length > 0)
+                if (iconSet != null && iconSet.itemIconIndex != null
+                    && recipe.Results != null && recipe.Results.Length > 0)
                 {
                     int itemId = recipe.Results[0];
                     if (itemId >= 0 && itemId < iconSet.itemIconIndex.Length)
@@ -417,149 +461,244 @@ namespace DSPMechDawn.Features.RecipePicker
             return 0u;
         }
 
-        private static void UpdateButtons(UIRecipePicker picker, int page)
+        // ==================================================================
+        // 页签/翻页 UI 构建
+        // ==================================================================
+
+        private static void DestroyCreated()
+        {
+            for (int i = 0; i < _created.Count; i++)
+            {
+                if (_created[i] != null)
+                {
+                    UnityEngine.Object.Destroy(_created[i]);
+                }
+            }
+            _created.Clear();
+            _tabButtons.Clear();
+            _prevButton = null;
+            _nextButton = null;
+            _pageLabelGo = null;
+            _pageLabel = null;
+        }
+
+        private static void BuildTabButtons(UIRecipePicker picker)
+        {
+            if (picker.typeButton1 == null || picker.typeButton2 == null)
+            {
+                WarnOnce("[配方选择器] 缺少 typeButton1/typeButton2 模板，无法生成页签（回退原版两页）。");
+                _active = false;
+                return;
+            }
+            Vector3 delta = picker.typeButton2.transform.localPosition - picker.typeButton1.transform.localPosition;
+            Sprite itemsIcon = GetButtonIcon(picker.typeButton1);
+            Sprite buildingsIcon = GetButtonIcon(picker.typeButton2);
+
+            // 隐藏原版两个页签（改为我们自己的页签行）
+            picker.typeButton1.gameObject.SetActive(false);
+            picker.typeButton2.gameObject.SetActive(false);
+
+            for (int i = 0; i < _tabs.Count; i++)
+            {
+                TabSpec tab = _tabs[i];
+                GameObject clone = UnityEngine.Object.Instantiate(picker.typeButton1.gameObject,
+                    picker.typeButton1.transform.parent);
+                clone.name = "MechDawnPickerTab" + i;
+                clone.SetActive(true);
+                clone.transform.localPosition = picker.typeButton1.transform.localPosition + delta * i;
+                UIButton button = clone.GetComponent<UIButton>();
+                if (button == null)
+                {
+                    UnityEngine.Object.Destroy(clone);
+                    continue;
+                }
+                int captured = i;
+                button.data = i + 1;
+                button.onClick += delegate(int _) { OnTabClicked(captured); };
+                RecipeTabUi.SetTabText(button, TabLabel(tab));
+                Sprite icon = tab.Category == RecipeCategory.Buildings ? buildingsIcon
+                    : tab.Category == RecipeCategory.Items ? itemsIcon
+                    : RecipeCategoryLayout.Icon(tab.Category);
+                RecipeTabUi.SetTabIcon(button, icon);
+                button.highlighted = false;
+                if (button.button != null)
+                {
+                    button.button.interactable = true;
+                }
+                _created.Add(clone);
+                _tabButtons.Add(button);
+            }
+
+            // 翻页箭头 + 页码（多页时显示）
+            _prevButton = CreateArrow(picker, "MechDawnPickerPrev", "◀", delta, _tabs.Count, -1);
+            _nextButton = CreateArrow(picker, "MechDawnPickerNext", "▶", delta, _tabs.Count + 1, 1);
+            CreatePageLabel(picker, delta, _tabs.Count + 2);
+        }
+
+        private static void OnTabClicked(int index)
         {
             try
             {
-                bool many = _totalPages > 2;
-                string label1;
-                string label2;
-                if (_totalPages <= 1)
+                UIRecipePicker picker = _window;
+                if (picker == null || index < 0 || index >= _tabs.Count)
                 {
-                    label1 = PageLabel(page);
-                    label2 = PageLabel(page);
+                    return;
                 }
-                else if (!many)
-                {
-                    label1 = PageLabel(_pages[0]);
-                    label2 = PageLabel(_pages[1]);
-                }
-                else
-                {
-                    label1 = "◀ 上一页";
-                    label2 = "下一页 ▶";
-                }
-
-                if (picker.typeButton1 != null)
-                {
-                    picker.typeButton1.gameObject.SetActive(true);
-                    SetButtonLabel(picker.typeButton1, label1);
-                    picker.typeButton1.highlighted = (_totalPages <= 1) || (!many && _page == 1);
-                    if (picker.typeButton1.button != null)
-                    {
-                        picker.typeButton1.button.interactable = _totalPages > 1;
-                    }
-                }
-                if (picker.typeButton2 != null)
-                {
-                    bool show = _totalPages > 1;
-                    picker.typeButton2.gameObject.SetActive(show);
-                    if (show)
-                    {
-                        SetButtonLabel(picker.typeButton2, label2);
-                        picker.typeButton2.highlighted = !many && _page == 2;
-                        if (picker.typeButton2.button != null)
-                        {
-                            picker.typeButton2.button.interactable = true;
-                        }
-                    }
-                }
-                UpdatePageLabel(picker, page);
+                _tabIndex = index;
+                _subPage = 1;
+                SetCurrentType(picker, _tabIndex + 1);
+                Render(picker);
+                UpdateTabButtons();
             }
-            catch
+            catch (Exception ex)
             {
+                LogOnce("[配方选择器] 切换页签失败：" + ex);
             }
         }
 
-        /// <summary>把页签按钮上的文案换成本页名（合成器里它们是「物品/建筑」，这里是「熔炼」等）。</summary>
-        private static void SetButtonLabel(UIButton button, string label)
+        private static UIButton CreateArrow(UIRecipePicker picker, string name, string text, Vector3 delta, int step, int direction)
         {
-            if (button == null || string.IsNullOrEmpty(label))
+            GameObject clone = UnityEngine.Object.Instantiate(picker.typeButton1.gameObject, picker.typeButton1.transform.parent);
+            clone.name = name;
+            clone.SetActive(true);
+            clone.transform.localPosition = picker.typeButton1.transform.localPosition + delta * step;
+            UIButton button = clone.GetComponent<UIButton>();
+            if (button == null)
             {
-                return;
+                UnityEngine.Object.Destroy(clone);
+                return null;
             }
+            HideIcon(button);
+            button.data = 0;
+            RecipeTabUi.SetTabText(button, text);
+            button.onClick += delegate(int _) { ShiftSubPage(direction); };
+            button.highlighted = false;
+            _created.Add(clone);
+            return button;
+        }
+
+        private static void ShiftSubPage(int delta)
+        {
             try
             {
-                UnityEngine.UI.Text text = button.GetComponentInChildren<UnityEngine.UI.Text>(true);
-                if (text == null)
+                _subPage = Mathf.Clamp(_subPage + delta, 1, Mathf.Max(1, _totalPages));
+                if (_window != null)
                 {
-                    return;
+                    Render(_window);
+                    UpdateTabButtons();
                 }
-                if (text.text == label)
-                {
-                    return;
-                }
-                Component localizer = text.GetComponent("Localizer");
-                if (localizer != null)
-                {
-                    UnityEngine.Object.Destroy(localizer);
-                }
-                text.text = label;
             }
-            catch
+            catch (Exception ex)
             {
+                LogOnce("[配方选择器] 翻页失败：" + ex);
             }
         }
 
-        // ------------------------------------------------------------------
-        // 「第 X/Y 页 · N 条」页码文本（仅在多页时出现，避免改变原版单页外观）
-        // ------------------------------------------------------------------
-
-        private static UnityEngine.UI.Text _pageLabel;
-        private static GameObject _pageLabelGo;
-
-        private static void UpdatePageLabel(UIRecipePicker picker, int page)
+        private static void CreatePageLabel(UIRecipePicker picker, Vector3 delta, int step)
         {
-            // ≤2 页时按钮上已经写着页名，不再叠一行页码；>2 页才显示「第 x/y 页」。
-            if (_totalPages <= 2)
+            try
             {
-                if (_pageLabelGo != null)
-                {
-                    _pageLabelGo.SetActive(false);
-                }
-                return;
+                GameObject go = new GameObject("MechDawnPickerPageLabel", typeof(RectTransform));
+                RectTransform rect = (RectTransform)go.transform;
+                rect.SetParent(picker.typeButton1.transform.parent, false);
+                rect.localPosition = picker.typeButton1.transform.localPosition + delta * step;
+                rect.sizeDelta = new Vector2(140f, 34f);
+                UnityEngine.UI.Text text = go.AddComponent<UnityEngine.UI.Text>();
+                text.font = FindFont(picker);
+                text.fontSize = 13;
+                text.alignment = TextAnchor.MiddleCenter;
+                text.color = new Color(0.86f, 0.9f, 0.98f, 1f);
+                text.raycastTarget = false;
+                text.horizontalOverflow = HorizontalWrapMode.Overflow;
+                text.verticalOverflow = VerticalWrapMode.Overflow;
+                _pageLabelGo = go;
+                _pageLabel = text;
+                _created.Add(go);
+                go.SetActive(false);
             }
-            if (_pageLabelGo == null)
+            catch (Exception ex)
             {
-                if (picker == null || picker.iconImage == null)
+                Plugin.Log.LogDebug("[配方选择器] 页码文本创建失败（不影响翻页）：" + ex.Message);
+            }
+        }
+
+        private static void UpdatePageControls(UIRecipePicker picker)
+        {
+            bool show = _totalPages > 1 && _prevButton != null && _nextButton != null;
+            if (_prevButton != null)
+            {
+                _prevButton.gameObject.SetActive(show);
+                if (_prevButton.button != null)
                 {
-                    return;
+                    _prevButton.button.interactable = _subPage > 1;
                 }
-                try
+            }
+            if (_nextButton != null)
+            {
+                _nextButton.gameObject.SetActive(show);
+                if (_nextButton.button != null)
                 {
-                    RectTransform iconRect = picker.iconImage.rectTransform;
-                    _pageLabelGo = new GameObject("MechDawnPickerPageLabel", typeof(RectTransform));
-                    RectTransform rect = (RectTransform)_pageLabelGo.transform;
-                    rect.SetParent(iconRect, false);
-                    rect.anchorMin = new Vector2(0f, 1f);
-                    rect.anchorMax = new Vector2(0f, 1f);
-                    rect.pivot = new Vector2(0f, 1f);
-                    rect.sizeDelta = new Vector2(360f, 20f);
-                    rect.anchoredPosition = new Vector2(2f, -(iconRect.rect.height + 4f));
-                    UnityEngine.UI.Text text = _pageLabelGo.AddComponent<UnityEngine.UI.Text>();
-                    text.font = FindFont(picker);
-                    text.fontSize = 12;
-                    text.alignment = TextAnchor.MiddleLeft;
-                    text.color = new Color(1f, 0.92f, 0.72f, 1f);
-                    text.raycastTarget = false;
-                    text.horizontalOverflow = HorizontalWrapMode.Overflow;
-                    text.verticalOverflow = VerticalWrapMode.Overflow;
-                    _pageLabel = text;
-                }
-                catch (Exception ex)
-                {
-                    Plugin.Log.LogDebug("[配方选择器] 页码文本创建失败（不影响翻页）：" + ex.Message);
-                    _pageLabelGo = null;
-                    return;
+                    _nextButton.button.interactable = _subPage < _totalPages;
                 }
             }
             if (_pageLabelGo != null)
             {
-                _pageLabelGo.SetActive(true);
+                _pageLabelGo.SetActive(show);
             }
-            if (_pageLabel != null)
+            if (show && _pageLabel != null)
             {
-                _pageLabel.text = "第 " + _page + "/" + _totalPages + " 页 · " + PageLabel(page) + " · " + _totalRecipes + " 条";
+                _pageLabel.text = RecipeCategoryLayout.PageText(_subPage, _totalPages, _totalRecipes);
+            }
+        }
+
+        private static void UpdateTabButtons()
+        {
+            for (int i = 0; i < _tabButtons.Count; i++)
+            {
+                UIButton button = _tabButtons[i];
+                if (button == null)
+                {
+                    continue;
+                }
+                bool selected = i == _tabIndex;
+                button.highlighted = selected;
+                if (button.button != null)
+                {
+                    button.button.interactable = !selected;
+                }
+            }
+        }
+
+        private static Sprite GetButtonIcon(UIButton button)
+        {
+            try
+            {
+                if (button != null && button.transitions != null && button.transitions.Length > 1)
+                {
+                    UnityEngine.UI.Image image = button.transitions[1].target as UnityEngine.UI.Image;
+                    if (image != null)
+                    {
+                        return image.sprite;
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return null;
+        }
+
+        private static void HideIcon(UIButton button)
+        {
+            try
+            {
+                if (button.transitions != null && button.transitions.Length > 1 && button.transitions[1].target != null)
+                {
+                    button.transitions[1].target.gameObject.SetActive(false);
+                }
+            }
+            catch
+            {
             }
         }
 
@@ -572,14 +711,6 @@ namespace DSPMechDawn.Features.RecipePicker
                 {
                     return text.font;
                 }
-                if (UIRoot.instance != null)
-                {
-                    text = UIRoot.instance.GetComponentInChildren<UnityEngine.UI.Text>(true);
-                    if (text != null && text.font != null)
-                    {
-                        return text.font;
-                    }
-                }
             }
             catch
             {
@@ -587,68 +718,268 @@ namespace DSPMechDawn.Features.RecipePicker
             return null;
         }
 
-        /// <summary>诊断：dump 当前选择器接管状态与当前页配方（DevConsole `picker` 命令会调本方法）。</summary>
-        internal static string Describe()
+        private static void SetCurrentType(UIRecipePicker picker, int value)
         {
-            StringBuilder sb = new StringBuilder();
-            ERecipeType filter = ERecipeType.None;
             try
             {
-                UIRecipePicker picker = UIRoot.instance != null && UIRoot.instance.uiGame != null
-                    ? UIRoot.instance.uiGame.recipePicker
-                    : null;
-                if (picker != null && FFilter != null)
+                if (FCurrentType != null && picker != null)
+                {
+                    FCurrentType.SetValue(picker, value);
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private static int GetFilter(UIRecipePicker picker)
+        {
+            try
+            {
+                if (FFilter != null && picker != null)
                 {
                     object value = FFilter.GetValue(picker);
                     if (value is ERecipeType)
                     {
-                        filter = (ERecipeType)value;
+                        return (byte)(ERecipeType)value;
                     }
                 }
             }
             catch
             {
             }
-            sb.AppendLine(string.Format("  [选择器接管] active={0} furnace={1} filter={2}({3}) 页={4}/{5} 本页配方={6} 条 页组=[{7}]",
-                _active, FurnaceOwnsPicker, (int)filter, filter, _page, _totalPages, _totalRecipes, JoinPages()));
+            return -1;
+        }
+
+        // ==================================================================
+        // 诊断命令入口（DevConsole `picker` / `pickertab` / `pickerpage` / `machinepicker`）
+        // ==================================================================
+
+        internal static string Describe()
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine(string.Format("  [选择器页签] active={0} 原始filter={1}({2}) 页签 {3} 个 当前第 {4} 个「{5}」 页内页 {6}/{7} 配方 {8} 条",
+                _active, _filterOriginal, FilterName(_filterOriginal), _tabs.Count,
+                _tabIndex + 1, _tabs.Count > 0 && _tabIndex >= 0 && _tabIndex < _tabs.Count ? TabLabel(_tabs[_tabIndex]) : "-",
+                _subPage, _totalPages, _totalRecipes));
             if (!_active)
             {
-                sb.AppendLine("  （未接管：filter==None 或 2713 元素熔炉，走原版/ElementFurnacePickerLayer）");
+                sb.AppendLine("  （未接管：字段缺失或已回退原版）");
                 return sb.ToString();
             }
-            int page = _pages.Count > 0 ? _pages[_page - 1] : 1;
-            sb.AppendLine("  当前页「" + PageLabel(page) + "」按原格位摆放（与合成器一致）：");
-            RecipeProto[] all = LDB.recipes != null ? LDB.recipes.dataArray : null;
-            if (all != null)
+            for (int i = 0; i < _tabs.Count; i++)
             {
-                GameHistoryData history = GameMain.history;
-                for (int i = 0; i < all.Length; i++)
+                List<List<RecipeProto>> pages = BuildPagesForTab(_tabs[i], false);
+                int count = CountTabRecipes(pages);
+                string first = FirstRecipeText(pages);
+                sb.AppendLine(string.Format("    页签{0}「{1}」类型={2} 配方={3} 页数={4} 首条={5}",
+                    i + 1, TabLabel(_tabs[i]), TypesText(_tabs[i]), count,
+                    RecipeCategoryLayout.PageCount(pages), first));
+            }
+            UIRecipePicker picker = UIRoot.instance != null && UIRoot.instance.uiGame != null
+                ? UIRoot.instance.uiGame.recipePicker : null;
+            if (picker != null)
+            {
+                RecipeProto[] protoArray = FProtoArray != null ? FProtoArray.GetValue(picker) as RecipeProto[] : null;
+                uint[] indexArray = FIndexArray != null ? FIndexArray.GetValue(picker) as uint[] : null;
+                int nonEmpty = 0;
+                if (protoArray != null && indexArray != null)
                 {
-                    RecipeProto recipe = all[i];
-                    if (!IsVisible(recipe, history) || recipe.GridIndex / 1000 != page)
+                    for (int i = 0; i < protoArray.Length && i < indexArray.Length; i++)
                     {
-                        continue;
+                        if (protoArray[i] != null && indexArray[i] != 0u)
+                        {
+                            nonEmpty++;
+                        }
                     }
-                    int row = (recipe.GridIndex - page * 1000) / 100 - 1;
-                    int col = recipe.GridIndex % 100 - 1;
-                    sb.AppendLine("    (" + row + "," + col + ") " + RecipePickerDiag.RecipeBrief(recipe));
+                }
+                sb.AppendLine("  UIRecipePicker: active=" + picker.active + " inited=" + picker.inited
+                    + " filter=" + GetFilter(picker) + " currentType=" + GetCurrentType(picker)
+                    + " 当前页非空格=" + nonEmpty);
+            }
+            return sb.ToString();
+        }
+
+        private static string TypesText(TabSpec tab)
+        {
+            if (tab.Types == null)
+            {
+                return "全部";
+            }
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < tab.Types.Length; i++)
+            {
+                if (i > 0)
+                {
+                    sb.Append('/');
+                }
+                sb.Append(tab.Types[i]);
+            }
+            return sb.ToString();
+        }
+
+        private static int GetCurrentType(UIRecipePicker picker)
+        {
+            try
+            {
+                if (FCurrentType != null && picker != null)
+                {
+                    object v = FCurrentType.GetValue(picker);
+                    if (v is int)
+                    {
+                        return (int)v;
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return -1;
+        }
+
+        /// <summary>DevConsole `pickertab`：切到第 n 个页签（1 起）。</summary>
+        internal static string SelectTab(int tabNumber)
+        {
+            if (!_active || _tabs.Count == 0)
+            {
+                return "  选择器未接管或未打开（先 pickeropen <filter>）";
+            }
+            int index = tabNumber - 1;
+            if (index < 0 || index >= _tabs.Count)
+            {
+                return "  用法：pickertab 1.." + _tabs.Count;
+            }
+            _tabIndex = index;
+            _subPage = 1;
+            if (_window != null)
+            {
+                SetCurrentType(_window, _tabIndex + 1);
+                Render(_window);
+                UpdateTabButtons();
+            }
+            return string.Format("  已切到页签 {0}「{1}」：配方 {2} 条 / {3} 页",
+                tabNumber, TabLabel(_tabs[index]), _totalRecipes, _totalPages);
+        }
+
+        /// <summary>DevConsole `pickerpage`：当前页签翻到第 n 页内页（1 起）。</summary>
+        internal static string SelectSubPage(int subPage)
+        {
+            if (!_active || _window == null)
+            {
+                return "  选择器未接管或未打开（先 pickeropen <filter>）";
+            }
+            _subPage = Mathf.Clamp(subPage, 1, Mathf.Max(1, _totalPages));
+            Render(_window);
+            UpdateTabButtons();
+            return string.Format("  页签「{0}」已翻到第 {1}/{2} 页（共 {3} 条）",
+                _tabs.Count > _tabIndex ? TabLabel(_tabs[_tabIndex]) : "-", _subPage, _totalPages, _totalRecipes);
+        }
+
+        /// <summary>
+        /// DevConsole `machinepicker`：遍历代表性机器，打印「机器 → 页签数组 → 每页签配方数/首条」。
+        /// 纯文本、只读（不改 UI 状态，不打开选择器），可以在任意时刻调用。
+        /// </summary>
+        internal static string DumpMachines()
+        {
+            int[] machines = new int[] { 56, 116, 155, 2713, 22, 124, 15, 110, 39, 45, 46, 47, 154, 6007, 2705 };
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("===== 机器选择器页签 dump " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " =====");
+            sb.AppendLine("（机器 ID → 实际 filter → 页签集合 → 每页签配方数/首条；6007 由 hub 以 filter=None 打开）");
+            for (int i = 0; i < machines.Length; i++)
+            {
+                int id = machines[i];
+                string machineName = ResolveMachineName(id);
+                int filter = ResolveMachineFilter(id, out bool isGeneric);
+                if (id == 6007)
+                {
+                    filter = 0;   // DSP-MolecularHub 固定以 Popup(..., None) 打开
+                    isGeneric = true;
+                }
+                List<TabSpec> tabs = BuildTabs(filter);
+                sb.AppendLine();
+                sb.AppendLine(string.Format("机器 {0}（{1}）→ filter={2}({3}){4} → {5} 个页签",
+                    id, machineName, filter, FilterName(filter), isGeneric ? " [通用机]" : string.Empty, tabs.Count));
+                for (int t = 0; t < tabs.Count; t++)
+                {
+                    List<List<RecipeProto>> pages = BuildPagesForTab(tabs[t], false);
+                    int count = CountTabRecipes(pages);
+                    string first = FirstRecipeText(pages);
+                    sb.AppendLine(string.Format("    页签{0}「{1}」类型={2} 配方={3} 页数={4} 首条={5}",
+                        t + 1, TabLabel(tabs[t]), TypesText(tabs[t]), count,
+                        RecipeCategoryLayout.PageCount(pages), first));
                 }
             }
             return sb.ToString();
         }
 
-        private static string JoinPages()
+        private static string ResolveMachineName(int id)
         {
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < _pages.Count; i++)
+            try
             {
-                if (i > 0)
+                ItemProto item = LDB.items != null ? LDB.items.Select(id) : null;
+                if (item != null)
                 {
-                    sb.Append(',');
+                    return item.Name.Translate();
                 }
-                sb.Append(_pages[i]).Append(':').Append(PageLabel(_pages[i]));
+                RecipeProto recipe = LDB.recipes != null ? LDB.recipes.Select(id) : null;
+                if (recipe != null)
+                {
+                    string rn = recipe.Name.Translate();
+                    if (recipe.Results != null && recipe.Results.Length > 0)
+                    {
+                        ItemProto product = LDB.items.Select(recipe.Results[0]);
+                        if (product != null)
+                        {
+                            return rn + "→" + product.Name.Translate();
+                        }
+                    }
+                    return rn;
+                }
             }
-            return sb.ToString();
+            catch
+            {
+            }
+            return "未找到（可能已删除）";
+        }
+
+        private static int ResolveMachineFilter(int id, out bool isGeneric)
+        {
+            isGeneric = false;
+            try
+            {
+                ItemProto item = LDB.items != null ? LDB.items.Select(id) : null;
+                if (item == null)
+                {
+                    RecipeProto recipe = LDB.recipes != null ? LDB.recipes.Select(id) : null;
+                    if (recipe != null && recipe.Results != null && recipe.Results.Length > 0)
+                    {
+                        item = LDB.items.Select(recipe.Results[0]);
+                    }
+                }
+                if (item != null)
+                {
+                    PrefabDesc desc = item.prefabDesc;
+                    if (desc != null && desc.isAssembler)
+                    {
+                        return (byte)desc.assemblerRecipeType;
+                    }
+                }
+            }
+            catch
+            {
+            }
+            isGeneric = true;
+            return 0;
+        }
+
+        private static void WarnOnce(string message)
+        {
+            if (_warnedMissingFields)
+            {
+                return;
+            }
+            _warnedMissingFields = true;
+            Plugin.Log.LogWarning(message);
         }
 
         private static void LogOnce(string message)

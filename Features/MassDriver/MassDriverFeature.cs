@@ -43,6 +43,17 @@ namespace DSPMechDawn.Features.MassDriver
         {
             try
             {
+                // 〔0.5.0 · #14〕建造快捷栏分配：与 MassDriver 的功能开关无关，始终执行并刷新菜单。
+                // （原版 UIBuildMenu 只收 cat<=15 且 idx<=12 的 buildIndex，我们 811..819 里 813+ 会被丢弃）
+                try
+                {
+                    BuildBarSlots.Apply();
+                    BuildBarSlots.RefreshVanillaMenu();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning("[BuildBar] 建造栏分配/刷新异常（已隔离）：" + ex.Message);
+                }
                 if (!MassDriverConfig.Enabled)
                 {
                     return;

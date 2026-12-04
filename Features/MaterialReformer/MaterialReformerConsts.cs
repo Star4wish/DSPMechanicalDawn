@@ -39,6 +39,26 @@ namespace DSPMechDawn.Features.MaterialReformer
         /// <summary>单件转化耗时（tick）。60 tick = 1.0s，即 60 件/分。</summary>
         internal const int TicksPerItem = 60;
 
+        // ────────────────────────────〔0.5.0 #12〕无限科技 + 增产剂提速 ────────────────────────────
+
+        /// <summary>无限科技「物质重组速度」的科技 ID（文档/运行期同号；1905–1993 内未被占用）。</summary>
+        internal const int SpeedTechId = 1982;
+
+        /// <summary>每级转化速度加成（加算）：+10% / 级。</summary>
+        internal const double SpeedPerTechLevel = 0.10;
+
+        /// <summary>最高等级（与原版无限科技一致 10000 级）。</summary>
+        internal const int SpeedMaxLevel = 10000;
+
+        /// <summary>
+        /// 速度加成的基准等级：本科技从 **0 级**开始（初始倍率 1.00×），加成 = curLevel × 10%（加算）。
+        /// 成本曲线用 `HashNeeded=14400000 + LevelCoef1=14400000` 复刻原版 3904 的首级 14.4M、每级 +14.4M。
+        /// </summary>
+        internal const int SpeedTechBaseLevel = 0;
+
+        /// <summary>增产剂等级上限（`Cargo.accTableMilli` 长度 11，索引 0–10）。</summary>
+        internal const int ProliferatorMaxLevel = 10;
+
         /// <summary>设计功率 20 MW；引擎按 tick 计能量：20 000 000 / 60 = 333333。</summary>
         internal const long WorkEnergyPerTick = 333333L;
 
@@ -51,8 +71,11 @@ namespace DSPMechDawn.Features.MaterialReformer
         /// </summary>
         internal const uint SaveMagic = 0x4D52464E;
 
-        /// <summary>存档私有段版本号。</summary>
-        internal const byte SaveVersion = 1;
+        /// <summary>存档私有段版本号（v2 = 增加增产剂追踪字段）。</summary>
+        internal const byte SaveVersion = 2;
+
+        /// <summary>可读取的最低存档段版本（v1 旧档仍可读，增产剂追踪为空）。</summary>
+        internal const byte SaveVersionMin = 1;
 
         /// <summary>单次逻辑推进最多处理的转化件数，防止极端 dt（读档/长时间卡顿）爆循环。</summary>
         internal const int MaxConversionsPerTick = 200;

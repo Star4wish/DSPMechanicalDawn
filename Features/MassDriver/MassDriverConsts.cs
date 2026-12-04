@@ -70,25 +70,50 @@ namespace DSPMechDawn.Features.MassDriver
         /// <summary>同一台驱动的状态日志最短间隔（tick）。</summary>
         internal const int StatusLogIntervalTicks = 600;
 
-        /// <summary>货物单发容量：min(ItemProto.StackSize, CargoHardCap)。</summary>
-        internal static int CargoCapacity(int itemId)
+        /// <summary>
+        /// 〔0.5.0 · #11〕每发发射数量 = **该货物一个堆叠**（`ItemProto.StackSize`）。
+        /// 用户口径：质量驱动器物品堆叠 30、货物减速网堆叠 200，所以减速网一发就是 200 张。
+        /// 拿不到 StackSize 时按 1 处理（不会把发射变成 0）。
+        /// </summary>
+        internal static int ShotStackSize(int itemId)
         {
-            int cap = CargoHardCap;
+            int stack = 0;
             try
             {
                 ItemProto proto = LDB.items.Select(itemId);
-                if (proto != null && proto.StackSize > 0 && proto.StackSize < cap)
+                if (proto != null)
                 {
-                    cap = proto.StackSize;
+                    stack = proto.StackSize;
                 }
             }
             catch
             {
-                // 查不到就退回硬上限
             }
-            if (cap < 1)
+            if (stack <= 0)
             {
-                cap = 1;
+                stack = 1;
+            }
+            return stack;
+        }
+
+        /// <summary>货舱内最多缓存几个堆叠（至少要能放下 1 个堆叠，否则永远发不出去）。</summary>
+        internal const int CargoBufferStacks = 3;
+
+        /// <summary>
+        /// 货物缓冲上限（0.5.0）：= 堆叠数 × <see cref="CargoBufferStacks"/>，夹到 [10, 1200]。
+        /// 不再固定 100 —— 减速网堆叠 200 时必须能整堆装进货舱，否则「每次 1 堆叠」永远凑不满。
+        /// </summary>
+        internal static int CargoCapacity(int itemId)
+        {
+            int stack = ShotStackSize(itemId);
+            int cap = stack * CargoBufferStacks;
+            if (cap < 10)
+            {
+                cap = 10;
+            }
+            if (cap > 1200)
+            {
+                cap = 1200;
             }
             return cap;
         }
@@ -204,6 +229,7 @@ namespace DSPMechDawn.Features.MassDriver
         private static ConfigEntry<int> _workPowerMW;
         private static ConfigEntry<bool> _enableBrakeNet;
         private static ConfigEntry<int> _brakeNetItemIdOverride;
+        private static ConfigEntry<bool> _flightAnimation;
 
         internal static bool Enabled
         {
@@ -256,6 +282,16 @@ namespace DSPMechDawn.Features.MassDriver
         internal static int BrakeNetItemIdOverride
         {
             get { return _brakeNetItemIdOverride != null ? _brakeNetItemIdOverride.Value : 0; }
+        }
+
+        /// <summary>
+        /// 〔0.6.0 · #1〕货物抛射动画（默认**开启**）：每次发射（1 个堆叠）生成 **1 个**飞行货物包裹，
+        /// 从驱动器抛向解析后的目标塔，落地入库。关闭则即时入库、无动画。
+        /// 原版太阳帆发射动画（300 道蓝光）已在逻辑里彻底屏蔽，不再使用。
+        /// </summary>
+        internal static bool FlightAnimation
+        {
+            get { return _flightAnimation == null || _flightAnimation.Value; }
         }
 
         internal static void Init(ConfigFile config)
@@ -313,6 +349,11 @@ namespace DSPMechDawn.Features.MassDriver
                     "MassDriverBrakeNetItemId",
                     0,
                     "减速网物品 ID 覆盖值。0 = 自动从 Data/GeneratedItems 解析（设计中 DocId 45089 → 运行时 6188，不要硬编码）。");
+                _flightAnimation = config.Bind(
+                    "Features",
+                    "MassDriverCargoProjectile",
+                    true,
+                    "货物抛射动画（0.6.0 起新键名，避免沿用到 0.5.x 的 false）：true（默认）= 每次发射（1 个堆叠）生成 1 个飞行货物包裹并飞向目标塔落地入库；false = 即时入库无动画。原版太阳帆动画已屏蔽。");
                 Plugin.Log.LogInfo(
                     "[MassDriver] 配置: Enabled=" + Enabled
                     + " Interval=" + (_intervalSeconds != null ? _intervalSeconds.Value : MassDriverConsts.DefaultIntervalSeconds) + "s"

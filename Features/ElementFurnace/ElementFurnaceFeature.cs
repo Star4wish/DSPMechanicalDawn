@@ -467,12 +467,13 @@ namespace DSPMechDawn.Features.ElementFurnace
 
                 _inventoryVerified = true;
                 Plugin.Log.LogInfo(string.Format(
-                    "{0} 专属配方核查通过：LDB 中 Type={1} 配方共 {2} 条 [{3}]；2713 专属 14 条全部就位。",
-                    Tag, ElementFurnaceConsts.CustomRecipeType, customIds.Count, Join(customIds)));
+                    "{0} 专属配方核查通过：LDB 中 Type={1} 配方共 {2} 条 [{3}]；2713 专属 {4} 条全部就位。",
+                    Tag, ElementFurnaceConsts.CustomRecipeType, customIds.Count, Join(customIds),
+                    ElementFurnaceConsts.SpecExclusiveRecipeIds.Length));
 
-                // 〔0.4.0〕14 条专属的 GridIndex 已从 2xxx 统一移到 3xxx（MOD 配方移出原版 1/2 页），
+                // 〔0.4.0 / 0.6.0〕专属配方的 GridIndex 已从 2xxx 统一移到 3xxx（MOD 配方移出原版 1/2 页），
                 // 页②不再依赖 GridIndex 页号，而由 ElementFurnacePickerLayer.FillPageByType 按 Type=20 填充。
-                // 这里只校验「14 条都存在、类型为 20、GridIndex 可显示（>=1101）」，不再要求 2xxx。
+                // 这里只校验「16 条都存在、类型为 20、GridIndex 可显示（>=1101）」，不再要求 2xxx。
                 int visible = 0;
                 List<string> bad = new List<string>();
                 for (int i = 0; i < ElementFurnaceConsts.SpecExclusiveRecipeIds.Length; i++)

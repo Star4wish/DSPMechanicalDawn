@@ -7,7 +7,13 @@ using UnityEngine;
 namespace DSPMechDawn.Features.PowerPlants
 {
     /// <summary>
-    /// 2711 建造限制：只能在南北极点格点上建、每极点最多 1 座（总设计 §11.5.3、E.1 M4）。
+    /// 2711 黎明之光建造限制：只能在南北极点格点上建、**每个极点最多 1 座（全星球最多 2 座）**。
+    ///
+    /// 〔0.8.0 恢复设计 §11.5〕
+    /// - 唯一性口径从 0.6.0 的「每星球 1 座」恢复为「南北极各至多 1 座、全星球至多 2 座」；
+    /// - 极点位置在**预览阶段**就由 PoleSnapPatch 吸附（点下鼠标前预览已显示在极点），本文件负责
+    ///   「不在极点 → 拒绝」「该极点已有 1 座 → 拒绝」两类拦截与文案；
+    /// - 2710 黎明引擎自 0.6.0 起**没有任何位置/数量限制**，本文件不处理 2710。
     ///
     /// 设计要求的全部拦截点（基类 BuildTool 没有该虚方法，各子类各自实现，所以必须逐个 patch）：
     ///   1. BuildTool_Click.CheckBuildConditions            —— 手持建筑放置 / 系列放置
@@ -40,8 +46,8 @@ namespace DSPMechDawn.Features.PowerPlants
         /// <summary>非极点拒绝文案。</summary>
         internal const string TextNotPole = "黎明之光只能建造在南北极点格点上";
 
-        /// <summary>该极点已有 2711 的拒绝文案。</summary>
-        internal const string TextPoleTaken = "该极点已建有黎明之光（每个极点限 1 座）";
+        /// <summary>该极点已有 2711 的拒绝文案（0.8.0：南北极各限 1 座、全星球最多 2 座）。</summary>
+        internal const string TextPoleTaken = "该极点已建有黎明之光（南北极各限 1 座，全星球最多 2 座）";
 
         internal static void Apply(Harmony harmony)
         {
@@ -416,7 +422,7 @@ namespace DSPMechDawn.Features.PowerPlants
             {
                 return false;
             }
-            if (bp.desc != null && bp.desc.modelIndex == PowerPlantIds.ModelLight)
+            if (bp.desc != null && bp.desc.modelIndex == PowerPlantIds.ResolveLightModelId())
             {
                 return true;
             }
@@ -454,13 +460,14 @@ namespace DSPMechDawn.Features.PowerPlants
         }
 
         /// <summary>
-        /// 极点唯一性：扫描 entityPool（已建成）与 prebuildPool（正在建造/刚下单）。
-        /// 只扫 entityPool 会被「同一极点连点两次、第一座还在预建造池」绕过，所以两个池都要算。
+        /// 唯一性（0.8.0：**南北极各 1 座、全星球 ≤2**）：扫描 entityPool（已建成）与 prebuildPool（正在建造/刚下单）。
+        /// 只扫 entityPool 会被「同帧连点两次、第一座还在预建造池」绕过，所以两个池都要算。
+        /// 按极点分别计数：北极（dir.y ≥ 阈值）与南极（dir.y ≤ −阈值）。
         /// </summary>
-        internal static void CountExisting(PlanetFactory factory, out bool north, out bool south)
+        internal static void CountExistingByPole(PlanetFactory factory, out int north, out int south)
         {
-            north = false;
-            south = false;
+            north = 0;
+            south = 0;
             if (factory == null)
             {
                 return;
@@ -481,8 +488,7 @@ namespace DSPMechDawn.Features.PowerPlants
                     {
                         continue;
                     }
-                    AccumulatePole(entities[i].pos, ref north, ref south);
-                    if (north && south) return;
+                    CountPole(entities[i].pos, ref north, ref south);
                 }
             }
 
@@ -501,22 +507,28 @@ namespace DSPMechDawn.Features.PowerPlants
                     {
                         continue;
                     }
-                    AccumulatePole(prebuilds[i].pos, ref north, ref south);
-                    if (north && south) return;
+                    CountPole(prebuilds[i].pos, ref north, ref south);
                 }
+            }
+        }
+
+        private static void CountPole(Vector3 pos, ref int north, ref int south)
+        {
+            int pole = PoleOf(pos);
+            if (pole > 0)
+            {
+                north++;
+            }
+            else if (pole < 0)
+            {
+                south++;
             }
         }
 
         private static bool IsOurLightId(int protoId, int modelIndex)
         {
-            return protoId == PowerPlantIds.ItemLight || modelIndex == PowerPlantIds.ModelLight;
-        }
-
-        private static void AccumulatePole(Vector3 pos, ref bool north, ref bool south)
-        {
-            int pole = PoleOf(pos);
-            if (pole > 0) north = true;
-            else if (pole < 0) south = true;
+            // 0.6.0：模型 2710↔2711 互换由 data 侧完成，这里用「运行期解析的 2711 模型」而不是硬编码 707。
+            return protoId == PowerPlantIds.ItemLight || modelIndex == PowerPlantIds.ResolveLightModelId();
         }
 
         // ---------- 批量判定（Click / Path / Inserter / Addon / BlueprintPaste.CheckBuildConditions） ----------
@@ -565,13 +577,14 @@ namespace DSPMechDawn.Features.PowerPlants
                 return false;
             }
 
-            bool northTaken;
-            bool southTaken;
-            CountExisting(factory, out northTaken, out southTaken);
+            int existNorth, existSouth;
+            CountExistingByPole(factory, out existNorth, out existSouth);
 
             bool blocked = false;
             bool notPole = false;
             bool poleTaken = false;
+            int batchNorth = 0;
+            int batchSouth = 0;
             float worstDirY = 1f;
 
             for (int i = 0; i < count; i++)
@@ -596,7 +609,11 @@ namespace DSPMechDawn.Features.PowerPlants
                     continue;
                 }
 
-                bool taken = pole > 0 ? northTaken : southTaken;
+                // 0.8.0：南北极各 1 座、全星球 ≤2。按预览所在极点分别判定；
+                // 已建成/预建造池 + 同一批预览都要计入。
+                bool taken = pole > 0
+                    ? (existNorth + batchNorth) >= 1
+                    : (existSouth + batchSouth) >= 1;
                 if (taken)
                 {
                     bp.condition = EBuildCondition.ExceededMaximum;
@@ -604,10 +621,14 @@ namespace DSPMechDawn.Features.PowerPlants
                     blocked = true;
                     continue;
                 }
-
-                // 同一批预览出现第二座同极 2711 也要拦（否则一次蓝图/系列放置能放下两座）。
-                if (pole > 0) northTaken = true;
-                else southTaken = true;
+                if (pole > 0)
+                {
+                    batchNorth++;
+                }
+                else
+                {
+                    batchSouth++;
+                }
             }
 
             if (!blocked)
@@ -627,7 +648,7 @@ namespace DSPMechDawn.Features.PowerPlants
             {
                 MarkStaticText(EBuildCondition.ExceededMaximum);
                 LogThrottled("pole:taken:" + context, string.Format(
-                    "[PowerPlants] 2711 建造拦截（{0}）：该极点已建有黎明之光（每个极点限 1 座）。", context), false);
+                    "[PowerPlants] 2711 建造拦截（{0}）：该极点已建有黎明之光（南北极各限 1 座，全星球最多 2 座）。", context), false);
             }
             if (pasteReporter != null)
             {
@@ -683,7 +704,7 @@ namespace DSPMechDawn.Features.PowerPlants
                 {
                     continue;
                 }
-                if (b.itemId == PowerPlantIds.ItemLight || b.modelIndex == PowerPlantIds.ModelLight)
+                if (b.itemId == PowerPlantIds.ItemLight || b.modelIndex == PowerPlantIds.ResolveLightModelId())
                 {
                     lightCount++;
                 }
@@ -693,27 +714,26 @@ namespace DSPMechDawn.Features.PowerPlants
                 return false;
             }
 
-            bool northTaken;
-            bool southTaken;
-            CountExisting(tool.factory, out northTaken, out southTaken);
+            int existNorth, existSouth;
+            CountExistingByPole(tool.factory, out existNorth, out existSouth);
+            int existing = existNorth + existSouth;
 
-            if (lightCount >= 2)
+            if (lightCount + existing > 2)
             {
-                // 一次粘贴的落点范围远小于两极点间距（1 格 ≈ 0.36°，蓝图最大几十格），
-                // 蓝图里的多座 2711 必然挤在同一极点 ⇒ 违反「每极 1 座」，可以确定拦截。
+                // 0.8.0：全星球最多 2 座（南北极各 1）⇒ 蓝图数量 + 已有数量超过 2 必然违反。
                 MarkStaticText(EBuildCondition.ExceededMaximum);
                 LogThrottled("pole:prestage:multi", string.Format(
-                    "[PowerPlants] 2711 蓝图预检拦截：蓝图含 {0} 座黎明之光，一次粘贴只能落在一个极区（每个极点限 1 座）。",
-                    lightCount), false);
+                    "[PowerPlants] 2711 蓝图预检拦截：蓝图含 {0} 座黎明之光、本星球已有 {1} 座，超过南北极各 1 座（全星球最多 2 座）。",
+                    lightCount, existing), false);
                 AddPasteError(tool, EBuildCondition.ExceededMaximum, true);
                 return true;
             }
 
-            if (northTaken && southTaken)
+            if (existing >= 2)
             {
                 MarkStaticText(EBuildCondition.ExceededMaximum);
                 LogThrottled("pole:prestage:occupied",
-                    "[PowerPlants] 2711 蓝图预检拦截：南北极都已建有黎明之光，蓝图中的 2711 无处可放。", false);
+                    "[PowerPlants] 2711 蓝图预检拦截：本星球南北极都已有黎明之光（全星球最多 2 座），蓝图中的 2711 无处可放。", false);
                 AddPasteError(tool, EBuildCondition.ExceededMaximum, true);
                 return true;
             }

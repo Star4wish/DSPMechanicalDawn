@@ -167,6 +167,29 @@ namespace DSPMechDawn.Features.Worldgen
             {
                 Plugin.Log.LogError("[Worldgen] NotifyFactoryLoadedPostfix 失败（已隔离，游戏继续）：" + ex);
             }
+
+            // #16 兜底：此时 LDB 与本地化串表都已就绪（比 Startup 阶段稳），
+            // 若 RefreshTranslation 后置因故没跑到（例如其它 MOD 改了刷新路径），这里再应用一次矿脉改名（幂等）。
+            try
+            {
+                VeinNaming.Apply();
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[Worldgen] 矿脉改名兜底应用失败（矿名保持原版）：" + ex.Message);
+            }
+
+            // #8 兜底：确保「单质铜脉」原型已注册、建模数组含 type=15，并把其矿脉动画 state 归到 Copper(2)。
+            try
+            {
+                NativeCopperVein.EnsureRegistered();
+                NativeCopperVein.EnsureModelingArrays();
+                NativeCopperVein.FixAnimState(__instance == null ? null : __instance.factory);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[Worldgen] 单质铜脉兜底失败（产物/名称可能退回铜矿外观）：" + ex.Message);
+            }
         }
     }
 }

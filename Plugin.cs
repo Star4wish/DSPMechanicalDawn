@@ -110,7 +110,6 @@ namespace DSPMechDawn
             // 0.2.1 起配方运行期 ID 已映射到 8001–8999（当前用到 8213，均 <32767），short 截断问题从根上消失，
             // 因此该兼容层**默认停用**（保留源码供旧档读取参考；启用会给 20xxx 号段带来误判风险）。
             // 旧 0.2.0 测试档里的 20xxx 占位符不会被解码，机器配方会置空——0.2.0 档请重开。
-            // try { RecipeIdSerializationCompat.Install(); } catch (Exception ex) { Log.LogError("[配方ID兼容] 挂载失败（已隔离）：" + ex); }
 
             ProtoRegistry.onLoadingFinished += OnLoadingFinished;
             DevAutoLoad.Init(Config);

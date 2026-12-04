@@ -63,7 +63,9 @@ namespace DSPMechDawn.Features.Worldgen
         public const int ItemGratingCrystal = 1014;   // 光栅石（原版光栅石矿）
         public const int ItemStalagmite = 1015;       // 刺笋（本 MOD 不用）
         public const int ItemUnipolarMagnet = 1016;   // 单极磁石（原版单极磁矿）
-        public const int ItemNaturalCopper = 6180;    // 天然铜：本 MOD 新增，运行时 id = 6180（DocId 45081）
+        // 〔0.8.0〕1002 ↔ 6180 身份对调：1002 = 单质铜（原版铜矿改名），6180 = 黄铜矿（MOD 物品，DocId 45081）。
+        public const int ItemNaturalCopper = 1002;    // 单质铜：原版 1002 改名，出生星「单质铜脉」产物
+        public const int ItemChalcopyrite = 6180;     // 黄铜矿：本 MOD 新增物品，其它星球普通铜脉产物
 
         public const string TableFull = "Full";
         public const string TableSmallMines = "SmallMines";
@@ -155,7 +157,9 @@ namespace DSPMechDawn.Features.Worldgen
 
             if (products != null)
             {
-                int upper = Math.Min(products.Length, (int)EVeinType.Max);
+                // 注意：不要用 (int)EVeinType.Max 截断——`Max` 是哨兵，单质铜脉故意占用 Max 之后空闲的 15，
+                // 数组长度由 PlanetModelingManager.PrepareWorks 按 max(VeinProto.ID)+1 构建（注册后为 16）。
+                int upper = products.Length;
                 for (int t = 1; t < upper; t++)
                 {
                     if (products[t] != rule.ProductId)
@@ -175,6 +179,13 @@ namespace DSPMechDawn.Features.Worldgen
                 }
             }
 
+            if (rule.FallbackVeinType > 0 && rule.FallbackVeinType < (int)EVeinType.Max)
+            {
+                if (rule.ProductId == ItemNaturalCopper)
+                {
+                    Plugin.Log.LogWarning("[Worldgen] 单质铜脉原型未就绪，单质铜回退借用 Copper(2) 外观（产物仍是 1002，名称会是「黄铜矿脉」）。");
+                }
+            }
             if (rule.FallbackVeinType > 0 && rule.FallbackVeinType < (int)EVeinType.Max)
             {
                 type = (EVeinType)rule.FallbackVeinType;

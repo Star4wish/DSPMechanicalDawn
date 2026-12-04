@@ -39,8 +39,8 @@ namespace DSPMechDawn
         internal static int AppliedVeins;
         internal static int MissingFiles;
 
-        /// <summary>原版复用物品的图标（1011：可燃冰 → 陨铁，需换成陨铁外观）。</summary>
-        private static readonly int[] VanillaIconItems = new int[] { 1011 };
+        /// <summary>原版复用物品的图标（1011：可燃冰 → 陨铁；〔0.8.0〕1002：铜矿 → 单质铜）。</summary>
+        private static readonly int[] VanillaIconItems = new int[] { 1011, 1002 };
 
         /// <summary>矿脉图标按「采矿产物 ID」匹配（1011 陨铁矿簇）。</summary>
         private static readonly int[] VeinIconItems = new int[] { 1011 };
@@ -225,7 +225,7 @@ namespace DSPMechDawn
         {
             foreach (Data.RecipeDef def in Data.GeneratedRecipes.NewRecipes)
             {
-                int rid = MechDawnConst.MapRecipeId(def.Id);
+                int rid = def.Id;
                 RecipeProto recipe = LDB.recipes.Select(rid);
                 if (recipe == null || recipe.Results == null || recipe.Results.Length == 0)
                 {

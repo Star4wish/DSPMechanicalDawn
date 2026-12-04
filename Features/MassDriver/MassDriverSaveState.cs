@@ -161,7 +161,9 @@ namespace DSPMechDawn.Features.MassDriver
                     bw.Write(st.CargoItemId > 0 ? st.CargoItemId : 0);
                     bw.Write(st.CargoCount > 0 ? st.CargoCount : 0);
                     bw.Write(st.CargoInc > 0 ? st.CargoInc : 0);
-                    bw.Write(st.SailCount > 0 ? st.SailCount : 0);
+                    // 〔0.5.0〕sailCount 槽位已废弃（帆不再参与发射），改存「累计发射次数」，
+                    // 这样存档格式完全不变、旧档照常可读。
+                    bw.Write(st.LaunchCount > 0 ? st.LaunchCount : 0);
                     bw.Write(st.TargetPlanetId > 0 ? st.TargetPlanetId : 0);
                     bw.Write(st.TargetStationId > 0 ? st.TargetStationId : 0);
                     bw.Write(st.NetMode ? (byte)1 : (byte)0);

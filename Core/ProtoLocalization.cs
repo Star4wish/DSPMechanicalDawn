@@ -223,19 +223,19 @@ namespace DSPMechDawn
         }
 
         /// <summary>
-        /// 〔0.4.1〕个别原型的"稀有资源"语义收尾（第 7 项）：
-        /// 6100 段里的 6180 是地中海的稀有铜矿，引擎的矿脉名来自 VeinProto（与普通铜矿共用），
-        /// 所以这里把物品的「来源」文案固定成「铜矿脉（稀有）」，配合金色图标，让它在 UI 里一眼是稀有资源。
+        /// 〔0.4.1 / 0.5.0 / 0.6.0 更新〕个别原型的"稀有资源"语义收尾（第 7 项）：
+        /// 6100 段里的 1002 是地中海的单质铜（〔0.8.0〕由原版 1002 改名），0.6.0 起出生星使用独立矿脉原型「单质铜脉」（type=15），
+        /// 所以这里把物品的「来源」文案同步成「单质铜脉（稀有）」，配合金色图标，让它在 UI 里一眼是稀有资源。
         /// 直接写 Name/MiningFrom 两个字段（键=文案本身），后续 RefreshTranslation 也只会把它翻成自身。
         /// </summary>
         private static void ApplyFinishes()
         {
             try
             {
-                ItemProto rareCopper = LDB.items != null ? LDB.items.Select(6180) : null;
+                ItemProto rareCopper = LDB.items != null ? LDB.items.Select(1002) : null;
                 if (rareCopper != null)
                 {
-                    const string from = "铜矿脉（稀有）";
+                    const string from = "单质铜脉（稀有）";
                     if (rareCopper.MiningFrom != from)
                     {
                         rareCopper.MiningFrom = from;

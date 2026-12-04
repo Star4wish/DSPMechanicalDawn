@@ -29,6 +29,7 @@ $stage = Join-Path $env:TEMP ('mechdawn-pack-' + [guid]::NewGuid().ToString('N')
 New-Item -ItemType Directory -Force (Join-Path $stage 'Resources\icons') | Out-Null
 Copy-Item $dll $stage
 Copy-Item (Join-Path $mod 'manifest.json') $stage
+if (Test-Path (Join-Path $mod 'icon.png')) { Copy-Item (Join-Path $mod 'icon.png') $stage }
 $srcIcons = Join-Path $mod 'Resources\icons'
 $icons = Get-ChildItem $srcIcons -Filter *.png
 if ($icons.Count -eq 0) { throw "图标目录为空：$srcIcons" }

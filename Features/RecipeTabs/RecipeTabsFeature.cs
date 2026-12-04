@@ -4,31 +4,25 @@ using HarmonyLib;
 namespace DSPMechDawn.Features.RecipeTabs
 {
     /// <summary>
-    /// 合成窗口 4 页签（物品 / 建筑 / 熔炼 / 制造）的特性入口。
+    /// 合成窗口 4 页签（0.5.0，用户第 3 轮 #4）的特性入口：
+    /// 物品 = 制造台配方（排除建筑）/ 建筑 = 只留建筑 / 熔炼 = Type 1+20 / 化工 = Type 2/3/5/8。
     ///
-    /// 设计口径（task-5，Lead 定案）：
-    /// - 第 1/2 页 = 原版配方，**引擎原样填充**，本特性不清理/不重排（issue 3 错位、issue 5 重复由此消失）；
-    /// - 第 3 页「熔炼」= `Type ∈ {Smelt(1), 元素熔炉(20)}` 且 `GridIndex >= 1101` 的全部配方；
-    /// - 第 4 页「制造」= 本 MOD 配方（运行期 ID 8001–8999）里 `Type ∉ {1,20}` 的部分。
-    ///
-    /// 补丁本体在 RecipeTabsPatches.cs（属性式，`PatchAll` 自动挂载）；页签/填充/跳转在 RecipeTabUi.cs。
+    /// 分类、排序、分页实现见 <see cref="RecipeCategoryLayout"/> 与 <see cref="RecipeTabUi"/>；
+    /// 补丁挂载在 RecipeTabsPatches.cs（属性式，`PatchAll` 自动）。
     /// </summary>
     internal static class RecipeTabsFeature
     {
         /// <summary>特性总开关（BepInEx：Features/EnableRecipeTabs，默认开）。</summary>
         internal static bool Enabled = true;
 
-        /// <summary>第 3 页文案（BepInEx：RecipeTabs/SmeltTabLabel，默认「熔炼」）。</summary>
+        /// <summary>第 3 页文案（BepInEx：RecipeTabs/SmeltTabLabel，默认「熔炼」；实际显示走本地化 key）。</summary>
         internal static string SmeltTabLabel = "熔炼";
 
-        /// <summary>第 4 页文案（BepInEx：RecipeTabs/CraftTabLabel，默认「制造」）。</summary>
-        internal static string CraftTabLabel = "制造";
+        /// <summary>7 页文案（BepInEx：RecipeTabs/ChemicalTabLabel，默认「化工」）。</summary>
+        internal static string ChemicalTabLabel = "化工";
 
-        /// <summary>兼容旧配置键名（0.3.x 用过 RecipeTabs/TabLabel）。</summary>
-        internal static string TabLabel
-        {
-            get { return SmeltTabLabel; }
-        }
+        /// <summary>旧键兼容（0.4.1 的「制造」页已撤销，此值仅用于旧配置不被丢弃）。</summary>
+        internal static string CraftTabLabel = "制造";
 
         internal static void Install(Harmony harmony)
         {
@@ -39,28 +33,29 @@ namespace DSPMechDawn.Features.RecipeTabs
                 {
                     Enabled = config.Bind(
                         "Features", "EnableRecipeTabs", true,
-                        "在合成窗口新增「熔炼」「制造」两个标签页：熔炼页集中 Type=Smelt/20 的配方，制造页集中本 MOD 的其它配方；原版两页不再改动。").Value;
-                    string legacy = config.Bind(
-                        "RecipeTabs", "TabLabel", "熔炼",
-                        "（旧键，等价于 SmeltTabLabel）第 3 页「熔炼」的显示文案。").Value;
+                        "合成窗口 4 页签（物品/建筑/熔炼/化工）：按配方类型与产物性质分页，同物品多配方上下相邻。").Value;
                     string smelt = config.Bind(
-                        "RecipeTabs", "SmeltTabLabel", string.IsNullOrEmpty(legacy) ? "熔炼" : legacy,
-                        "第 3 页「熔炼」的显示文案。").Value;
-                    string craft = config.Bind(
+                        "RecipeTabs", "SmeltTabLabel", "熔炼",
+                        "第 3 页「熔炼」的显示文案（仅在本地化缺失时作兜底）。").Value;
+                    string chemical = config.Bind(
+                        "RecipeTabs", "ChemicalTabLabel", "化工",
+                        "第 4 页「化工」的显示文案（仅在本地化缺失时作兜底）。").Value;
+                    config.Bind(
                         "RecipeTabs", "CraftTabLabel", "制造",
-                        "第 4 页「制造」的显示文案。").Value;
+                        "（已废弃）0.4.x 的「制造」页；0.5.0 起制造配方合并进物品/建筑页，此键仅保留兼容。");
                     if (!string.IsNullOrEmpty(smelt))
                     {
                         SmeltTabLabel = smelt;
                     }
-                    if (!string.IsNullOrEmpty(craft))
+                    if (!string.IsNullOrEmpty(chemical))
                     {
-                        CraftTabLabel = craft;
+                        ChemicalTabLabel = chemical;
                     }
                 }
+                RecipeCategoryLayout.RegisterText();
                 Plugin.Log.LogInfo(string.Format(
-                    "[RecipeTabs] 已加载：Enabled={0} 页签=「{1}」「{2}」（克隆原版标签按钮，不新增美术资源；补丁由 PatchAll 挂载）",
-                    Enabled, SmeltTabLabel, CraftTabLabel));
+                    "[RecipeTabs] 已加载（0.5.0 四页签）：Enabled={0} 熔炼=\"{1}\" 化工=\"{2}\"",
+                    Enabled, SmeltTabLabel, ChemicalTabLabel));
             }
             catch (Exception ex)
             {
@@ -76,16 +71,23 @@ namespace DSPMechDawn.Features.RecipeTabs
             }
             try
             {
-                System.Collections.Generic.List<RecipeProto> smelt = SmeltRecipeClassifier.CollectSmelt(false);
-                System.Collections.Generic.List<RecipeProto> craft = SmeltRecipeClassifier.CollectCraft(false);
+                RecipeCategoryLayout.RegisterText();
+                RecipeCategoryLayout.LogClassificationsOnce(true);
+                System.Collections.Generic.List<RecipeProto> items =
+                    RecipeCategoryLayout.Collect(RecipeCategory.Items, false);
+                System.Collections.Generic.List<RecipeProto> buildings =
+                    RecipeCategoryLayout.Collect(RecipeCategory.Buildings, false);
+                System.Collections.Generic.List<RecipeProto> smelt =
+                    RecipeCategoryLayout.Collect(RecipeCategory.Smelt, false);
+                System.Collections.Generic.List<RecipeProto> chemical =
+                    RecipeCategoryLayout.Collect(RecipeCategory.Chemical, false);
                 Plugin.Log.LogInfo(string.Format(
-                    "[RecipeTabs] 页清单：熔炼 {0} 条（Type=1/20 且 GridIndex>=1101）/ 制造 {1} 条（MOD 配方中 Type 非 1/20）；上限 {2} 格/页",
-                    smelt.Count, craft.Count, RecipeTabUi.MaxSlots));
-                if (smelt.Count > RecipeTabUi.MaxSlots || craft.Count > RecipeTabUi.MaxSlots)
+                    "[RecipeTabs] 加载时快照（当前进度，未解锁全量见上方「分类统计」）：物品 {0} / 建筑 {1} / 熔炼 {2} / 化工 {3}（单页 {4} 格，超出自动页内分页）",
+                    items.Count, buildings.Count, smelt.Count, chemical.Count, RecipeCategoryLayout.PageSize));
+                if (items.Count > RecipeCategoryLayout.PageSize || buildings.Count > RecipeCategoryLayout.PageSize
+                    || smelt.Count > RecipeCategoryLayout.PageSize || chemical.Count > RecipeCategoryLayout.PageSize)
                 {
-                    Plugin.Log.LogWarning(string.Format(
-                        "[RecipeTabs] 有页签超过单页 {0} 格（熔炼 {1} / 制造 {2}），超出部分不会显示。",
-                        RecipeTabUi.MaxSlots, smelt.Count, craft.Count));
+                    Plugin.Log.LogInfo("[RecipeTabs] 有页签超过单页容量：已启用页内分页（◀ ▶ + 第 X/Y 页）。");
                 }
             }
             catch (Exception ex)

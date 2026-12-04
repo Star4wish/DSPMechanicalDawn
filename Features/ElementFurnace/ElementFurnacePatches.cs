@@ -100,7 +100,7 @@ namespace DSPMechDawn.Features.ElementFurnace
         /// `UIRecipePicker.Popup(Vector2, Action&lt;RecipeProto&gt;, ERecipeType)` 前缀：
         /// - filter == 20（只有 2713 命中）→ 标记「这是元素熔炉的选择器」，并把过滤器改写成 Smelt；
         ///   第 1 页因此由原版按 `filter == proto.Type` 原生填充全部已解锁 Smelt 配方（§10.4 冶炼层），
-        ///   页②的 14 条专属由 `ElementFurnacePickerLayer` 在 `RefreshIcons` 后置补入。
+        ///   页②的 14 条专属由统一的 `RecipePicker` 页签接管（0.5.0 起：2713 单页签「熔炼」= Type1+20，旧两页补位已停用）。
         /// - 其它 filter（普通电弧熔炉 = Smelt、装配器 = Assemble）→ 清状态，本层完全不介入。
         /// 这是「遗迹在白糖之前能开工」的可 grep 证据行。
         /// </summary>
@@ -136,8 +136,8 @@ namespace DSPMechDawn.Features.ElementFurnace
                     {
                         _loggedPickerOpen = true;
                         Plugin.Log.LogInfo(string.Format(
-                            "[元素熔炉] 2713 配方选择器打开：filter={0} → {1}；页①由原版原生填充 Smelt 层，" +
-                            "页②由本层补 {2} 条 Type={3} 专属（数据层 GridIndex 2xxx）。",
+                            "[元素熔炉] 2713 配方选择器打开：filter={0} → {1}；0.5.0 起统一由 `RecipePicker` 接管为单页签「熔炼」= "
+                            + "Type1（全部冶炼）+ {2} 条 Type={3} 专属（页②补位逻辑已停用）。",
                             originalFilter,
                             rewriteToSmelt ? "Smelt(1)" : "20（ShowSmeltRecipes=false，仅专属层）",
                             ElementFurnaceConsts.SpecExclusiveRecipeIds.Length,

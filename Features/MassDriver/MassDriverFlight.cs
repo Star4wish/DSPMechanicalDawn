@@ -74,15 +74,30 @@ namespace DSPMechDawn.Features.MassDriver
             }
         }
 
-        /// <summary>
-        /// 尝试用飞行包裹交付。返回 true = 已接管（调用方不要再 AddItem）；
-        /// false = 条件不满足（跨星球/容器不可用），调用方走原来的即时交付。
-        /// </summary>
+        /// <summary>兼容旧调用：交付货舱全部货物。</summary>
         internal static bool TryDeliver(PlanetFactory factory, DriverState st, StationComponent target)
         {
-            if (!Enabled || factory == null || st == null || target == null || st.CargoItemId <= 0 || st.CargoCount <= 0)
+            return TryDeliver(factory, st, target, st != null ? st.CargoCount : 0);
+        }
+
+        /// <summary>
+        /// 尝试用飞行包裹交付**指定数量**（0.6.0 · #1：每次发射 = 一个堆叠，只播 **1 个**包裹 = 1 次动画）。
+        /// 返回 true = 已接管（调用方不要再 AddItem）；false = 条件不满足，调用方走即时交付。
+        /// 同一驱动器同时只允许 1 个包裹在飞（严格“一批 1 次动画”）。
+        /// </summary>
+        internal static bool TryDeliver(PlanetFactory factory, DriverState st, StationComponent target, int count)
+        {
+            if (!Enabled || factory == null || st == null || target == null || st.CargoItemId <= 0 || count <= 0)
             {
                 return false;
+            }
+            // 同一驱动器已有包裹在飞 → 直接即时入库，保证“一批只播 1 次”
+            for (int i = 0; i < Packages.Count; i++)
+            {
+                if (Packages[i].EntityId == st.EntityId && Packages[i].PlanetId == factory.planet.id)
+                {
+                    return false;
+                }
             }
             PlanetData planet = factory.planet;
             if (planet == null)
@@ -133,7 +148,7 @@ namespace DSPMechDawn.Features.MassDriver
                 ? Mathf.Clamp((float)(distance / Math.Max(5.0, Speed)), 1.2f, 4.0f)
                 : Mathf.Clamp((float)(distance / Math.Max(5.0, Speed)), 0.6f, 6.0f);
 
-            TrashObject obj = new TrashObject(st.CargoItemId, st.CargoCount, st.CargoInc, startLocal, Quaternion.identity);
+            TrashObject obj = new TrashObject(st.CargoItemId, count, st.CargoInc, startLocal, Quaternion.identity);
             TrashData data = new TrashData
             {
                 uPos = start,
@@ -158,7 +173,7 @@ namespace DSPMechDawn.Features.MassDriver
             {
                 TrashIndex = index,
                 ItemId = st.CargoItemId,
-                Count = st.CargoCount,
+                Count = count,
                 Inc = st.CargoInc,
                 StationId = target.id,
                 PlanetId = planet.id,
@@ -172,7 +187,7 @@ namespace DSPMechDawn.Features.MassDriver
             });
             Plugin.Log.LogInfo(string.Format(
                 "[MassDriver] entity={0} 投递包裹已抛出：{1} x{2} → 塔 station {3}（距离 {4:0} m，飞行 {5:0.0} s）",
-                st.EntityId, MassDriverConsts.ItemName(st.CargoItemId), st.CargoCount, target.id, distance, duration));
+                st.EntityId, MassDriverConsts.ItemName(st.CargoItemId), count, target.id, distance, duration));
             return true;
         }
 

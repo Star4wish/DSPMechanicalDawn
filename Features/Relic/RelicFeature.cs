@@ -300,7 +300,7 @@ namespace DSPMechDawn.Features.Relic
             // ② v0.3.4：旧档遗迹北迁（0.3.3 及更早把遗迹刷在出生点附近；新口径要落在北极点）。
             //    条件：同 ID 实体存在、纬度 < 80°、且该星球上只有 1 座（多座无法安全判定哪座是遗迹）。
             //    处理：删旧实体（不返还物品）→ 清标志位 → 落到下面按极点重新注入。
-            if (TryMigrateRelicToPole(planet, template, flagKey))
+            if (template.MigrateOldToPole && TryMigrateRelicToPole(planet, template, flagKey))
             {
                 return;
             }
@@ -312,7 +312,7 @@ namespace DSPMechDawn.Features.Relic
             }
 
             // 防重复兜底：标志位丢了但星球上已有同 ID 建筑 → 认为注入过，补写标志位（不重复刷）。
-            if (AssumeInjectedIfEntityPresent && EntityAlreadyPresent(planet, template.ProtoId))
+            if (template.AssumeEntityPresent && AssumeInjectedIfEntityPresent && EntityAlreadyPresent(planet, template.ProtoId))
             {
                 RelicSaveFlags.Set(flagKey, planet.id);
                 Plugin.Log.LogInfo(string.Format(

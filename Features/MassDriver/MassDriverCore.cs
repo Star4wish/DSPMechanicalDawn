@@ -28,6 +28,7 @@ namespace DSPMechDawn.Features.MassDriver
         internal int CargoCount;
         internal int CargoInc;
         internal bool LaunchPending;
+        /// <summary>〔0.5.0〕最后一次发射的逻辑 tick（旧语义「待发射开始 tick」已废弃）。</summary>
         internal long LaunchTick;
         internal long ReadyTick;
         internal bool PrevFired;
@@ -35,10 +36,12 @@ namespace DSPMechDawn.Features.MassDriver
         internal long LastStatusLogTick;
         internal int TargetStationId;
         internal int TargetPlanetId;
-        /// <summary>本次发射给原版弹射器指定的太阳帆轨道 ID（0 = 未指定/没有可用轨道）。</summary>
-        internal int OrbitId;
-        /// <summary>轨道选择结果是否已打过日志（避免刷屏）。</summary>
-        internal bool OrbitLogged;
+        /// <summary>〔0.6.0 · #2〕上一次「解析结果」（自动选择时是最近塔；手选时=手选塔）。仅用于显示/日志，不落盘、
+        /// 也不会反过来变成手选（自动模式必须每发重新解析）。</summary>
+        internal int LastResolvedStationId;
+        internal int LastResolvedPlanetId;
+        /// <summary>〔0.5.0 · #11〕累计发射次数（#13 物流总览面板显示；写档时复用已废弃的 sailCount 槽位）。</summary>
+        internal int LaunchCount;
         /// <summary>
         /// 安装坐标系是否已核查（DevConsole/蓝图摆放的 entity.rot 的本地 Y 未必等于地表法线，
         /// 会导致原版 5°–60° 仰角判定失真；见 <see cref="EnsureLocalFrame"/>）。
@@ -92,6 +95,19 @@ namespace DSPMechDawn.Features.MassDriver
         }
 
         /// <summary>按工厂/实体查已注册的运行态（不触发注册，补丁侧用）。</summary>
+        /// <summary>〔0.6.0 · #1〕该 ejector 是否属于我们登记过的 2706（帧级守卫用，O(1)）。</summary>
+        internal static bool IsDriverEjector(int planetId, int entityId)
+        {
+            if (planetId <= 0 || entityId <= 0)
+            {
+                return false;
+            }
+            lock (States)
+            {
+                return States.ContainsKey(KeyOf(planetId, entityId));
+            }
+        }
+
         internal static bool TryGetState(PlanetFactory factory, int entityId, out DriverState state)
         {
             state = null;
@@ -231,67 +247,73 @@ namespace DSPMechDawn.Features.MassDriver
             st.CargoItemId = cargoCount > 0 ? cargoItemId : 0;
             st.CargoCount = cargoCount;
             st.CargoInc = cargoCount > 0 ? (e.CargoInc > 0 ? e.CargoInc : 0) : 0;
-            st.SailCount = ClampInt(e.SailCount, 0, MassDriverConsts.SailBufferMax);
+            // 〔0.5.0〕太阳帆不再参与发射；存档里已废弃的 sailCount 槽位改为承载「累计发射次数」。
+            st.SailCount = 0;
+            st.LaunchCount = ClampInt(e.SailCount, 0, 1000000);
             st.TargetPlanetId = e.TargetPlanetId > 0 ? e.TargetPlanetId : 0;
             st.TargetStationId = e.TargetStationId > 0 ? e.TargetStationId : 0;
-            st.NetMode = e.BrakeMode != 0;
+            st.NetMode = false;
             long readyRemain = ClampInt(e.ReadyTicksRemaining, 0, MassDriverSaveConsts.MaxTicksField);
             st.ReadyTick = now + readyRemain;
             st.StallWarnedShort = false;
             st.StallWarnedLong = false;
-
-            int bulletCount = 0;
-            bool ejectorAlive = TryGetEjectorBulletCount(fs, st, out bulletCount);
-            if (e.LaunchPending != 0 && e.SailCost > 0)
-            {
-                long elapsed = ClampInt(e.LaunchElapsedTicks, 0, MassDriverSaveConsts.MaxTicksField);
-                if (ejectorAlive && bulletCount > 0)
-                {
-                    // 正常情况：原版 ejector 的 bulletCount=1 也由它自己的 Import 恢复了 → 继续等真发射
-                    st.LaunchPending = true;
-                    st.LaunchTick = now - elapsed;
-                    st.SailCost = ClampInt(e.SailCost, 1, MassDriverConsts.SailPerShot);
-                    st.NetTaken = e.NetTaken != 0;
-                    st.NetItemId = e.NetItemId > 0 ? e.NetItemId : 0;
-                    st.NetInc = e.NetInc > 0 ? e.NetInc : 0;
-                }
-                else if (ejectorAlive && bulletCount <= 0)
-                {
-                    // bulletCount 归零 = 原版真的开过火（它只在开火时自减）→ 读档后补交付，不能当"未发射"吞掉
-                    st.LaunchPending = false;
-                    st.SailCost = 0;
-                    st.PendingDeliveryAfterLoad = st.CargoCount > 0;
-                    st.NetTaken = e.NetTaken != 0;
-                    st.NetItemId = e.NetItemId > 0 ? e.NetItemId : 0;
-                    st.NetInc = e.NetInc > 0 ? e.NetInc : 0;
-                }
-                else
-                {
-                    // ejector 组件没了：这 1 张真帆随组件消失，把本次装填的帆按"未消耗"退回缓冲
-                    st.LaunchPending = false;
-                    st.SailCount = ClampInt(st.SailCount + e.SailCost, 0, MassDriverConsts.SailBufferMax);
-                    st.SailCost = 0;
-                }
-            }
-            else
-            {
-                st.LaunchPending = false;
-                st.SailCost = 0;
-            }
-            st.PrevFired = ejectorAlive && fs.ejectorPool[st.EjectorId].fired;
+            // 〔0.5.0〕旧版的「待发射」状态不再存在（现在是即时交付）：直接清掉，货留在货舱里下次照发，
+            // 不补交付（避免读档复制物品），也不扣料。
+            st.LaunchPending = false;
+            st.SailCost = 0;
+            st.NetTaken = false;
+            st.NetItemId = 0;
+            st.NetInc = 0;
+            st.PendingDeliveryAfterLoad = false;
+            st.PrevFired = false;
             st.Status = ClampStatus(e.Status);
+            // 〔0.6.0 · #1〕读档后立刻把 ejector 清成「永不发射太阳帆」（旧档里可能残留
+            // bulletCount=货舱数量 + autoOrbit=true，会打出 300 道帆）。
+            SanitizeEjector(fs, st.EjectorId);
             Plugin.Log.LogInfo(
-                "[MassDriver] entity=" + st.EntityId + " 读档恢复：帆=" + st.SailCount + "/" + MassDriverConsts.SailBufferMax
-                + " 货物=" + MassDriverConsts.ItemName(st.CargoItemId) + " x" + st.CargoCount
+                "[MassDriver] entity=" + st.EntityId + " 读档恢复：货物=" + MassDriverConsts.ItemName(st.CargoItemId)
+                + " x" + st.CargoCount + "（每发 " + MassDriverConsts.ShotStackSize(st.CargoItemId) + "）"
+                + " 已发射=" + st.LaunchCount
                 + " 目标=station " + st.TargetStationId + "@planet " + st.TargetPlanetId
-                + " 模式=" + (st.NetMode ? "减速网(1帆+1网)" : "全帆(20帆)")
                 + " 冷却剩余=" + readyRemain + "tick"
-                + (st.LaunchPending ? (" 待发射(已等 " + ClampInt(e.LaunchElapsedTicks, 0, MassDriverSaveConsts.MaxTicksField) + "tick)") : string.Empty)
-                + (st.PendingDeliveryAfterLoad ? " 待补交付（存档前已真实出膛）" : string.Empty));
+                + (e.LaunchPending != 0 ? "（旧版待发射状态已迁移为即时发射）" : string.Empty));
         }
 
-        private static bool TryGetEjectorBulletCount(FactorySystem fs, DriverState st, out int bulletCount)
+        /// <summary>
+        /// 〔0.6.0 · #1〕把指定 ejector 清成「永不发射太阳帆」：帆数/轨道/自动找轨道/开火动画全部归零。
+        /// 用于读档后立刻纠正旧档残留（避免原版打出 300 道帆光）。幂等、失败安全。
+        /// </summary>
+        private static void SanitizeEjector(FactorySystem fs, int ejectorId)
         {
+            try
+            {
+                if (fs == null || fs.ejectorPool == null || ejectorId <= 0 || ejectorId >= fs.ejectorCursor
+                    || ejectorId >= fs.ejectorPool.Length)
+                {
+                    return;
+                }
+                if (fs.ejectorPool[ejectorId].id != ejectorId)
+                {
+                    return;
+                }
+                ref EjectorComponent ej = ref fs.ejectorPool[ejectorId];
+                ej.bulletCount = 0;
+                ej.bulletInc = 0;
+                ej.orbitId = 0;
+                ej.runtimeOrbitId = 0;
+                ej.findingOrbitId = 0;
+                ej.autoOrbit = false;
+                ej.fired = false;
+                ej.direction = 0;
+                ej.time = 0;
+            }
+            catch (Exception ex)
+            {
+                LogErrorThrottled(_logicTick, "SanitizeEjector", ex);
+            }
+        }
+
+        private static bool TryGetEjectorBulletCount(FactorySystem fs, DriverState st, out int bulletCount)        {
             bulletCount = 0;
             if (fs == null || st == null || st.EjectorId <= 0 || fs.ejectorPool == null)
             {
@@ -358,29 +380,10 @@ namespace DSPMechDawn.Features.MassDriver
             {
                 return true;
             }
-            if (itemId == MassDriverConsts.SolarSailItemId)
-            {
-                InsertSail(st, itemCount, itemInc, out remainInc, out accepted);
-                return true;
-            }
+            // 〔0.5.0 · #11〕不再区分「太阳帆 / 货物」：进 2706 的任何物品都进**货舱**，
+            // 发射时整堆送给目标物流塔。这样减速网（45089/6188）、任意材料都能被分拣器抓入。
             InsertCargo(st, itemId, itemCount, itemInc, out remainInc, out accepted);
             return true;
-        }
-
-        private static void InsertSail(DriverState st, byte itemCount, byte itemInc, out byte remainInc, out int accepted)
-        {
-            remainInc = itemInc;
-            accepted = 0;
-            int space = MassDriverConsts.SailBufferMax - st.SailCount;
-            if (space <= 0)
-            {
-                return;
-            }
-            int take = itemCount < space ? itemCount : space;
-            st.SailCount += take;
-            accepted = take;
-            remainInc = take >= itemCount ? (byte)0 : itemInc;
-            Plugin.Log.LogInfo("[MassDriver] entity=" + st.EntityId + " 帆入库 +" + take + "（" + st.SailCount + "/" + MassDriverConsts.SailBufferMax + "）");
         }
 
         private static void InsertCargo(DriverState st, int itemId, byte itemCount, byte itemInc, out byte remainInc, out int accepted)
@@ -415,6 +418,48 @@ namespace DSPMechDawn.Features.MassDriver
             accepted = take;
             remainInc = take >= itemCount ? (byte)0 : itemInc;
             Plugin.Log.LogInfo("[MassDriver] entity=" + st.EntityId + " 货物入库 " + MassDriverConsts.ItemName(itemId) + " +" + take + "（" + st.CargoCount + "/" + cap + "）");
+        }
+
+        /// <summary>
+        /// 〔0.5.0 · #11〕原版窗口里那格「货舱」（UIEjectorWindow.servingBox）被玩家手动修改
+        /// （拖入物品 / 快速填充 filler / 取出）后，把结果同步回我们的货舱状态。
+        /// 原版在 `OnManualServingContentChange` 里已经把格子的 count/inc 写进了 `ejector.bulletCount/bulletInc`，
+        /// 我们这里按「格子内容 = 我们的货物」重新登记，保证 filler 填多少就能发多少。
+        /// </summary>
+        internal static void ApplyServingBox(PlanetFactory factory, int entityId, int itemId, int count, int inc)
+        {
+            if (factory == null || entityId <= 0)
+            {
+                return;
+            }
+            DriverState st = TryRegister(factory, entityId);
+            if (st == null)
+            {
+                return;
+            }
+            if (count <= 0 || itemId <= 0)
+            {
+                if (st.CargoCount != 0 || st.CargoItemId != 0)
+                {
+                    st.CargoCount = 0;
+                    st.CargoItemId = 0;
+                    st.CargoInc = 0;
+                    Plugin.Log.LogInfo("[MassDriver] entity=" + st.EntityId + " 玩家清空了货舱");
+                }
+                return;
+            }
+            int cap = MassDriverConsts.CargoCapacity(itemId);
+            int n = count > cap ? cap : count;
+            if (st.CargoItemId != itemId || st.CargoCount != n)
+            {
+                st.CargoItemId = itemId;
+                st.CargoCount = n;
+                st.CargoInc = 0;
+                Plugin.Log.LogInfo(
+                    "[MassDriver] entity=" + st.EntityId + " 货舱（来自窗口/快速填充）="
+                    + MassDriverConsts.ItemName(itemId) + " x" + n + "/" + cap
+                    + "，每发 " + MassDriverConsts.ShotStackSize(itemId));
+            }
         }
 
         // ------------------------------------------------------------------
@@ -624,211 +669,153 @@ namespace DSPMechDawn.Features.MassDriver
             st.EjectorId = ejectorId;
             ref EjectorComponent ej = ref fs.ejectorPool[ejectorId];
 
-            // E（真发射排障）：DevConsole/蓝图摆放的 entity.rot，其本地 Y 未必等于地表法线，
-            // 而原版 InternalUpdate 用「本地坐标系里目标方向 y ∈ [5°, 60°]」判定发射窗口，
-            // 坐标系歪了会导致永久 AngleLimit（direction=0/time=0，但 targetState=AngleLimit）。
-            EnsureLocalFrame(factory, st, ref ej);
-
-            // v0.4：首次 Tick 就把原版弹射器落到一条合法太阳帆轨道上。
-            // 实测根因：autoOrbit=true 且 runtimeOrbitId=0 时，InternalUpdate 走
-            //   if (autoOrbit && (!flag || runtimeOrbitId == 0)) { needFindNextOrbit = true; runtimeOrbitId = 0; return; }
-            // 每帧 return，永不充能、永不 fired。改成固定轨道 + autoOrbit=false 后原版走正常充能/发射分支。
-            if (ej.orbitId <= 0)
+            // 〔0.5.0 · #11〕不再依赖原版弹射器的三道门槛（仰角 5°–60° / runtimeOrbitId 必须有效 /
+            // bulletCount>0）。做法：把原版弹射器**永久置于「不会自行开火」的状态**——帆数恒 0、
+            // 不指定轨道、关掉自动找轨道。这样 InternalUpdate 里 `runtimeOrbitId==0 && !needFindNextOrbit`
+            // 的分支只会做动画/冷却，绝不会 AddBullet 或消耗太阳帆；`fired` 仅剩「驱动 11 秒炮口动画」的
+            // 作用，正好给我们当发射的视觉反馈（无任何副作用）。
+            if (ej.bulletCount != 0)
             {
-                int autoOrbitId = ResolveOrbit(factory, 0);
-                if (autoOrbitId > 0)
-                {
-                    ej.autoOrbit = false;
-                    ej.orbitId = autoOrbitId;
-                    ej.findingOrbitId = autoOrbitId;
-                    ej.runtimeOrbitId = autoOrbitId;
-                    if (!st.OrbitLogged)
-                    {
-                        st.OrbitLogged = true;
-                        Plugin.Log.LogInfo(
-                            "[MassDriver] entity=" + st.EntityId + " 首次 Tick 指定发射轨道 orbit=" + autoOrbitId
-                            + "（autoOrbit=false，绕开原版 runtimeOrbitId=0 每帧 return 的死循环）");
-                    }
-                }
-                else if (!ej.autoOrbit)
-                {
-                    ej.autoOrbit = true;
-                    Plugin.Log.LogWarning("[MassDriver] entity=" + st.EntityId + " 找不到可用的太阳帆轨道，回退 autoOrbit=true（会一直等待发射窗口）");
-                }
+                ej.bulletCount = 0;
+                ej.bulletInc = 0;
+            }
+            ej.autoOrbit = false;
+            if (ej.orbitId != 0 || ej.runtimeOrbitId != 0 || ej.findingOrbitId != 0)
+            {
+                ej.orbitId = 0;
+                ej.findingOrbitId = 0;
+                ej.runtimeOrbitId = 0;
             }
 
-            // 读档补交付：存档时那一发已经真实出膛（ejector.bulletCount 归零）但还没来得及交付
+            // 〔0.6.0 · #1〕货舱不再镜像到 ejector 的 bulletCount。
+            // 原因：镜像会把「货舱 300 件」写进 ejector 存档；读档首帧原版先于我们运行，
+            // 若 autoOrbit 残留就会真的把这 300 张帆打出去（= 用户看到的 300 道蓝光）。
+            // 现在 bulletCount 恒 0（帧级守卫 MassDriverEjectorGuard 也会每帧强制清零），
+            // 只保留 bulletId 用作货舱格子的图标；货物数量显示在窗口右栏「货物总数」。
+            int displayCargo = st.CargoItemId > 0 ? st.CargoItemId : MassDriverConsts.SolarSailItemId;
+            if (ej.bulletId != displayCargo)
+            {
+                ej.bulletId = displayCargo;
+            }
+            if (ej.bulletCount != 0)
+            {
+                ej.bulletCount = 0;
+            }
+            if (ej.bulletInc != 0)
+            {
+                ej.bulletInc = 0;
+            }
+
+            // 读档补交付（旧版存档残留；0.5.0 起不再产生新的待补交付）
             if (st.PendingDeliveryAfterLoad)
             {
                 OnLoadedDelivery(factory, st, time);
             }
 
-            bool nowFired = ej.fired;
-            // 真发射的两种证据：
-            //   ① fired 上升沿（原版开火后 fired 保持约 60 tick，必须做上升沿检测）；
-            //   ② 我们只写 bulletCount=1，而原版 InternalUpdate 只在**真正开火**时 bulletCount--，
-            //      所以「待发射中 bulletCount 归零」= 真出膛的硬证据（防止漏检 fired 把真发射误判成超时取消）。
-            bool firedByEdge = st.LaunchPending && nowFired && !st.PrevFired;
-            bool firedByBullet = st.LaunchPending && ej.bulletCount <= 0;
-            if (firedByEdge || firedByBullet)
+            // 〔0.5.0 · #11〕发射 = 一次性、无等待：货舱里有一种货物且够「一个堆叠」就发，发完进冷却。
+            // 不再观察原版 fired / 等炮口动画结束，也不再需要帆；原版动画我们只借用（fired 会自然在 11 秒后
+            // 被原版清掉），不参与任何判定，所以没有「超时取消」这一说了。
+            if (!st.LaunchPending && time >= st.ReadyTick && st.CargoCount > 0)
             {
-                OnFired(factory, st, ref ej, time, firedByBullet && !firedByEdge);
-            }
-            st.PrevFired = nowFired;
-
-            // 诚实化（设计 §12.6「观察真发射」）：等得太久只打明确 warning + 状态标「等待发射窗口/发射受阻」，
-            // 不清弹体、不扣帆、不伪造交付；帆与货物继续留在缓冲里等窗口，或由玩家用取回接口拿回。
-            if (st.LaunchPending)
-            {
-                CheckLaunchStall(factory, st, ref ej, time);
-            }
-
-            if (st.LaunchPending && (time - st.LaunchTick) > MassDriverConfig.LaunchTimeoutTicks)
-            {
-                OnLaunchTimeout(factory, st, ref ej, time);
-            }
-
-            if (!st.LaunchPending && time >= st.ReadyTick && st.CargoCount > 0 && st.SailCount > 0)
-            {
-                // 具体能不能发（帆 20 / 帆 1 + 网）由 TryStartLaunch 判定并给出精确状态
                 TryStartLaunch(factory, st, ref ej, time);
             }
 
             if ((time - st.LastLogTick) >= MassDriverConsts.StatusLogIntervalTicks
-                && (st.SailCount > 0 || st.CargoCount > 0 || st.LaunchPending))
+                && (st.CargoCount > 0 || st.LaunchPending))
             {
                 st.LastLogTick = time;
                 Plugin.Log.LogInfo(
                     "[MassDriver] entity=" + st.EntityId + " 状态=" + st.Status
-                    + " 帆=" + st.SailCount + "/" + MassDriverConsts.SailBufferMax
                     + " 货物=" + MassDriverConsts.ItemName(st.CargoItemId) + " x" + st.CargoCount
-                    + " 上次模式=" + (st.NetMode ? "减速网(1帆+1网)" : "全帆(20帆)")
-                    + " 轨道=" + st.OrbitId
-                    + (st.LaunchPending ? (" 本次成本=帆" + st.SailCost + (st.NetTaken ? "+网1" : string.Empty)) : string.Empty)
-                    + " 下次可发tick=" + st.ReadyTick
-                    + (st.LaunchPending ? (" 发射中(" + (time - st.LaunchTick) + "tick)") : string.Empty));
+                    + "（每发 " + MassDriverConsts.ShotStackSize(st.CargoItemId) + "）"
+                    + " 已发射=" + st.LaunchCount
+                    + " 目标=" + (st.TargetStationId > 0 ? ("station " + st.TargetStationId + "@planet " + st.TargetPlanetId) : "自动")
+                    + " 下次可发tick=" + st.ReadyTick);
             }
         }
 
         /// <summary>
-        /// 发射判定（规格 §12.3 判定顺序的简化版）：
-        ///   1) 找能收货物的同星系 ILS；若网模式可用（帆≥1 且有减速网）优先网模式（1 帆 + 1 网）；
-        ///   2) 否则要求帆≥20 走帆模式；
-        ///   3) 都不满足时只更新状态码（不扣料、不清货）。
+        /// 〔0.5.0 · #11〕发射判定（极简，不再有帆/轨道/俯仰/等待窗口/终点动画）：
+        ///   1) 货舱里有货物，且数量 ≥ 该物品**一个堆叠**（ItemProto.StackSize）；
+        ///   2) 目标塔有效（玩家在下拉里选中的塔优先，未选则取同星系最近的可收塔）且有足够空槽；
+        ///   3) 立即交付「一个堆叠」→ 扣库存 → 进入冷却。
+        /// 任何一步不满足只更新状态码，**不扣料、不清货**。
         /// </summary>
         private static void TryStartLaunch(PlanetFactory factory, DriverState st, ref EjectorComponent ej, long time)
         {
-            int netId = MassDriverConsts.BrakeNetItemId;
-            bool netModePossible = MassDriverConfig.EnableBrakeNet && netId > 0 && st.SailCount >= MassDriverConsts.SailPerShotNetMode;
-
-            StationComponent target = null;
-            bool useNet = false;
-            if (netModePossible)
+            int cargoId = st.CargoItemId;
+            if (cargoId <= 0 || st.CargoCount <= 0)
             {
-                target = FindTargetStation(factory, st, st.CargoItemId, st.CargoCount, true);
-                useNet = target != null;
+                SetStatus(st, MassDriverStatus.WaitCargo, time, "[MassDriver] entity=" + st.EntityId + " 货舱为空");
+                return;
             }
-            if (target == null && st.SailCount >= MassDriverConsts.SailPerShot)
+            int perShot = MassDriverConsts.ShotStackSize(cargoId);
+            if (st.CargoCount < perShot)
             {
-                target = FindTargetStation(factory, st, st.CargoItemId, st.CargoCount, false);
-                useNet = false;
-            }
-            if (target == null)
-            {
-                // 区分失败原因，便于玩家排查（都不扣料）
-                StationComponent anyCargoTarget = FindTargetStation(factory, st, st.CargoItemId, st.CargoCount, false);
-                if (anyCargoTarget == null)
-                {
-                    SetStatus(st, MassDriverStatus.TargetMissing, time,
-                        "[MassDriver] entity=" + st.EntityId + " 无可用目标：需要同星系 ILS 且为 " + MassDriverConsts.ItemName(st.CargoItemId)
-                        + " 预留空槽（余量>=" + st.CargoCount + "）");
-                }
-                else if (netModePossible && st.SailCount < MassDriverConsts.SailPerShot)
-                {
-                    SetStatus(st, MassDriverStatus.NoNet, time,
-                        "[MassDriver] entity=" + st.EntityId + " 目标塔 station " + anyCargoTarget.id + " 没有可用减速网"
-                        + "（" + MassDriverConsts.ItemName(netId) + " count>=1），帆也不足 " + MassDriverConsts.SailPerShot
-                        + "（当前 " + st.SailCount + "）→ 无法发射。请给目标塔补减速网，或喂满 20 帆");
-                }
-                else
-                {
-                    SetStatus(st, MassDriverStatus.WaitSail, time,
-                        "[MassDriver] entity=" + st.EntityId + " 帆不足：需要 " + MassDriverConsts.SailPerShot + " 张太阳帆"
-                        + (MassDriverConfig.EnableBrakeNet && netId > 0 ? "（或用 1 帆 + 目标塔 1 张减速网）" : string.Empty)
-                        + "，当前 " + st.SailCount);
-                }
+                SetStatus(st, MassDriverStatus.WaitCargo, time,
+                    "[MassDriver] entity=" + st.EntityId + " 货物不足一堆叠：" + MassDriverConsts.ItemName(cargoId)
+                    + " " + st.CargoCount + "/" + perShot + "（每次发射 = 该物品一个堆叠）");
                 return;
             }
 
-            // 网模式：先取网再开火（规格建议；这样网在发射期间被玩家搬走也不会导致"打了没减速网"）
-            int takenNetInc = 0;
-            if (useNet)
+            // 〔0.6.0 · #1/#2〕目标解析统一走 ResolveTarget：
+            //   · 手选塔 = 严格使用玩家选中的那座，**绝不替换**成别的塔（修复“指向不正确”）；
+            //   · 自动 = 同星系内「接受当前货物且余量足够」的**最近**物流塔；无候选则不发并提示。
+            bool manual;
+            string why;
+            StationComponent target = ResolveTarget(factory, st, cargoId, perShot, out manual, out why);
+            if (target == null)
             {
-                int takeId = netId;
-                int takeCount = MassDriverConsts.BrakeNetPerShot;
-                target.TakeItem(ref takeId, ref takeCount, out takenNetInc);
-                if (takeId != netId || takeCount != MassDriverConsts.BrakeNetPerShot)
-                {
-                    // 竞态：网在判定后被拿走 → 本次不发，帆不动
-                    SetStatus(st, MassDriverStatus.NoNet, time,
-                        "[MassDriver] entity=" + st.EntityId + " 目标塔 station " + target.id + " 的减速网在发射前被取走，本次取消");
-                    return;
-                }
+                SetStatus(st, manual ? MassDriverStatus.NoSlot : MassDriverStatus.TargetMissing, time,
+                    "[MassDriver] entity=" + st.EntityId + " 目标不可用（" + (manual ? "手选" : "自动选择") + "）：" + why
+                    + "；货物 " + MassDriverConsts.ItemName(cargoId) + " x" + perShot + " 保留在货舱");
+                return;
             }
 
-            int sailCost = useNet ? MassDriverConsts.SailPerShotNetMode : MassDriverConsts.SailPerShot;
-            st.SailCost = sailCost;
-            st.NetMode = useNet;
-            st.NetTaken = useNet;
-            st.NetItemId = useNet ? netId : 0;
-            st.NetInc = useNet ? takenNetInc : 0;
-            st.TargetStationId = target.id;
-            st.TargetPlanetId = target.planetId;
-            st.SailCount -= sailCost;
-            st.LaunchPending = true;
+            int before = st.CargoCount;
+            int added = DeliverCargo(factory, st, target, perShot);
+            if (added <= 0)
+            {
+                SetStatus(st, MassDriverStatus.NoSlot, time,
+                    "[MassDriver] entity=" + st.EntityId + " 交付失败：目标塔 station " + target.id
+                    + " 拒收/已拆，货物保留 " + st.CargoCount);
+                return;
+            }
+
+            // 〔0.6.0 · #2〕自动模式下**不写** TargetStationId（否则下一发会被当成手选、不再重新解析）；
+            // 解析结果只记到 LastResolved*，供 UI/日志显示。
+            st.LastResolvedStationId = target.id;
+            st.LastResolvedPlanetId = target.planetId;
+            if (manual)
+            {
+                st.TargetStationId = target.id;
+                st.TargetPlanetId = target.planetId;
+            }
+            st.ReadyTick = time + MassDriverConfig.IntervalTicks;
+            st.LaunchCount++;
             st.LaunchTick = time;
-            st.StallWarnedShort = false;
-            st.StallWarnedLong = false;
-            st.PendingDeliveryAfterLoad = false;
-            st.Status = MassDriverStatus.Launching;
-            // 只喂 1 张真帆给原版弹射器；其余 19 张是我们的推进剂（已在上面扣除）
-            ej.bulletCount = 1;
-            ej.bulletInc = 0;
-            ej.time = 0;
-            ej.direction = 0;
+            st.LaunchPending = false;
+            st.Status = st.CargoCount > 0 ? MassDriverStatus.WaitWindow : MassDriverStatus.Idle;
 
-            // v0.4：给原版弹射器指定一个合法太阳帆轨道。
-            // 实测 autoOrbit 的自动找轨道窗口太窄（每 30 tick 才试一次，且角度一旦出窗就 runtimeOrbitId=0），
-            // 2706 会永久卡在 runtimeOrbitId=0 / 不充能。固定轨道后原版等窗口出现就会正常充能 firing。
-            int orbit = ResolveOrbit(factory, ej.orbitId);
-            st.OrbitId = orbit;
-            if (orbit > 0)
+            // 〔0.6.0 · #1〕**不再让原版弹射器播帆动画**（用户看到的是 300 道太阳帆蓝光）。
+            // 抛射动画改由 MassDriverFlight 每批生成 1 个货物包裹（见 DeliverCargo）。
+            // 这里强制把 ejector 的动画状态清零，避免存档里残留的 fired/direction 继续播。
+            try
             {
-                ej.autoOrbit = false;
-                ej.orbitId = orbit;
-                ej.findingOrbitId = orbit;
-                ej.runtimeOrbitId = orbit;
-                if (!st.OrbitLogged)
-                {
-                    st.OrbitLogged = true;
-                    Plugin.Log.LogInfo(
-                        "[MassDriver] entity=" + st.EntityId + " 指定发射轨道 orbit=" + orbit
-                        + "（autoOrbit=false，避免原版每 30 tick 重置 runtimeOrbitId 导致永不充能）");
-                }
+                ej.fired = false;
+                ej.direction = 0;
+                ej.time = 0;
             }
-            else if (!st.OrbitLogged)
+            catch
             {
-                st.OrbitLogged = true;
-                Plugin.Log.LogWarning(
-                    "[MassDriver] entity=" + st.EntityId + " 没有可用的太阳帆轨道（swarm 里没有 enabled 轨道且新建失败），本次发射会一直等窗口/超时取消");
             }
 
             Plugin.Log.LogInfo(
-                "[MassDriver] entity=" + st.EntityId + " 装填 1 帆待发：模式=" + (useNet ? "减速网(1帆+1网)" : "全帆(20帆)")
-                + " 货物=" + MassDriverConsts.ItemName(st.CargoItemId) + " x" + st.CargoCount
-                + " 目标=station " + target.id + "@planet " + target.planetId
-                + (useNet ? " 已从目标塔取网 1 张" : string.Empty)
-                + " 剩余帆=" + st.SailCount);
+                "[MassDriver] entity=" + st.EntityId + " 发射 #" + st.LaunchCount + "（目标来源=" + (manual ? "手选" : "自动选择")
+                + "，" + why + "）：货物 " + MassDriverConsts.ItemName(cargoId) + " 交付 " + added + "/" + perShot
+                + "（一个堆叠）→ station " + target.id + "@planet " + target.planetId
+                + "；货舱剩余 " + st.CargoCount + "/" + before
+                + "，下次最早 tick=" + st.ReadyTick);
         }
 
         /// <summary>
@@ -930,41 +917,6 @@ namespace DSPMechDawn.Features.MassDriver
                 + "取消本次发射并退回全部 " + refundSails + " 帆" + (netMode ? " + 减速网已退回目标塔" : string.Empty)
                 + "（不伪造交付，货物仍保留在缓冲）；下次最早 tick=" + st.ReadyTick);
         }
-
-        /// <summary>
-        /// 诚实化（替代 v0.4 的「机械兜底假发射」）：等过 180 / 1800 tick 仍没观测到真发射时，
-        /// 只打明确 warning + 把状态标为「等待发射窗口/发射受阻」；不扣帆、不交付、不清弹体。
-        /// 帆与货物继续留在缓冲里等窗口，或由玩家通过取回接口（PickFrom / devcmd `pick`）拿回。
-        /// </summary>
-        private static void CheckLaunchStall(PlanetFactory factory, DriverState st, ref EjectorComponent ej, long time)
-        {
-            long elapsed = time - st.LaunchTick;
-            bool shortStall = !st.StallWarnedShort
-                && elapsed >= MassDriverConsts.LaunchFallbackTicks
-                && ej.direction == 0
-                && ej.time <= 0;
-            bool longStall = !st.StallWarnedLong && elapsed >= MassDriverConsts.LaunchLongFallbackTicks;
-            if (!shortStall && !longStall)
-            {
-                return;
-            }
-            st.StallWarnedShort |= shortStall;
-            st.StallWarnedLong |= longStall;
-            float power = GetPower(factory, ref ej);
-            st.Status = MassDriverStatus.LaunchBlocked;
-            string reason = shortStall
-                ? (power < 0.1f ? "未开始充能（当前供电不足）" : "未开始充能（发射窗口/仰角/轨道条件不满足）")
-                : "长时间未出膛";
-            Plugin.Log.LogWarning(
-                "[MassDriver] entity=" + st.EntityId + " 装填后 " + elapsed + " tick 仍未观测到真实发射（" + reason + "）："
-                + "保持等待，不扣帆、不伪造交付。power=" + power.ToString("F2")
-                + " 轨道=" + st.OrbitId + " direction=" + ej.direction + " time=" + ej.time + "/" + ej.chargeSpend
-                + " targetState=" + ej.targetState
-                + "；帆=" + st.SailCount + " 货物=" + MassDriverConsts.ItemName(st.CargoItemId) + " x" + st.CargoCount
-                + " 仍保留在缓冲（可用分拣器回抽或 devcmd `pick <entityId>` 取回；超时 "
-                + MassDriverConfig.LaunchTimeoutTicks + " tick 会取消并全额退帆）");
-        }
-
         // ------------------------------------------------------------------
         // v0.4 轨道指定（真发射排障）
         // ------------------------------------------------------------------
@@ -1403,48 +1355,188 @@ namespace DSPMechDawn.Features.MassDriver
         // 货物交付
         // ------------------------------------------------------------------
 
+        /// <summary>
+        /// 〔0.6.0 · #1/#2〕统一目标塔解析（手选 / 自动选择共用，修复“指向不正确”）：
+        ///   · **手选**（`TargetStationId &gt; 0`）：严格返回玩家选中的那座塔；塔被拆/不在本星系/
+        ///     槽位不收该货 → 返回 null + 原因，**绝不替换成别的塔**；
+        ///   · **自动选择**（`TargetStationId == 0`）：在同星系所有星际物流塔里，挑
+        ///     「有该货物槽位且余量足够（接收/需求该货）」的**最近**一座；没有候选返回 null + 原因。
+        /// 手选与自动共用本函数，发射/交付都只用它的结果。
+        /// </summary>
+        internal static StationComponent ResolveTarget(PlanetFactory factory, DriverState st, int itemId, int count,
+            out bool manual, out string reason)
+        {
+            manual = st != null && st.TargetStationId > 0;
+            reason = string.Empty;
+            if (itemId <= 0 || count <= 0)
+            {
+                reason = "没有货物";
+                return null;
+            }
+            if (GameMain.data == null || GameMain.data.galacticTransport == null || GameMain.data.galaxy == null
+                || factory == null || factory.planet == null || factory.planet.star == null)
+            {
+                reason = "物流/星系数据未就绪";
+                return null;
+            }
+            GalacticTransport gt = GameMain.data.galacticTransport;
+            if (gt.stationPool == null)
+            {
+                reason = "物流塔池未就绪";
+                return null;
+            }
+            int starIndex = factory.planet.star.index;
+
+            if (manual)
+            {
+                StationComponent chosen = FindStationById(st.TargetPlanetId, st.TargetStationId);
+                if (chosen == null)
+                {
+                    reason = "选中的物流塔不存在（可能已被拆除）";
+                    return null;
+                }
+                if (chosen.isCollector)
+                {
+                    reason = "选中的是轨道采集器，不能接收货物";
+                    return null;
+                }
+                PlanetData tp = GameMain.data.galaxy.PlanetById(chosen.planetId);
+                if (tp == null || tp.star == null || tp.star.index != starIndex)
+                {
+                    reason = "选中的物流塔不在本星系";
+                    return null;
+                }
+                if (!SlotCanAccept(chosen, itemId, count))
+                {
+                    reason = "选中的物流塔不接受该货物或余量不足（需要 " + count + "）";
+                    return null;
+                }
+                reason = "手选塔 station " + chosen.id + "@planet " + chosen.planetId;
+                return chosen;
+            }
+
+            // 自动选择：同星系、有该货槽位且余量足够的最近塔
+            return ResolveAutoTarget(factory, itemId, count, out reason);
+        }
+
+        /// <summary>
+        /// 〔0.6.0 · #2〕自动选择解析（与 <see cref="ResolveTarget"/> 的自动分支同源，供 UI 判断
+        /// 「自动选择（无可用目标）」）。= 同星系内「接收/需求该货物」的**最近**星际物流塔。
+        /// </summary>
+        internal static StationComponent ResolveAutoTarget(PlanetFactory factory, int itemId, int count, out string reason)
+        {
+            reason = string.Empty;
+            if (itemId <= 0 || count <= 0)
+            {
+                reason = "没有货物";
+                return null;
+            }
+            if (GameMain.data == null || GameMain.data.galacticTransport == null || GameMain.data.galaxy == null
+                || factory == null || factory.planet == null || factory.planet.star == null)
+            {
+                reason = "物流/星系数据未就绪";
+                return null;
+            }
+            GalacticTransport gt = GameMain.data.galacticTransport;
+            if (gt.stationPool == null)
+            {
+                reason = "物流塔池未就绪";
+                return null;
+            }
+            int starIndex = factory.planet.star.index;
+            VectorLF3 origin = factory.planet.uPosition;
+            StationComponent best = null;
+            double bestDistance = double.MaxValue;
+            for (int i = 1; i < gt.stationCursor && i < gt.stationPool.Length; i++)
+            {
+                StationComponent station = gt.stationPool[i];
+                if (station == null || station.id != i || !station.isStellar || station.isCollector)
+                {
+                    continue;
+                }
+                if (!SlotCanAccept(station, itemId, count))
+                {
+                    continue;
+                }
+                PlanetData tp = GameMain.data.galaxy.PlanetById(station.planetId);
+                if (tp == null || tp.star == null || tp.star.index != starIndex)
+                {
+                    continue;
+                }
+                VectorLF3 delta = tp.uPosition - origin;
+                double distance = Math.Sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    best = station;
+                }
+            }
+            if (best == null)
+            {
+                reason = "同星系内没有接受 " + MassDriverConsts.ItemName(itemId) + " x" + count + " 的物流塔";
+                return null;
+            }
+            reason = "自动选择最近塔 station " + best.id + "@planet " + best.planetId;
+            return best;
+        }
+
+        /// <summary>兼容旧调用（读档补交付等）：解析目标后交付货舱里的全部货物。</summary>
         private static int DeliverCargo(PlanetFactory factory, DriverState st)
         {
-            if (st.CargoItemId <= 0 || st.CargoCount <= 0)
+            return DeliverCargo(factory, st, st.CargoCount);
+        }
+
+        /// <summary>兼容旧调用：解析目标后交付指定数量。</summary>
+        private static int DeliverCargo(PlanetFactory factory, DriverState st, int qty)
+        {
+            bool manual;
+            string why;
+            StationComponent target = ResolveTarget(factory, st, st.CargoItemId, qty, out manual, out why);
+            if (target == null)
             {
                 return 0;
             }
-            StationComponent target = FindStationById(st.TargetPlanetId, st.TargetStationId);
-            int added = 0;
-            if (target != null && SlotCanAccept(target, st.CargoItemId, st.CargoCount))
+            return DeliverCargo(factory, st, target, qty);
+        }
+
+        /// <summary>
+        /// 交付指定数量到**已解析的目标塔**（不再做“换一个塔交付”的兜底 —— 那正是“指向不正确”的来源）。
+        /// 〔0.6.0 · #1〕开启货物抛射动画时，每批只生成 **1 个**飞行包裹（MassDriverFlight 内部按驱动器去重），
+        /// 由包裹落地时入库；否则即时 AddItem。
+        /// </summary>
+        private static int DeliverCargo(PlanetFactory factory, DriverState st, StationComponent target, int qty)
+        {
+            if (st.CargoItemId <= 0 || st.CargoCount <= 0 || qty <= 0 || target == null)
             {
-                // 〔0.4.1〕同星球：生成飞行包裹（抛物飞向塔、落点入库）；跨星球/关闭动画时走即时交付。
-                if (MassDriverFlight.TryDeliver(factory, st, target))
-                {
-                    added = st.CargoCount;
-                }
-                else
-                {
-                    added = target.AddItem(st.CargoItemId, st.CargoCount, st.CargoInc);
-                }
+                return 0;
             }
-            if (added <= 0 && !st.NetMode)
+            if (qty > st.CargoCount)
             {
-                // 帆模式才允许"换一个塔交付"；网模式下网是在原目标塔扣的，换塔会让减速网与货物错位
-                StationComponent fallback = FindTargetStation(factory, st, st.CargoItemId, st.CargoCount, false);
-                if (fallback != null && (target == null || fallback.id != target.id))
-                {
-                    target = fallback;
-                    if (SlotCanAccept(target, st.CargoItemId, st.CargoCount))
-                    {
-                        added = target.AddItem(st.CargoItemId, st.CargoCount, st.CargoInc);
-                    }
-                }
+                qty = st.CargoCount;
+            }
+            if (!SlotCanAccept(target, st.CargoItemId, qty))
+            {
+                return 0;
+            }
+            int added;
+            if (MassDriverConfig.FlightAnimation && MassDriverFlight.TryDeliver(factory, st, target, qty))
+            {
+                // 包裹已抛出：库存先扣，落地时由 MassDriverFlight 入库
+                added = qty;
+            }
+            else
+            {
+                added = target.AddItem(st.CargoItemId, qty, st.CargoInc);
             }
             if (added <= 0)
             {
                 Plugin.Log.LogWarning(
-                    "[MassDriver] entity=" + st.EntityId + " 发射后交付失败，货物保留 " + MassDriverConsts.ItemName(st.CargoItemId) + " x" + st.CargoCount
-                    + "（目标站可能已被拆/改配置）");
+                    "[MassDriver] entity=" + st.EntityId + " 交付失败，货物保留 " + MassDriverConsts.ItemName(st.CargoItemId)
+                    + " x" + st.CargoCount + "（目标站可能已被拆/改配置/槽位满）");
                 return 0;
             }
-            st.TargetStationId = target.id;
-            st.TargetPlanetId = target.planetId;
+            st.LastResolvedStationId = target.id;
+            st.LastResolvedPlanetId = target.planetId;
             st.CargoCount -= added;
             st.CargoInc = 0;
             if (st.CargoCount <= 0)
@@ -1453,7 +1545,7 @@ namespace DSPMechDawn.Features.MassDriver
             }
             try
             {
-                // 让物流塔的物流逻辑立刻看到新库存（规格 §12.5 交付后刷新，待实机验证是否必要）
+                // 让物流塔的物流逻辑立刻看到新库存
                 if (GameMain.data != null && GameMain.data.galacticTransport != null)
                 {
                     GameMain.data.galacticTransport.RefreshTraffic();

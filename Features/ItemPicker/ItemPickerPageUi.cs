@@ -2,21 +2,23 @@ using System;
 using System.Collections.Generic;
 using HarmonyLib;
 using UnityEngine;
+using DSPMechDawn.Features.RecipeTabs;
 
 namespace DSPMechDawn.Features.ItemPicker
 {
     /// <summary>
-    /// 物品选择器 `UIItemPicker` 的「MOD」补页（用户第 11 项：物流塔/分拣器的筛选界面看不到本 MOD 物品）。
+    /// 物品选择器 `UIItemPicker` 的「机械黎明」补页（用户第 3 轮 #9；0.5.0 把页签名从「MOD」改为「机械黎明」并做本地化）。
     ///
     /// 【根因（实机 + 反编译确认）】
     /// `UIItemPicker.RefreshIcons`（GameFull.cs:427144）按 `GridIndex / 1000 == currentType` 落格，
-    /// 而 `currentType` 只有原版两个页（1=物品 / 2=建筑）；本 MOD 物品的 GridIndex 是 **4xxx（第 4 页）**，
+    /// 而 `currentType` 只有原版两个页（1=物品 / 2=建筑）；本 MOD 物品的 GridIndex 是 4xxx，
     /// 引擎永远不会把它们画出来 —— 与配方选择器 0.4.0 遇到的是同一类问题。
     ///
     /// 【做法】
-    /// 克隆原版页签按钮，新增第 3 个页签「MOD」（内部页号用 9，避开其它 MOD 已占的 3xxx 段），
-    /// 该页把 MOD 物品（6100–6197 材料 / 2701–2713 建筑）按 (GridIndex, ID) 顺序铺满 14×8；
-    /// 原版两页完全不动。任何异常只降级为「没有 MOD 页」，不影响原版选择器。
+    /// 克隆原版页签按钮，新增第 3 个页签「机械黎明」（内部页号用 9，避开其它 MOD 的 3xxx 段；
+    /// 文案走 CommonAPI 本地化 key `MechDawn_ItemPickerTab`：中「机械黎明」/ 英 "Mechanical Dawn" /
+    /// 法 "Aube Mécanique"，另有 de/es/ja/ko/ru），该页把 MOD 物品（6100–6197 材料 / 2701–2713 建筑）
+    /// 按 (GridIndex, ID) 顺序铺满 14×8；原版两页完全不动。任何异常只降级为「没有 MOD 页」。
     /// </summary>
     internal static class ItemPickerPageUi
     {
@@ -27,7 +29,15 @@ namespace DSPMechDawn.Features.ItemPicker
         /// <summary>MOD 页的内部页号（避开 3xxx 段，防止与其它 MOD 的物品撞页）。</summary>
         internal const int PageMod = 9;
 
-        internal const string TabLabel = "MOD";
+        /// <summary>页签文案（本地化；缺失回退中文「机械黎明」）。</summary>
+        internal static string TabLabel
+        {
+            get
+            {
+                RecipeCategoryLayout.RegisterText();
+                return RecipeCategoryLayout.Translate("MechDawn_ItemPickerTab", "机械黎明");
+            }
+        }
 
         private static readonly AccessTools.FieldRef<UIItemPicker, int> RefCurrentType =
             AccessTools.FieldRefAccess<UIItemPicker, int>("currentType");
@@ -93,6 +103,23 @@ namespace DSPMechDawn.Features.ItemPicker
                         UnityEngine.Object.Destroy(localizer);
                     }
                     text.text = TabLabel;
+                }
+                // 图标：用本 MOD 代表物品（6100 的第一个材料；取不到就保留克隆体原图标）
+                try
+                {
+                    ItemProto modItem = LDB.items != null ? LDB.items.Select(6100) : null;
+                    if (modItem != null && modItem.iconSprite != null && button.transitions != null
+                        && button.transitions.Length > 1)
+                    {
+                        UnityEngine.UI.Image icon = button.transitions[1].target as UnityEngine.UI.Image;
+                        if (icon != null)
+                        {
+                            icon.sprite = modItem.iconSprite;
+                        }
+                    }
+                }
+                catch
+                {
                 }
                 button.highlighted = false;
                 if (button.button != null)

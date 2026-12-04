@@ -16,7 +16,6 @@ C:\WorkWork\DSP MOD\DSPMechanicalDawn\obj\Release\DSP-MechDawn.dll
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\DSP-MechDawn.dll
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_6100.png
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_6101.png
-C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_6102.png
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_6103.png
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_6104.png
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_6105.png
@@ -40,7 +39,6 @@ C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_6133.png
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_6134.png
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_6141.png
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_6142.png
-C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_6144.png
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_6145.png
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_6150.png
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_6153.png
@@ -56,7 +54,6 @@ C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_2711.png
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_2713.png
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_6106.png
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_6108.png
-C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_6114.png
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_6122.png
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_6124.png
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_6132.png
@@ -272,3 +269,8 @@ C:\XCM\DSP MOD\DSPMechanicalDawn\obj\Release\DSP-MechDawn.AssemblyInfoInputs.cac
 C:\XCM\DSP MOD\DSPMechanicalDawn\obj\Release\DSP-MechDawn.AssemblyInfo.cs
 C:\XCM\DSP MOD\DSPMechanicalDawn\obj\Release\DSP-MechDawn.csproj.CoreCompileInputs.cache
 C:\XCM\DSP MOD\DSPMechanicalDawn\obj\Release\DSP-MechDawn.dll
+C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1982.png
+C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_2714.png
+C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1983.png
+C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_1002.png
+C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_6190.png

@@ -1,25 +1,21 @@
 {
   "format": 1,
   "restore": {
-    "C:\\XCM\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj": {}
+    "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj": {}
   },
   "projects": {
-    "C:\\XCM\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj": {
-      "version": "0.4.1",
+    "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj": {
+      "version": "0.8.3",
       "restore": {
-        "projectUniqueName": "C:\\XCM\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
+        "projectUniqueName": "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
         "projectName": "DSP-MechDawn",
-        "projectPath": "C:\\XCM\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
-        "packagesPath": "C:\\XCM\\DSP MOD\\tools\\nuget-packages",
-        "outputPath": "C:\\XCM\\DSP MOD\\DSPMechanicalDawn\\obj\\",
+        "projectPath": "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
+        "packagesPath": "C:\\WorkWork\\DSP MOD\\DSP-MPD-runtime-debug\\tools\\nuget-packages",
+        "outputPath": "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\obj\\",
         "projectStyle": "PackageReference",
-        "fallbackFolders": [
-          "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
-        ],
         "configFilePaths": [
-          "C:\\XCM\\DSP MOD\\DSPMechanicalDawn\\NuGet.Config",
-          "C:\\XCM\\DSP MOD\\tools\\appdata\\NuGet\\NuGet.Config",
-          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
+          "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\NuGet.Config",
+          "C:\\Users\\徐春明\\AppData\\Roaming\\NuGet\\NuGet.Config",
           "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
         ],
         "originalTargetFrameworks": [
@@ -73,7 +69,7 @@
               "version": "[1.0.2, )"
             }
           },
-          "runtimeIdentifierGraphPath": "C:\\XCM\\DSP MOD\\tools\\dotnet-sdk\\sdk\\10.0.401\\RuntimeIdentifierGraph.json"
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.402\\RuntimeIdentifierGraph.json"
         }
       }
     }

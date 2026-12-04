@@ -4,6 +4,6 @@ namespace DSPMechDawn
     {
         public const string PLUGIN_GUID = "DSP-MechDawn";
         public const string PLUGIN_NAME = "DSP-MechDawn";
-        public const string PLUGIN_VERSION = "0.4.1";
+        public const string PLUGIN_VERSION = "0.8.3";
     }
 }

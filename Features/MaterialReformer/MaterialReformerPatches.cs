@@ -62,7 +62,7 @@ namespace DSPMechDawn.Features.MaterialReformer
                         return true;
                     }
                     int accepted;
-                    bool ok = MaterialReformerLogic.TryInsert(__instance, entityId, itemId, itemCount, out accepted);
+                    bool ok = MaterialReformerLogic.TryInsert(__instance, entityId, itemId, itemCount, itemInc, out accepted);
                     __result = ok ? accepted : 0;
                     remainInc = ok ? (byte)0 : itemInc;
                     return false;
@@ -113,7 +113,7 @@ namespace DSPMechDawn.Features.MaterialReformer
                         return true;
                     }
                     int accepted;
-                    bool ok = MaterialReformerLogic.TryInsert(__instance, entityId, itemId, itemCount, out accepted);
+                    bool ok = MaterialReformerLogic.TryInsert(__instance, entityId, itemId, itemCount, itemInc, out accepted);
                     __result = ok ? accepted : 0;
                     remainInc = ok ? (byte)0 : itemInc;
                     return false;

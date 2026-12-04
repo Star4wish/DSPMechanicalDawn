@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using HarmonyLib;
 
 namespace DSPMechDawn.Features.PowerPlants
@@ -33,6 +33,38 @@ namespace DSPMechDawn.Features.PowerPlants
         public const long LightBaseGenPerTick = 300_000_000L;
 
         public static readonly int[] FuelRods = { RodHydrogen, RodDeuteron, RodAntimatter, RodGold };
+
+        /// <summary>
+        /// 〔0.6.0〕运行期解析 2710 的当前模型 ID。
+        /// 0.6.0 起 data 侧把 2710↔2711 的模型互换（设计 §8.2：引擎=原黎明之光模型，反之亦然），
+        /// 因此这里**禁止硬编码 706**，一律以 ItemProto.ModelIndex 为准；解析失败才退回旧常量。
+        /// </summary>
+        internal static int ResolveEngineModelId()
+        {
+            return ResolveModelId(ItemEngine, ModelEngine);
+        }
+
+        /// <summary>〔0.6.0〕运行期解析 2711 的当前模型 ID（见 ResolveEngineModelId）。</summary>
+        internal static int ResolveLightModelId()
+        {
+            return ResolveModelId(ItemLight, ModelLight);
+        }
+
+        private static int ResolveModelId(int itemId, int fallback)
+        {
+            try
+            {
+                ItemProto item = LDB.items.Select(itemId);
+                if (item != null && item.ModelIndex > 0)
+                {
+                    return item.ModelIndex;
+                }
+            }
+            catch
+            {
+            }
+            return fallback;
+        }
 
         /// <summary>燃料棒 → 出力倍率（相对基准档）。与总设计 §11.2/§11.5.2 表一致。</summary>
         public static long TierScale(int itemId)
@@ -93,7 +125,7 @@ namespace DSPMechDawn.Features.PowerPlants
                 DynamicFuelTier = cfg.Bind("Features", "PowerPlants.DynamicFuelTier", true,
                     "按投入的燃料棒动态调整出力（1.8/3.6/7.2/10.8 GW，2711 为 10 倍）。").Value;
                 PoleBuildGuard = cfg.Bind("Features", "PowerPlants.PoleBuildGuard", true,
-                    "2711 仅允许建造在南北极点格点、每极点最多 1 座。").Value;
+                    "2711 仅允许建造在南北极点格点、南北极各最多 1 座（全星球最多 2 座；候选位置由 PoleSnapPatch 在放置预览阶段吸附）。").Value;
 
                 if (!Enabled)
                 {
@@ -144,9 +176,18 @@ namespace DSPMechDawn.Features.PowerPlants
 
             try
             {
-                ApplyPrefabDesc(PowerPlantIds.ModelEngine, "2710 黎明引擎",
+                // 0.6.0：模型 2710↔2711 互换由 data 侧完成，这里按 ItemProto.ModelIndex 运行期解析，
+                // 避免硬编码 706/707 在互换后把引擎参数写到黎明之光模型上。
+                int engineModel = PowerPlantIds.ResolveEngineModelId();
+                int lightModel = PowerPlantIds.ResolveLightModelId();
+                Plugin.Log.LogInfo(string.Format(
+                    "[PowerPlants] 模型解析（0.6.0 互换后）：2710→model {0}，2711→model {1}；" +
+                    "2710 无位置/数量限制（#10/#12），2711 仅极点 + 南北极各 1 座（全星球最多 2 座）+ 预览吸附（#11）",
+                    engineModel, lightModel));
+
+                ApplyPrefabDesc(engineModel, "2710 黎明引擎",
                     PowerPlantIds.EngineBaseGenPerTick, PowerPlantIds.ItemEngine);
-                ApplyPrefabDesc(PowerPlantIds.ModelLight, "2711 黎明之光",
+                ApplyPrefabDesc(lightModel, "2711 黎明之光",
                     PowerPlantIds.LightBaseGenPerTick, PowerPlantIds.ItemLight);
             }
             catch (Exception ex)

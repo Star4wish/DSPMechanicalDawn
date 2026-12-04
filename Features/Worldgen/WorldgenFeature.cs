@@ -41,7 +41,7 @@ namespace DSPMechDawn.Features.Worldgen
         /// <summary>本次 CreateGalaxy 是否由「读取存档」触发（DSPGame.LoadFile 非空）。</summary>
         private static volatile bool _isSaveLoad;
 
-        /// <summary>已注入标记：天然铜（6180）是本 MOD 独有产物，原版矿脉永远不会出现它。</summary>
+        /// <summary>已注入标记：单质铜（1002）只由 MOD 在出生星注入的「单质铜脉」产出，原版矿脉不会生成它。</summary>
         private const int InjectionMarkerProductId = WorldgenRules.ItemNaturalCopper;
         private const int MaxInjectionAttempts = 3;
 
@@ -126,12 +126,37 @@ namespace DSPMechDawn.Features.Worldgen
                     "自动判定依据之一：主题的 PlanetType = Ocean（引擎侧「地中海类型」= Ocean 星球）。").Value;
                 int rareVeinMinType = cfg.Bind("Features", "Worldgen.RareVeinMinType", (int)EVeinType.Fireice,
                     "稀有矿脉的类型下限（EVeinType 数值）：>=8（Fireice）为原版珍奇矿；普通矿 Iron=1..Oil=7 永不删除。").Value;
-                string rareVeinProducts = cfg.Bind("Features", "Worldgen.RareVeinProducts", "1011,1012,1013,1014,1016,6180",
-                    "按产物 item 判定稀有矿（设计 §6.2 的 6 种：陨铁/金伯利/分形硅/光栅石/单极磁石/天然铜）；与类型判定取并集。").Value;
+                string rareVeinProducts = cfg.Bind("Features", "Worldgen.RareVeinProducts", "1011,1012,1013,1014,1016,1002",
+                    "按产物 item 判定稀有矿（设计 §6.2 的 6 种：陨铁/金伯利/分形硅/光栅石/单极磁石/单质铜）；与类型判定取并集。").Value;
+                // 〔0.8.0〕1002/6180 身份对调：旧配置（默认值里还是 6180）自动迁移到新默认值，避免旧 cfg 把单质铜判成非稀有矿。
+                if (rareVeinProducts != null && rareVeinProducts.Replace(" ", "").Replace("，", ",") == "1011,1012,1013,1014,1016,6180")
+                {
+                    rareVeinProducts = "1011,1012,1013,1014,1016,1002";
+                    Plugin.Log.LogInfo("[Worldgen] RareVeinProducts 旧默认值（6180）已迁移为 1002（单质铜）。");
+                }
                 string mediterraneanNameKeywords = cfg.Bind("Features", "Worldgen.MediterraneanNameKeywords", "地中海,mediterranean",
                     "主题名关键词（DisplayName/Name/SID 任一命中即视为地中海类型）。").Value;
                 RareVeinPolicy.Configure(onlyMediterraneanRareVeins, rareVeinMinType, mediterraneanByDistribute,
                     mediterraneanByPlanetType, mediterraneanThemes, rareVeinProducts, mediterraneanNameKeywords);
+
+                // ---- #16 矿脉显示名（用户第 3 轮反馈）：原版矿脉名 → 设计口径新矿名，中英双语 ----
+                bool renameVeinNames = cfg.Bind("Features", "Worldgen.RenameVeinNames", true,
+                    "#16：把矿簇悬浮名里的原版矿脉名（铁矿脉/铜矿脉/硅矿脉/钛矿脉/石矿脉/煤矿脉）改成设计口径" +
+                    "（磁铁矿脉/黄铜矿脉/硅石矿脉/钛铁矿脉/石灰岩脉/烟煤矿脉），运行时改 VeinProto 本地化译文，中英双语。").Value;
+                VeinNaming.Configure(renameVeinNames, Verbose);
+                if (renameVeinNames)
+                {
+                    Plugin.Log.LogInfo("[Worldgen] 矿脉改名（#16）：" + VeinNaming.DescribeMapping());
+                }
+
+                // 开发取证开关（默认关；只影响 `veins` 诊断命令的行为，不影响游戏逻辑）。
+                bool veinFrame = cfg.Bind("Dev", "VeinDiagFrame", false,
+                    "开发取证：`veins` 命令把机甲送到矿簇旁并打开 UIVeinDetail 悬浮标签（无人值守截图用）。").Value;
+                bool veinLangProbe = cfg.Bind("Dev", "VeinDiagLanguageProbe", false,
+                    "开发取证：`veins` 命令临时切到英文打印矿名再切回中文（#16 双语取证）。").Value;
+                int veinFrameGroup = cfg.Bind("Dev", "VeinDiagGroup", -1,
+                    "开发取证：`veins` 取景用的矿组 index（-1 = 自动挑 1002 单质铜矿组）。").Value;
+                VeinDiag.Configure(veinFrame, veinLangProbe, veinFrameGroup);
 
                 if (!Enabled)
                 {
@@ -311,6 +336,18 @@ namespace DSPMechDawn.Features.Worldgen
                         }
                     }
                 }
+
+                // #8（0.6.0）：新增「单质铜脉」独立矿脉原型（type=15，克隆 Copper 模型/图标，〔0.8.0〕产物=1002 单质铜）。
+                // 必须在 PlanetModelingManager.PrepareWorks 之前注册，PrepareWorks 才会按 16 个原型构建
+                // veinProducts/veinModelIndexs/veinModelCounts/veinProtos（见 NativeCopperVein.cs）。
+                NativeCopperVein.InstallPatches(harmony);
+                Plugin.Log.LogInfo("[Worldgen] 单质铜脉原型：" + NativeCopperVein.Describe());
+
+                // #16：矿脉显示名补丁（VeinProto.RefreshTranslation 后置 + 切语言后置）。
+                // 放在最后挂：此时 LDB/ProtoLocalization 尚未跑，后置会在 ProtoLocalization.RefreshVeins 时逐条落地。
+                VeinNaming.InstallPatches(harmony);
+                // #8 取景辅助：`veins` 取景时临时打开矿脉标签（UIGame.dfVeinOn），30 秒后自动还原。
+                VeinDiag.InstallPatches(harmony);
 
                 Plugin.Log.LogInfo(string.Format(
                     "[Worldgen] 补丁已应用：UniverseGen.CreateGalaxy + PlanetData.SummarizeVeinGroups{0}{1}。",
@@ -590,7 +627,7 @@ namespace DSPMechDawn.Features.Worldgen
             }
         }
 
-        /// <summary>veinPool 里是否已有本 MOD 独有的矿脉产物（天然铜 6180）。</summary>
+        /// <summary>veinPool 里是否已有本 MOD 独有的矿脉产物（单质铜 1002）。</summary>
         private static bool HasInjectionMarker(PlanetRawData raw)
         {
             int cursor = raw.veinCursor;

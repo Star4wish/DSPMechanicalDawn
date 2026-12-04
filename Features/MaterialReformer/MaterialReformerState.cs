@@ -42,6 +42,73 @@ namespace DSPMechDawn.Features.MaterialReformer
         internal int InputTotal;
         internal int OutputTotal;
 
+        /// <summary>〔0.5.0 #12〕输入缓冲里"涂过增产剂"的件数（按物品 ID；消费时优先扣这部分）。</summary>
+        internal readonly Dictionary<int, int> SprayedCount = new Dictionary<int, int>();
+
+        /// <summary>〔0.5.0 #12〕对应物品累计的增产剂点数（用于算该物品的平均增产剂等级）。</summary>
+        internal readonly Dictionary<int, int> SprayedIncSum = new Dictionary<int, int>();
+
+        /// <summary>某物品当前的平均增产剂等级（0 = 未涂；1..10）。</summary>
+        internal int GetSprayedLevel(int itemId)
+        {
+            int count;
+            if (!SprayedCount.TryGetValue(itemId, out count) || count <= 0)
+            {
+                return 0;
+            }
+            int sum;
+            if (!SprayedIncSum.TryGetValue(itemId, out sum) || sum <= 0)
+            {
+                return 0;
+            }
+            int level = (sum + count - 1) / count; // 向上取整，保守取平均等级
+            if (level < 0)
+            {
+                return 0;
+            }
+            return level > MaterialReformerConsts.ProliferatorMaxLevel
+                ? MaterialReformerConsts.ProliferatorMaxLevel
+                : level;
+        }
+
+        /// <summary>记录一批"涂过增产剂"的来料（itemInc = 该批物品的增产剂点数）。</summary>
+        internal void AddSprayed(int itemId, int itemCount, int itemInc)
+        {
+            if (itemId <= 0 || itemCount <= 0 || itemInc <= 0)
+            {
+                return;
+            }
+            SprayedCount[itemId] = (SprayedCount.TryGetValue(itemId, out int c) ? c : 0) + itemCount;
+            SprayedIncSum[itemId] = (SprayedIncSum.TryGetValue(itemId, out int s) ? s : 0) + itemInc * itemCount;
+        }
+
+        /// <summary>消费 1 件某物品时同步扣减增产剂追踪（若该件是涂过的）。</summary>
+        internal void ConsumeSprayed(int itemId, int usedLevel)
+        {
+            int count;
+            if (!SprayedCount.TryGetValue(itemId, out count) || count <= 0)
+            {
+                return;
+            }
+            int sum = SprayedIncSum.TryGetValue(itemId, out int s) ? s : 0;
+            count--;
+            sum -= usedLevel;
+            if (sum < 0)
+            {
+                sum = 0;
+            }
+            if (count <= 0)
+            {
+                SprayedCount.Remove(itemId);
+                SprayedIncSum.Remove(itemId);
+            }
+            else
+            {
+                SprayedCount[itemId] = count;
+                SprayedIncSum[itemId] = sum;
+            }
+        }
+
         /// <summary>黎明核心余量（0..CoreCapacity）。</summary>
         internal int CoreCount;
 
@@ -85,6 +152,8 @@ namespace DSPMechDawn.Features.MaterialReformer
         {
             Input.Clear();
             Output.Clear();
+            SprayedCount.Clear();
+            SprayedIncSum.Clear();
             InputTotal = 0;
             OutputTotal = 0;
             CoreCount = 0;
@@ -226,8 +295,10 @@ namespace DSPMechDawn.Features.MaterialReformer
     ///   version(1) | count(4) | count × {
     ///     entityId(4) core(4) progress(4) lastIn(4) lastOut(4)
     ///     inputCount(4) inputCount × (itemId(4) count(4))
-    ///     outputCount(4) outputCount × (itemId(4) count(4)) }
-    /// count = -1 表示「本工厂没有物质重组炉状态」（区分空段与无段）。
+    ///     outputCount(4) outputCount × (itemId(4) count(4))
+    ///     [v2+] sprayedCount(4) sprayedCount × (itemId(4) count(4))
+    ///     [v2+] sprayedIncCount(4) sprayedIncCount × (itemId(4) incSum(4)) }
+    /// count = -1 表示「本工厂没有物质重组炉状态」（区分空段与无段）；v1 旧档缺少最后两组字段，按空处理。
     /// </summary>
     internal static class MaterialReformerSave
     {
@@ -259,6 +330,9 @@ namespace DSPMechDawn.Features.MaterialReformer
                 w.Write(state.LastOutputId);
                 WriteDict(w, state.Input);
                 WriteDict(w, state.Output);
+                // 〔0.5.0〕v2：增产剂追踪（涂过的件数 + 累计点数），旧档读取时为空。
+                WriteDict(w, state.SprayedCount);
+                WriteDict(w, state.SprayedIncSum);
             }
         }
 
@@ -282,7 +356,7 @@ namespace DSPMechDawn.Features.MaterialReformer
                     return false;
                 }
                 byte version = r.ReadByte();
-                if (version != MaterialReformerConsts.SaveVersion)
+                if (version < MaterialReformerConsts.SaveVersionMin || version > MaterialReformerConsts.SaveVersion)
                 {
                     reason = "段版本不匹配：" + version;
                     return false;
@@ -319,6 +393,11 @@ namespace DSPMechDawn.Features.MaterialReformer
                     state.LastOutputId = r.ReadInt32();
                     ReadDict(r, state.Input, MaterialReformerConfig.InputCapacity);
                     ReadDict(r, state.Output, MaterialReformerConfig.OutputCapacity);
+                    if (version >= 2)
+                    {
+                        ReadDict(r, state.SprayedCount, MaterialReformerConfig.InputCapacity);
+                        ReadDict(r, state.SprayedIncSum, MaterialReformerConfig.InputCapacity * MaterialReformerConsts.ProliferatorMaxLevel);
+                    }
                     state.RecomputeTotals();
                     state.Accumulator = 0;
                     state.LastTickTime = -1;

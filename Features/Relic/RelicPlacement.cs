@@ -133,29 +133,56 @@ namespace DSPMechDawn.Features.Relic
             t1.Normalize();
             Vector3 t2 = Vector3.Cross(t1, baseDir).normalized;
 
+            // 0.8.3：若模板指定锚点建筑（如 2705），优先在它附近 8 m 环带选点。
+            Vector3 anchorPos = Vector3.zero;
+            bool hasAnchor = t.AnchorProtoId > 0 && TryFindAnchor(planet.factory, t.AnchorProtoId, out anchorPos);
+            int anchorAttempts = hasAnchor ? 80 : 0;
+            Vector3 anchorDir = hasAnchor ? anchorPos.normalized : Vector3.zero;
+            Vector3 anchorT1 = Vector3.zero;
+            Vector3 anchorT2 = Vector3.zero;
+            if (hasAnchor)
+            {
+                anchorT1 = Vector3.Cross(anchorDir, Vector3.up);
+                if (anchorT1.sqrMagnitude < 1e-4f)
+                {
+                    anchorT1 = Vector3.Cross(anchorDir, Vector3.right);
+                }
+                anchorT1.Normalize();
+                anchorT2 = Vector3.Cross(anchorT1, anchorDir).normalized;
+            }
+
             float bestHeight = 0f;
             int attempts = 0;
-            int total = PoleAttempts + MaxAttempts;
+            int total = anchorAttempts + PoleAttempts + MaxAttempts;
             for (int a = 0; a < total; a++)
             {
                 Vector3 center;
                 Vector3 basis1;
                 Vector3 basis2;
                 float ring;
-                if (a < PoleAttempts)
+                if (a < anchorAttempts)
                 {
+                    // 锚点周围：8 m 起、每 8 个候选外扩 0.8 m；ring 是球心角（弧度）。
+                    center = anchorDir;
+                    basis1 = anchorT1;
+                    basis2 = anchorT2;
+                    ring = (8f + 0.8f * (a / 8)) / Mathf.Max(1f, planet.realRadius);
+                }
+                else if (a < anchorAttempts + PoleAttempts)
+                {
+                    int pa = a - anchorAttempts;
                     // 候选 0 = 极点本身；其后按 0.004 + 0.0016·i 弧度的半径螺旋扩散（最大约 8.4°）。
                     center = poleDir;
                     basis1 = poleT1;
                     basis2 = poleT2;
-                    ring = (a == 0) ? 0f : (0.004f + 0.0016f * a);
+                    ring = (pa == 0) ? 0f : (0.004f + 0.0016f * pa);
                 }
                 else
                 {
                     center = baseDir;
                     basis1 = t1;
                     basis2 = t2;
-                    int k = a - PoleAttempts;
+                    int k = a - anchorAttempts - PoleAttempts;
                     ring = 0.03f + 0.02f * (k / 10);
                 }
 
@@ -231,6 +258,7 @@ namespace DSPMechDawn.Features.Relic
                 }
                 if (eid > 0)
                 {
+                    TryFillStorage(planet, eid, t);
                     // v0.3.5（用户第 2 轮反馈第 8 项）：注入发生在 stage 8「建模 + GPU buffer 同步」之后，
                     // 引擎的 stage 4 建模循环永远看不到这个新实体 —— 必须显式补建显示端，否则实体在、模型不渲染。
                     // 根因见 RelicDisplay.cs 头注释（GameFull.cs:551120-551208 / :209093）。
@@ -265,6 +293,96 @@ namespace DSPMechDawn.Features.Relic
                 reason += string.Format("（最佳候选高度 {0:F2}，realRadius={1:F2}）", bestHeight, planet.realRadius);
             }
             return 0;
+        }
+
+        /// <summary>按 protoId 找锚点实体位置（已建成/预建造都算）。</summary>
+        private static bool TryFindAnchor(PlanetFactory factory, int protoId, out Vector3 pos)
+        {
+            pos = Vector3.zero;
+            if (factory == null || protoId <= 0)
+            {
+                return false;
+            }
+            try
+            {
+                if (factory.entityPool != null)
+                {
+                    int n = Mathf.Min(factory.entityCursor, factory.entityPool.Length);
+                    for (int i = 1; i < n; i++)
+                    {
+                        if (factory.entityPool[i].id != i || factory.entityPool[i].protoId != protoId)
+                        {
+                            continue;
+                        }
+                        pos = factory.entityPool[i].pos;
+                        return true;
+                    }
+                }
+                if (factory.prebuildPool != null)
+                {
+                    int n = Mathf.Min(factory.prebuildCursor, factory.prebuildPool.Length);
+                    for (int i = 1; i < n; i++)
+                    {
+                        if (factory.prebuildPool[i].id != i || factory.prebuildPool[i].protoId != protoId)
+                        {
+                            continue;
+                        }
+                        pos = factory.prebuildPool[i].pos;
+                        return true;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[Relic] 查找锚点建筑异常（退回极点）：" + ex.Message);
+            }
+            return false;
+        }
+
+        /// <summary>给仓库类遗迹写入初始物品（0.8.3：极寒冻土小仓库放 100 黎明之种）。</summary>
+        private static void TryFillStorage(PlanetData planet, int eid, RuinTemplate t)
+        {
+            if (t == null || t.StorageItemId <= 0 || t.StorageItemCount <= 0)
+            {
+                return;
+            }
+            try
+            {
+                EntityData entity = planet.factory.entityPool[eid];
+                StorageComponent storage = null;
+                if (entity.storageId > 0)
+                {
+                    storage = planet.factory.factoryStorage.storagePool[entity.storageId];
+                }
+                if (storage == null && planet.factory.factoryStorage.storagePool != null)
+                {
+                    // 兜底：部分 prefab 的 EntityData.storageId 可能为 0，按 entityId 反查仓储组件。
+                    StorageComponent[] pool = planet.factory.factoryStorage.storagePool;
+                    for (int i = 1; i < planet.factory.factoryStorage.storageCursor && i < pool.Length; i++)
+                    {
+                        if (pool[i] != null && pool[i].entityId == eid)
+                        {
+                            storage = pool[i];
+                            break;
+                        }
+                    }
+                }
+                if (storage == null)
+                {
+                    Plugin.Log.LogWarning(string.Format("[Relic] {0}：eid={1} 找不到 StorageComponent，仓储未填充。", t.Label, eid));
+                    return;
+                }
+                int remainInc;
+                int added = storage.AddItem(t.StorageItemId, t.StorageItemCount, 0, out remainInc);
+                storage.NotifyStorageChange();
+                Plugin.Log.LogInfo(string.Format(
+                    "[Relic] {0}：eid={1} storageId={2} 已放入物品 {3} ×{4}（剩余未放入 {5}）",
+                    t.Label, eid, entity.storageId, t.StorageItemId, added, t.StorageItemCount - added));
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[Relic] 填充仓库物品失败（遗迹本身保留）：" + ex.Message);
+            }
         }
 
         /// <summary>

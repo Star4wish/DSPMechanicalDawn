@@ -39,7 +39,9 @@ namespace DSPMechDawn.Data
         internal static readonly RenameDef[] Renames = new RenameDef[]
         {
             new RenameDef { ItemId = 1001, OldKey = "铁矿", En = "Magnetite", Cn = "磁铁矿" },
-            new RenameDef { ItemId = 1002, OldKey = "铜矿", En = "Chalcopyrite", Cn = "黄铜矿" },
+            // 〔0.8.0〕原生铜铜矿身份对调：原版 1002 改为「单质铜 / Native Copper」，
+            // 黄铜矿改用 MOD 物品 6180（见 GeneratedItems/GeneratedText 45081）。
+            new RenameDef { ItemId = 1002, OldKey = "铜矿", En = "Native Copper", Cn = "单质铜" },
             new RenameDef { ItemId = 1003, OldKey = "硅石", En = "Silica", Cn = "硅石" },
             new RenameDef { ItemId = 1004, OldKey = "钛石", En = "Ilmenite", Cn = "钛铁矿" },
             new RenameDef { ItemId = 1005, OldKey = "石矿", En = "Limestone", Cn = "石灰岩" },
@@ -55,6 +57,7 @@ namespace DSPMechDawn.Data
                 ClearFuel = true,
             },
             new RenameDef { ItemId = 1016, OldKey = "单极磁石", En = "Unipolar Magnet", Cn = "单极磁石" },
+            new RenameDef { ItemId = 2308, OldKey = "原油精炼厂", En = "Refinery", Cn = "精炼厂" },
         };
 
         /// <summary>按原版物品 ID 找改名条目（找不到返回 false）。</summary>

@@ -8,6 +8,7 @@ using BepInEx.Configuration;
 using DSPMechDawn.Data;
 using DSPMechDawn.Features.RecipePicker;
 using DSPMechDawn.Features.RecipeTabs;
+using DSPMechDawn.Features.DroneMiningBase;
 using DSPMechDawn.Features.Relic;
 using UnityEngine;
 using DSPMechDawn.Features.MassDriver;
@@ -674,6 +675,95 @@ namespace DSPMechDawn
             }
             output.AppendLine("  本星球没有 2706 质量驱动器");
         }
+        /// <summary>打开无人机采矿基站的原版战场分析基站窗口（按实体 id 或自动找本星球第一座 2714）。</summary>
+        private static void OpenBattleBaseWindow(string[] parts, StringBuilder output)
+        {
+            if (UIRoot.instance == null || UIRoot.instance.uiGame == null || UIRoot.instance.uiGame.battleBaseWindow == null)
+            {
+                output.AppendLine("  游戏 UI 未就绪（先进入游戏）");
+                return;
+            }
+            if (GameMain.localPlanet == null || GameMain.localPlanet.factory == null)
+            {
+                output.AppendLine("  当前不在地面星球");
+                return;
+            }
+            PlanetFactory factory = GameMain.localPlanet.factory;
+            int entityId = 0;
+            if (parts.Length > 1)
+            {
+                int.TryParse(parts[1], out entityId);
+            }
+            if (entityId <= 0)
+            {
+                for (int i = 1; i < factory.entityCursor; i++)
+                {
+                    EntityData e = factory.entityPool[i];
+                    if (e.id == i && e.protoId == (short)Features.DroneMiningBase.DroneMiningBaseConsts.ItemId && e.battleBaseId > 0)
+                    {
+                        entityId = i;
+                        break;
+                    }
+                }
+            }
+            if (entityId <= 0)
+            {
+                output.AppendLine("  本星球没有无人机采矿基站（2714）");
+                return;
+            }
+            int baseId = factory.entityPool[entityId].battleBaseId;
+            if (baseId <= 0)
+            {
+                output.AppendLine("  实体 " + entityId + " 没有战斗基地组件（battleBaseId=0）");
+                return;
+            }
+            try
+            {
+                UIBattleBaseWindow window = UIRoot.instance.uiGame.battleBaseWindow;
+                window.battleBaseId = baseId;
+                window._Open();
+                output.AppendLine(string.Format("  已打开无人机采矿基站窗口：eid={0} battleBaseId={1}", entityId, baseId));
+            }
+            catch (Exception ex)
+            {
+                output.AppendLine("  打开基站窗口失败：" + ex.Message);
+            }
+        }
+
+        /// <summary>关闭可能互相遮挡的窗口（合成器/物品选择器/质量驱动器），便于单独截图取证。</summary>
+        private static void CloseUi(StringBuilder output)
+        {
+            if (UIRoot.instance == null || UIRoot.instance.uiGame == null)
+            {
+                output.AppendLine("  游戏 UI 未就绪");
+                return;
+            }
+            try
+            {
+                var ui = UIRoot.instance.uiGame;
+                if (ui.replicator != null && ui.replicator.active)
+                {
+                    ui.replicator._Close();
+                    output.AppendLine("  已关闭合成器窗口");
+                }
+                if (ui.itemPicker != null && ui.itemPicker.active)
+                {
+                    ui.itemPicker._Close();
+                    output.AppendLine("  已关闭物品选择器");
+                }
+                if (ui.ejectorWindow != null && ui.ejectorWindow.active)
+                {
+                    ui.ejectorWindow._Close();
+                    output.AppendLine("  已关闭质量驱动器窗口");
+                }
+                output.AppendLine("  closeui 完成");
+            }
+            catch (Exception ex)
+            {
+                output.AppendLine("  closeui 失败：" + ex.Message);
+            }
+        }
+
         private static void OpenUi(string[] parts, StringBuilder output)
         {
             if (UIRoot.instance == null || UIRoot.instance.uiGame == null)
@@ -747,6 +837,77 @@ namespace DSPMechDawn
                     def.Id, item.name, type, total, visible));
             }
             output.AppendLine("  说明〔0.4.0〕：2701–2704 已删除（仅保留 BuildIndex=0 旧档兼容壳，type 应为 0）；2705→21 物质重组炉；2713→20 元素熔炉；配方已并入原版制造台(4)/熔炉(1)/化工厂(2)");
+        }
+
+        /// <summary>建造菜单分类/槽位自检：分类名、占用槽位、空闲槽、BuildBarTool 第二行伪位、本 MOD 建筑 BuildIndex。</summary>
+        private static void DumpBuildMenu(StringBuilder output)
+        {
+            try
+            {
+                if (UIRoot.instance == null || UIRoot.instance.uiGame == null || UIRoot.instance.uiGame.buildMenu == null)
+                {
+                    output.AppendLine("  建造菜单未就绪（先进入游戏）");
+                    return;
+                }
+                UIBuildMenu menu = UIRoot.instance.uiGame.buildMenu;
+                FieldInfo protosField = AccessTools.Field(typeof(UIBuildMenu), "protos");
+                ItemProto[,] protos = protosField != null ? (protosField.GetValue(null) as ItemProto[,]) : null;
+                output.AppendLine("  [建造菜单分类]（BuildIndex = 分类*100 + 槽位 0..12；UI 只认槽位<=12）");
+                for (int cat = 1; cat < menu.categoryTips.Length && cat <= 9; cat++)
+                {
+                    var tip = menu.categoryTips[cat];
+                    string name = tip != null ? tip.text : "";
+                    StringBuilder used = new StringBuilder();
+                    StringBuilder free = new StringBuilder();
+                    for (int idx = 0; idx <= 12; idx++)
+                    {
+                        ItemProto proto = protos != null ? protos[cat, idx] : null;
+                        if (proto != null)
+                        {
+                            used.Append(string.Format(" [{0}]{1}/{2}", idx, proto.ID, proto.name));
+                        }
+                        else
+                        {
+                            free.Append(idx).Append(',');
+                        }
+                    }
+                    output.AppendLine(string.Format("  cat{0} 「{1}」占用:{2}", cat, name, used.Length > 0 ? used.ToString() : "（空）"));
+                    if (free.Length > 0)
+                    {
+                        output.AppendLine("      空闲槽: " + free.ToString().TrimEnd(','));
+                    }
+                }
+                output.AppendLine("  [BuildBarTool 第二行伪位：BuildIndex%100 在 20..32 的物品]");
+                StringBuilder pseudo = new StringBuilder();
+                for (int i = 0; i < LDB.items.dataArray.Length; i++)
+                {
+                    ItemProto it = LDB.items.dataArray[i];
+                    if (it == null)
+                    {
+                        continue;
+                    }
+                    int bi = it.BuildIndex;
+                    int slot = bi % 100;
+                    if (bi >= 120 && slot >= 20 && slot <= 32)
+                    {
+                        pseudo.Append(string.Format(" cat{0}.{1}={2}/{3}", bi / 100, slot - 20, it.ID, it.name));
+                    }
+                }
+                output.AppendLine(pseudo.Length > 0 ? " " + pseudo.ToString().Trim() : "  （无）");
+                output.AppendLine("  [本 MOD 建筑 / 参考物品 BuildIndex]");
+                int[] ids = new int[] { 2705, 2706, 2710, 2711, 2713, 6007 };
+                for (int i = 0; i < ids.Length; i++)
+                {
+                    ItemProto it = LDB.items.Select(ids[i]);
+                    output.AppendLine(string.Format("  {0} {1} BuildIndex={2}（cat{3} idx{4}）",
+                        ids[i], it != null ? it.name : "?", it != null ? it.BuildIndex : -1,
+                        it != null ? it.BuildIndex / 100 : -1, it != null ? it.BuildIndex % 100 : -1));
+                }
+            }
+            catch (Exception e)
+            {
+                output.AppendLine("  建造菜单自检失败：" + e);
+            }
         }
 
         /// <summary>「熔炼/制造」两个自定义页签自检：清单条数、页签是否注入。</summary>
@@ -968,8 +1129,14 @@ namespace DSPMechDawn
                 case "themes":
                     DumpThemes(output);
                     break;
+                case "openbattle":
+                    OpenBattleBaseWindow(parts, output);
+                    break;
                 case "openui":
                     OpenUi(parts, output);
+                    break;
+                case "closeui":
+                    CloseUi(output);
                     break;
                 case "tr":
                     TranslateKey(rest, output);
@@ -998,6 +1165,17 @@ namespace DSPMechDawn
                         }
                         output.AppendLine(RecipeTabUi.SelectPage(page));
                     }
+                    break;
+                case "dronebase":
+                    {
+                        StringBuilder sbDrone = new StringBuilder();
+                        DroneMiningBaseCore.Dump(sbDrone, parts.Length > 1 && parts[1] == "v");
+                        output.Append(sbDrone.ToString());
+                    }
+                    break;
+                case "dronebasereset":
+                    DroneMiningBaseCore.ResetSession();
+                    output.AppendLine("  已清空无人机采矿基站状态缓存（下一逻辑帧会重新扫描）");
                     break;
                 case "buildatp":
                     // 〔0.4.1〕在指定星球的已加载工厂上完整建造一个建筑（跨星球投递测试用）。
@@ -1079,6 +1257,49 @@ namespace DSPMechDawn
                     break;
                 case "newgame":
                     StartNewGame(parts, output);
+                    break;
+                case "uipage":
+                    {
+                        int n = 1;
+                        if (parts.Length > 1)
+                        {
+                            int.TryParse(parts[1], out n);
+                        }
+                        output.AppendLine(RecipeTabUi.SelectSubPage(n));
+                    }
+                    break;
+                case "pickertab":
+                    {
+                        int n = 1;
+                        if (parts.Length > 1)
+                        {
+                            int.TryParse(parts[1], out n);
+                        }
+                        output.AppendLine(RecipePickerPageUi.SelectTab(n));
+                    }
+                    break;
+                case "pickerpage":
+                    {
+                        int n = 1;
+                        if (parts.Length > 1)
+                        {
+                            int.TryParse(parts[1], out n);
+                        }
+                        output.AppendLine(RecipePickerPageUi.SelectSubPage(n));
+                    }
+                    break;
+                case "dumptabs":
+                    output.AppendLine(RecipeTabUi.DumpAll());
+                    break;
+                case "machinepicker":
+                    output.AppendLine(RecipePickerPageUi.DumpMachines());
+                    break;
+                case "buildmenu":
+                    {
+                        StringBuilder sbMenu = new StringBuilder();
+                        DumpBuildMenu(sbMenu);
+                        output.Append(sbMenu.ToString());
+                    }
                     break;
                 case "relicmodel":
                     {
@@ -1205,7 +1426,7 @@ namespace DSPMechDawn
                 {
                     continue;
                 }
-                int docId = MechDawnConst.UnmapRecipeId(recipe.ID);
+                int docId = recipe.ID;
                 bool isOurs = docId != recipe.ID;
                 if (!isOurs && recipe.ID > 200)
                 {
@@ -2210,7 +2431,7 @@ namespace DSPMechDawn
         /// <summary>开发命令里允许写文档配方 ID（46xxx），自动映射到运行期 ID（8001–8999；当前用到 8213）。</summary>
         private static int ResolveRecipeIdArg(int id)
         {
-            return MechDawnConst.MapRecipeId(id);
+            return id;
         }
 
         private static void DumpRecipeArg(string[] parts, StringBuilder output)
@@ -2224,7 +2445,7 @@ namespace DSPMechDawn
                 return;
             }
             output.AppendLine(string.Format("  {0}（文档 ID {1}） | {2} type={3} time={4} hand={5} nonProductive={6} grid={7}",
-                id, MechDawnConst.UnmapRecipeId(id), recipe.Name, recipe.Type, recipe.TimeSpend, recipe.Handcraft, recipe.NonProductive, recipe.GridIndex));
+                id, id, recipe.Name, recipe.Type, recipe.TimeSpend, recipe.Handcraft, recipe.NonProductive, recipe.GridIndex));
             output.AppendLine("  in: " + JoinIds(recipe.Items, recipe.ItemCounts));
             output.AppendLine("  out: " + JoinIds(recipe.Results, recipe.ResultCounts));
         }

@@ -38,8 +38,10 @@ namespace DSPMechDawn.Features.MaterialReformer
         /// 投料：把 itemId × itemCount 放进 2705 的自定义缓冲。
         /// 整堆接受或整堆拒绝（注入器每次投 1~6 件，不存在"半堆"语义），返回是否接受。
         /// 黎明核心进核心缓冲（容量 10），其它物品进混装输入缓冲（容量 100）。
+        /// 〔0.5.0 #12〕itemInc = 该批来料的增产剂点数：记录到 Sprayed*，转化时按
+        /// `Cargo.accTableMilli[level]` 提高速度（与原版"加速生产"同一张表）。
         /// </summary>
-        internal static bool TryInsert(PlanetFactory factory, int entityId, int itemId, byte itemCount, out int accepted)
+        internal static bool TryInsert(PlanetFactory factory, int entityId, int itemId, byte itemCount, byte itemInc, out int accepted)
         {
             accepted = 0;
             if (!MaterialReformerConfig.Enabled || itemId <= 0 || itemCount == 0)
@@ -81,15 +83,76 @@ namespace DSPMechDawn.Features.MaterialReformer
             }
             state.Input[itemId] = (state.Input.TryGetValue(itemId, out int exist) ? exist : 0) + itemCount;
             state.InputTotal += itemCount;
+            if (itemInc > 0)
+            {
+                state.AddSprayed(itemId, itemCount, itemInc);
+            }
             accepted = itemCount;
             if (MaterialReformerConfig.VerboseLog)
             {
                 Plugin.Log.LogDebug(string.Format(
-                    "{0} 投料：entity={1} +{2}×{3}（输入缓冲 {4}/{5}，核心 {6}/{7}）",
-                    MaterialReformerConsts.LogTag, entityId, itemCount, itemId, state.InputTotal,
+                    "{0} 投料：entity={1} +{2}×{3}（增产剂 {4}；输入缓冲 {5}/{6}，核心 {7}/{8}）",
+                    MaterialReformerConsts.LogTag, entityId, itemCount, itemId, itemInc, state.InputTotal,
                     MaterialReformerConfig.InputCapacity, state.CoreCount, MaterialReformerConfig.CoreCapacity));
             }
             return true;
+        }
+
+        // ────────────────────────〔0.5.0 #12〕速度：无限科技 + 增产剂 ────────────────────────
+
+        /// <summary>读取「物质重组速度」科技等级（0 = 未研究；异常时按 0 处理）。</summary>
+        internal static int GetSpeedTechLevel()
+        {
+            try
+            {
+                if (GameMain.history == null)
+                {
+                    return 0;
+                }
+                TechState ts = GameMain.history.TechState(MaterialReformerConsts.SpeedTechId);
+                int level = ts.curLevel;
+                if (level < 0)
+                {
+                    return 0;
+                }
+                return level > MaterialReformerConsts.SpeedMaxLevel ? MaterialReformerConsts.SpeedMaxLevel : level;
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+
+        /// <summary>科技带来的速度倍率：1 + 10% × 科技等级（加算，初始 0 级 = 1.00×）。</summary>
+        internal static double GetTechSpeedMultiplier()
+        {
+            int extraLevels = GetSpeedTechLevel() - MaterialReformerConsts.SpeedTechBaseLevel;
+            if (extraLevels < 0)
+            {
+                extraLevels = 0;
+            }
+            return 1.0 + MaterialReformerConsts.SpeedPerTechLevel * extraLevels;
+        }
+
+        /// <summary>增产剂带来的速度加成（`Cargo.accTableMilli`，与原版加速档位一致）。</summary>
+        internal static double GetProliferatorSpeedBonus(int level)
+        {
+            if (level <= 0)
+            {
+                return 0.0;
+            }
+            if (level > MaterialReformerConsts.ProliferatorMaxLevel)
+            {
+                level = MaterialReformerConsts.ProliferatorMaxLevel;
+            }
+            try
+            {
+                return Cargo.accTableMilli[level];
+            }
+            catch
+            {
+                return 0.0;
+            }
         }
 
         /// <summary>
@@ -293,32 +356,49 @@ namespace DSPMechDawn.Features.MaterialReformer
                 return;
             }
 
-            state.Accumulator += delta * Math.Min(1f, ratio);
+            // 〔0.5.0 #12〕时间累积按科技倍率放大；单件成本再按增产剂等级缩小。
+            state.Accumulator += delta * Math.Min(1f, ratio) * GetTechSpeedMultiplier();
+            double baseTicks = MaterialReformerConfig.TicksPerItem;
             int guard = 0;
             int produced = 0;
-            while (state.Accumulator >= MaterialReformerConfig.TicksPerItem && guard < MaterialReformerConsts.MaxConversionsPerTick)
+            while (guard < MaterialReformerConsts.MaxConversionsPerTick)
             {
-                guard++;
-                if (!TryConvertOne(state))
+                int inId;
+                int outId;
+                int sprayLevel;
+                if (!TryPeekConversion(state, out inId, out outId, out sprayLevel))
                 {
                     break;
                 }
-                state.Accumulator -= MaterialReformerConfig.TicksPerItem;
+                double cost = baseTicks / (1.0 + GetProliferatorSpeedBonus(sprayLevel));
+                if (state.Accumulator < cost)
+                {
+                    break;
+                }
+                guard++;
+                CommitConversion(state, inId, outId, sprayLevel);
+                state.Accumulator -= cost;
                 produced++;
             }
-            if (produced == 0 && state.Accumulator >= MaterialReformerConfig.TicksPerItem)
+            if (produced == 0 && state.Accumulator >= baseTicks)
             {
                 // 停机时不要把时间无限攒起来，否则恢复供料/供电瞬间会爆一串产物。
-                state.Accumulator = MaterialReformerConfig.TicksPerItem - 1;
+                state.Accumulator = baseTicks - 1;
             }
 
             fs.assemblerPool[assemblerId].replicating = state.Status == ReformerStatus.Running;
             ApplySign(factory, entityId, state.Status);
         }
 
-        /// <summary>推进一件转化；成功返回 true，并更新 state.Status（成功=Running，失败=对应停机原因）。</summary>
-        private static bool TryConvertOne(ReformerState state)
+        /// <summary>
+        /// 〔0.5.0〕查看"下一件可转化的物品"（不消耗）。成功返回 true，并给出该件的增产剂等级。
+        /// 失败时更新 state.Status（空转/输出满/无后继/缺核心）。
+        /// </summary>
+        private static bool TryPeekConversion(ReformerState state, out int inId, out int outId, out int sprayLevel)
         {
+            inId = 0;
+            outId = 0;
+            sprayLevel = 0;
             if (state.InputTotal <= 0)
             {
                 state.Status = ReformerStatus.Idle;
@@ -329,19 +409,26 @@ namespace DSPMechDawn.Features.MaterialReformer
                 state.Status = ReformerStatus.OutputFull;
                 return false;
             }
-            if (!state.TryTakeConvertible(out int inId, out int outId))
+            if (!state.TryTakeConvertible(out inId, out outId))
             {
                 // 有输入但没有可转化的（表尾物品）——留缓冲、不消耗、不扣核心。
                 state.Status = ReformerStatus.NoSuccessor;
                 return false;
             }
+            if (state.Progress == 0 && state.CoreCount <= 0)
+            {
+                state.Status = ReformerStatus.NoCore;
+                return false;
+            }
+            sprayLevel = state.GetSprayedLevel(inId);
+            return true;
+        }
+
+        /// <summary>提交一件转化（由 TryPeekConversion 成功后的结果驱动）。</summary>
+        private static void CommitConversion(ReformerState state, int inId, int outId, int sprayLevel)
+        {
             if (state.Progress == 0)
             {
-                if (state.CoreCount <= 0)
-                {
-                    state.Status = ReformerStatus.NoCore;
-                    return false;
-                }
                 state.CoreCount--;
             }
 
@@ -351,6 +438,7 @@ namespace DSPMechDawn.Features.MaterialReformer
                 state.Input.Remove(inId);
             }
             state.InputTotal--;
+            state.ConsumeSprayed(inId, sprayLevel);
 
             state.Output[outId] = (state.Output.TryGetValue(outId, out int exist) ? exist : 0) + 1;
             state.OutputTotal++;
@@ -363,7 +451,6 @@ namespace DSPMechDawn.Features.MaterialReformer
                 state.Progress = 0;
             }
             state.Status = ReformerStatus.Running;
-            return true;
         }
 
         private static void ApplySign(PlanetFactory factory, int entityId, ReformerStatus status)
@@ -477,11 +564,11 @@ namespace DSPMechDawn.Features.MaterialReformer
                 return "（无状态）";
             }
             return string.Format(
-                "状态={0} 输入={1}/{2} 输出={3}/{4} 核心={5}/{6} 批次进度={7}/{8} 最近转化={9}->{10} 映射共{11}对",
+                "状态={0} 输入={1}/{2} 输出={3}/{4} 核心={5}/{6} 批次进度={7}/{8} 最近转化={9}->{10} 科技={11}级 速度倍率={12:F2}× 映射共{13}对",
                 state.Status, state.InputTotal, MaterialReformerConfig.InputCapacity, state.OutputTotal,
                 MaterialReformerConfig.OutputCapacity, state.CoreCount, MaterialReformerConfig.CoreCapacity,
                 state.Progress, MaterialReformerConfig.CorePerBatch, state.LastInputId, state.LastOutputId,
-                MaterialReformerMapping.PairCount);
+                GetSpeedTechLevel(), GetTechSpeedMultiplier(), MaterialReformerMapping.PairCount);
         }
     }
 }
