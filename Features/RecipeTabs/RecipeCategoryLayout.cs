@@ -6,8 +6,7 @@ using UnityEngine;
 namespace DSPMechDawn.Features.RecipeTabs
 {
     /// <summary>
-    /// 0.6.0 配方页分类 + 「同产物纵向成列 / 同类横向相邻」排版（用户第 4 轮 #3），
-    /// 以及建筑判定修正（#5：舰船/无人机/弹药不再误入建筑页）。
+    /// 0.8.5：配方页分类 + GridIndex 精确落格（用户要求恢复游戏原生 page/row/col）。
     ///
     /// 分类（互斥、无重复）：
     /// - 熔炼 Smelt    = Type ∈ {Smelt(1), 元素熔炉(20)}
@@ -16,12 +15,10 @@ namespace DSPMechDawn.Features.RecipeTabs
     /// - 物品 Items    = 制造台配方：Type==Assemble(4) 且产物不是建筑；以及其它未归类类型兜底
     /// - **排除**：Exchange(6) / PhotonStore(7) / Research(15) 不进任何页签（加载时 WARN 列出）
     ///
-    /// 排版（#3 用户原话「所有同产物配方纵向排列；同一类别物品横向紧邻」）：
-    /// - 每个**产物**一组；一组占**一列**（组内同产物配方按解锁顺序**从上到下**排列）；
-    /// - 一列 8 行，组内超过 8 条时**换到下一列**继续（仍属同一组，列相邻）；
-    /// - 一页 14 列 × 8 行 = 112 格；列满一页换页；**组不跨页拆分**（放不下整组时该组整体换页）；
-    /// - 列顺序：按**类别（族）**升序，同族内按解锁 rank 升序 → 同族物品的列横向紧邻
-    ///   （分拣器 4 级 / 传送带 3 级 / 熔炉 / 制造台 / 电力 / 物流 / 化工 …，见 <see cref="Families"/>）。
+    /// 落格（0.8.5 起，**不再排序/分组/重排**）：
+    /// - 页号 = GridIndex/1000，行 = (GridIndex%1000)/100-1，列 = GridIndex%100-1；
+    /// - 页 1/2 交回原版引擎；页 3/4 由 <see cref="BuildGridPages"/> 直接按 row/col 填格；
+    /// - 生产建筑选择器由 <see cref="BuildGridPagesForPicker"/> 按实际 GridIndex 页建页/落格。
     ///
     /// 引擎事实：`ERecipeType` 实测枚举为
     /// None=0, Smelt=1, Chemical=2, Refine=3, Assemble=4, Particle=5, Exchange=6, PhotonStore=7, Fractionate=8, Research=15。
@@ -254,21 +251,6 @@ namespace DSPMechDawn.Features.RecipeTabs
             return -recipe.ID;
         }
 
-        internal static int CompareRecipe(RecipeProto a, RecipeProto b)
-        {
-            int ra = Rank(a);
-            int rb = Rank(b);
-            if (ra != rb)
-            {
-                return ra.CompareTo(rb);
-            }
-            if (a.GridIndex != b.GridIndex)
-            {
-                return a.GridIndex.CompareTo(b.GridIndex);
-            }
-            return a.ID.CompareTo(b.ID);
-        }
-
         // ==================================================================
         // 类别（族）判定
         // ==================================================================
@@ -311,20 +293,16 @@ namespace DSPMechDawn.Features.RecipeTabs
         // 收集 + 分组排序
         // ==================================================================
 
-        /// <summary>某一页签的全部配方（已解锁；沙盒即时物品除外），已按「同族→同产物成组→解锁顺序」排序（扁平）。</summary>
+        /// <summary>某一页签的全部配方（已解锁；沙盒即时物品除外），保持 LDB 原始顺序（不再排序）。</summary>
         internal static List<RecipeProto> Collect(RecipeCategory category, bool instantItem)
         {
-            List<RecipeProto> list = CollectRaw(category, instantItem);
-            SortGrouped(list);
-            return list;
+            return CollectRaw(category, instantItem);
         }
 
-        /// <summary>机器选择器用：指定 Type 集合的全部配方（已解锁），同样按同族/同产物排序（扁平）。</summary>
+        /// <summary>机器选择器用：指定 Type 集合的全部配方（已解锁），保持 LDB 原始顺序。</summary>
         internal static List<RecipeProto> CollectTypes(byte[] types, bool instantItem)
         {
-            List<RecipeProto> list = CollectTypesRaw(types, instantItem);
-            SortGrouped(list);
-            return list;
+            return CollectTypesRaw(types, instantItem);
         }
 
         internal static List<RecipeProto> CollectRaw(RecipeCategory category, bool instantItem)
@@ -390,165 +368,170 @@ namespace DSPMechDawn.Features.RecipeTabs
             return list;
         }
 
-        /// <summary>按「族→输出物品」分组；组间=族顺序+组 rank 升序，组内=rank 升序（同物品从上到下）。</summary>
-        internal static void SortGrouped(List<RecipeProto> list)
+        internal static int PageOfCategory(RecipeCategory category)
         {
-            if (list == null || list.Count <= 1)
+            switch (category)
             {
-                return;
-            }
-            Dictionary<int, List<RecipeProto>> groups = GroupByOutput(list);
-            List<int> keys = new List<int>(groups.Keys);
-            for (int i = 0; i < keys.Count; i++)
-            {
-                groups[keys[i]].Sort(CompareRecipe);
-            }
-            keys.Sort(delegate(int a, int b)
-            {
-                int fa = FamilyKey(a);
-                int fb = FamilyKey(b);
-                if (fa != fb)
-                {
-                    return fa.CompareTo(fb);
-                }
-                List<RecipeProto> ga = groups[a];
-                List<RecipeProto> gb = groups[b];
-                int ra = Rank(ga[0]);
-                int rb = Rank(gb[0]);
-                if (ra != rb)
-                {
-                    return ra.CompareTo(rb);
-                }
-                return a.CompareTo(b);
-            });
-            list.Clear();
-            for (int i = 0; i < keys.Count; i++)
-            {
-                list.AddRange(groups[keys[i]]);
+                case RecipeCategory.Buildings: return 2;
+                case RecipeCategory.Smelt: return 3;
+                case RecipeCategory.Chemical: return 4;
+                case RecipeCategory.Items: return 1;
+                default: return 0;
             }
         }
-
-        private static Dictionary<int, List<RecipeProto>> GroupByOutput(List<RecipeProto> list)
-        {
-            Dictionary<int, List<RecipeProto>> groups = new Dictionary<int, List<RecipeProto>>();
-            for (int i = 0; i < list.Count; i++)
-            {
-                RecipeProto recipe = list[i];
-                int key = OutputKey(recipe);
-                List<RecipeProto> bucket;
-                if (!groups.TryGetValue(key, out bucket))
-                {
-                    bucket = new List<RecipeProto>(3);
-                    groups[key] = bucket;
-                }
-                bucket.Add(recipe);
-            }
-            return groups;
-        }
-
-        // ==================================================================
-        // 列式布局（#3）：每个产物 = 一列，同族列相邻
-        // ==================================================================
 
         /// <summary>
-        /// 把配方排成「按列」的页：返回 pages[页][slot]，slot = row*Cols+col，空格为 null，
-        /// 每页固定 PageSize 长度。调用方直接按 slot 填图即可。
+        /// 〔0.8.5 严格 GridIndex 落格〕每个页签只看 `GridIndex/1000`：
+        /// 页 1/2/3/4 = 所有 GridIndex 千位为该数字的配方，不再按物品/建筑/冶炼/化工分类过滤。
+        /// row/col 由 GridIndex 精确决定（row=(g%1000)/100-1, col=g%100-1，14×8），不排序、不重排。
         /// </summary>
-        internal static List<List<RecipeProto>> BuildPages(RecipeCategory category, bool instantItem)
+        internal static List<List<RecipeProto>> BuildGridPages(RecipeCategory category, bool instantItem)
         {
-            return BuildPagesFromRecipes(CollectRaw(category, instantItem));
+            int page = PageOfCategory(category);
+            List<RecipeProto> list = CollectAllForPage(page, instantItem);
+            List<RecipeProto> pageData = NewPage();
+            int placed = 0;
+            for (int i = 0; i < list.Count; i++)
+            {
+                RecipeProto r = list[i];
+                if (r == null)
+                {
+                    continue;
+                }
+                int rem = r.GridIndex % 1000;
+                int row = rem / 100 - 1;
+                int col = rem % 100 - 1;
+                if (row < 0 || row >= Rows || col < 0 || col >= Cols)
+                {
+                    // 文档里可能存在非法列（如 4115/4116 的 col=15）：不能丢，放到同页最近的空格。
+                    int fallback = FindFreeSlot(pageData);
+                    if (fallback >= 0)
+                    {
+                        pageData[fallback] = r;
+                        placed++;
+                        Plugin.Log.LogWarning("[RecipeTabs] 配方 " + r.ID + " GridIndex=" + r.GridIndex
+                            + " 越界，改落同页 slot=" + fallback);
+                    }
+                    else
+                    {
+                        Plugin.Log.LogWarning("[RecipeTabs] 配方 " + r.ID + " GridIndex=" + r.GridIndex + " 越界且同页无空格，跳过");
+                    }
+                    continue;
+                }
+                int slot = row * Cols + col;
+                if (pageData[slot] != null)
+                {
+                    Plugin.Log.LogWarning("[RecipeTabs] 配方 " + r.ID + " 与 " + pageData[slot].ID
+                        + " 在 GridIndex " + r.GridIndex + " 撞格，后者保留");
+                    continue;
+                }
+                pageData[slot] = r;
+                placed++;
+            }
+            _lastPlacedRecipes = placed;
+            List<List<RecipeProto>> pages = new List<List<RecipeProto>>(1);
+            pages.Add(pageData);
+            return pages;
         }
 
-        internal static List<List<RecipeProto>> BuildPagesByTypes(byte[] types, bool instantItem)
+        /// <summary>同页第一个空槽；没有返回 -1。</summary>
+        private static int FindFreeSlot(List<RecipeProto> pageData)
         {
-            return BuildPagesFromRecipes(CollectTypesRaw(types, instantItem));
+            for (int i = 0; i < pageData.Count; i++)
+            {
+                if (pageData[i] == null)
+                {
+                    return i;
+                }
+            }
+            return -1;
         }
 
-        /// <summary>核心：分组 → 排族 → 逐组按列落格（组内自上而下，组不跨页拆分）。</summary>
-        internal static List<List<RecipeProto>> BuildPagesFromRecipes(List<RecipeProto> recipes)
+        /// <summary>全部有效配方里 GridIndex 千位 = page 的配方；不做分类/解锁过滤（文档视图与游戏一致）。</summary>
+        private static List<RecipeProto> CollectAllForPage(int page, bool instantItem)
         {
-            List<List<RecipeProto>> pages = new List<List<RecipeProto>>(2);
-            if (recipes == null || recipes.Count == 0)
+            List<RecipeProto> list = new List<RecipeProto>(160);
+            RecipeProto[] all = LDB.recipes != null ? LDB.recipes.dataArray : null;
+            if (all == null || page <= 0)
+            {
+                return list;
+            }
+            for (int i = 0; i < all.Length; i++)
+            {
+                RecipeProto recipe = all[i];
+                if (recipe == null || recipe.GridIndex < 1101 || recipe.GridIndex / 1000 != page)
+                {
+                    continue;
+                }
+                list.Add(recipe);
+            }
+            return list;
+        }
+
+        /// <summary>生产建筑选择器：页签内容按实际 GridIndex 页落格；返回非空页（页签与 GridIndex 页号对齐）。</summary>
+        internal static List<List<RecipeProto>> BuildGridPagesForPicker(RecipeCategory category, byte[] types, bool instantItem)
+        {
+            List<RecipeProto> list = category == RecipeCategory.All
+                ? CollectTypesRaw(types, instantItem)
+                : CollectRaw(category, instantItem);
+            List<RecipeProto> filtered = new List<RecipeProto>();
+            for (int i = 0; i < list.Count; i++)
+            {
+                RecipeProto r = list[i];
+                if (r == null)
+                {
+                    continue;
+                }
+                if (types != null && Array.IndexOf(types, (byte)r.Type) < 0)
+                {
+                    continue;
+                }
+                filtered.Add(r);
+            }
+            // 按实际出现的 GridIndex 页号升序建页；空页不返回（否则单页签会先落在空白页）。
+            List<int> pageNos = new List<int>();
+            for (int i = 0; i < filtered.Count; i++)
+            {
+                int p = filtered[i].GridIndex / 1000;
+                if (!pageNos.Contains(p))
+                {
+                    pageNos.Add(p);
+                }
+            }
+            pageNos.Sort();
+            List<List<RecipeProto>> pages = new List<List<RecipeProto>>(pageNos.Count);
+            for (int pi = 0; pi < pageNos.Count; pi++)
+            {
+                int pageNo = pageNos[pi];
+                List<RecipeProto> pageData = NewPage();
+                for (int i = 0; i < filtered.Count; i++)
+                {
+                    RecipeProto r = filtered[i];
+                    if (r.GridIndex / 1000 != pageNo)
+                    {
+                        continue;
+                    }
+                    int rem = r.GridIndex % 1000;
+                    int row = rem / 100 - 1;
+                    int col = rem % 100 - 1;
+                    if (row < 0 || row >= Rows || col < 0 || col >= Cols)
+                    {
+                        continue;
+                    }
+                    int slot = row * Cols + col;
+                    if (pageData[slot] != null)
+                    {
+                        Plugin.Log.LogWarning("[RecipePicker] 配方 " + r.ID + " GridIndex 撞格，跳过");
+                        continue;
+                    }
+                    pageData[slot] = r;
+                }
+                pages.Add(pageData);
+            }
+            if (pages.Count == 0)
             {
                 pages.Add(NewPage());
-                return pages;
             }
-            Dictionary<int, List<RecipeProto>> groups = GroupByOutput(recipes);
-            List<int> keys = new List<int>(groups.Keys);
-            for (int i = 0; i < keys.Count; i++)
-            {
-                groups[keys[i]].Sort(CompareRecipe);
-            }
-            keys.Sort(delegate(int a, int b)
-            {
-                int fa = FamilyKey(a);
-                int fb = FamilyKey(b);
-                if (fa != fb)
-                {
-                    return fa.CompareTo(fb);
-                }
-                List<RecipeProto> ga = groups[a];
-                List<RecipeProto> gb = groups[b];
-                int ra = Rank(ga[0]);
-                int rb = Rank(gb[0]);
-                if (ra != rb)
-                {
-                    return ra.CompareTo(rb);
-                }
-                return a.CompareTo(b);
-            });
-
-            List<RecipeProto> page = NewPage();
-            int col = 0;
-            int placedRecipes = 0;
-            for (int gi = 0; gi < keys.Count; gi++)
-            {
-                List<RecipeProto> group = groups[keys[gi]];
-                int needCols = (group.Count + Rows - 1) / Rows;
-                if (needCols > Cols)
-                {
-                    // 单个产物 >112 条（现实中不存在）：截断并 WARN，避免无限换页
-                    if (!_warnedOverflow)
-                    {
-                        _warnedOverflow = true;
-                        Plugin.Log.LogWarning("[RecipeTabs] 产物 " + keys[gi] + " 的配方超过一页容量（" + group.Count + " 条），已截断。");
-                    }
-                    needCols = Cols;
-                }
-                if (col + needCols > Cols)
-                {
-                    // 组不跨页：本页剩余列放不下整组 → 换页
-                    pages.Add(page);
-                    page = NewPage();
-                    col = 0;
-                }
-                int idx = 0;
-                int startCol = col;
-                for (int c = 0; c < needCols; c++)
-                {
-                    for (int r = 0; r < Rows && idx < group.Count; r++, idx++)
-                    {
-                        int slot = r * Cols + (startCol + c);
-                        if (slot >= 0 && slot < PageSize)
-                        {
-                            page[slot] = group[idx];
-                            placedRecipes++;
-                        }
-                    }
-                }
-                col = startCol + needCols;
-                if (col >= Cols)
-                {
-                    pages.Add(page);
-                    page = NewPage();
-                    col = 0;
-                }
-            }
-            if (col > 0 || HasContent(page) || pages.Count == 0)
-            {
-                pages.Add(page);
-            }
-            _lastPlacedRecipes = placedRecipes;
             return pages;
         }
 
@@ -575,7 +558,6 @@ namespace DSPMechDawn.Features.RecipeTabs
         }
 
         private static int _lastPlacedRecipes;
-        private static bool _warnedOverflow;
 
         internal static int LastPlacedRecipes { get { return _lastPlacedRecipes; } }
 
@@ -906,3 +888,4 @@ namespace DSPMechDawn.Features.RecipeTabs
         }
     }
 }
+

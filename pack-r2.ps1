@@ -71,7 +71,7 @@ foreach ($d in $deps) {
 }
 
 # description：工程里那份是长文（1280 字符），这里单独维护一份 <=250 的摘要。
-$defaultDescription = '重建《戴森球计划》前期冶炼链（矿石→精矿→金属→合金），新增 5 座可建造建筑、73 种材料、41 项科技；合成窗口改为物品/建筑/熔炼/制造四页签，图标全部重绘。适配 DSP 0.10.35；硬依赖 CommonAPI / LDBTool / DSP_RecipeSlots。'
+$defaultDescription = '重建《戴森球计划》前期冶炼链（矿石→精矿→金属→合金），新增 5 座可建造建筑、73 种材料、41 项科技；合成窗口改为物品/建筑/熔炼/制造四页签。0.8.5 起发布包内置可视化编辑器（配方/科技树/快捷栏/筛选器/页签），编辑后重启生效。适配 DSP 0.10.35；硬依赖 CommonAPI / LDBTool / DSP_RecipeSlots。'
 if ($Description) { $defaultDescription = $Description }
 $desc = $defaultDescription.Trim()
 if ($desc -match '[\r\n]') { Fail 'description 必须单行' }
@@ -188,6 +188,28 @@ $icons = @(Get-ChildItem $iconSrcDir -Filter *.png -File | Sort-Object Name)
 if ($icons.Count -eq 0) { Fail ('图标目录为空：' + $iconSrcDir) }
 $icons | Copy-Item -Destination $iconsOut -Force
 
+# 内置可视化编辑器（框架依赖单文件 exe；运行需 .NET 10 桌面运行时）
+$editorSrc = Join-Path $repoRoot '_tooling\Editor\DspRecipeEditor\_pub\fd\DspRecipeEditor.exe'
+$hasEditor = $false
+if (Test-Path $editorSrc) {
+    $editorOut = Join-Path $pluginDir 'editor'
+    New-Item -ItemType Directory -Force -Path $editorOut | Out-Null
+    Copy-Item $editorSrc (Join-Path $editorOut 'DspRecipeEditor.exe') -Force
+    $hasEditor = $true
+} else {
+    Write-Warning ('未找到编辑器发布产物（跳过内置编辑器）：' + $editorSrc)
+}
+
+# 编辑器用户说明（随包分发，路径与 README 引用一致）
+$manualSrc = Join-Path $repoRoot '开发文档\机械黎明-可视化编辑器-用户使用说明-v1.0.md'
+$hasManual = $false
+if (Test-Path $manualSrc) {
+    Copy-Item $manualSrc (Join-Path $pluginDir '可视化编辑器-用户使用说明.md') -Force
+    $hasManual = $true
+} else {
+    Write-Warning ('未找到编辑器用户说明（跳过）：' + $manualSrc)
+}
+
 # ---------------------------------------------------------------- 5. 打包（正斜杠条目、可复现）
 Write-Host '[3/5] 打包（正斜杠条目，固定时间戳以便复现）...'
 if (-not (Test-Path $distDir)) { New-Item -ItemType Directory -Force -Path $distDir | Out-Null }
@@ -230,6 +252,12 @@ try {
 
     foreach ($required in @('manifest.json', 'icon.png', 'README.md', 'CHANGELOG.md', ($pluginRel + '/DSP-MechDawn.dll'))) {
         if ($names -notcontains $required) { Fail ('缺少条目：' + $required) }
+    }
+    if ($hasEditor -and ($names -notcontains ($pluginRel + '/editor/DspRecipeEditor.exe'))) {
+        Fail '缺少编辑器条目：' + $pluginRel + '/editor/DspRecipeEditor.exe'
+    }
+    if ($hasManual -and ($names -notcontains ($pluginRel + '/可视化编辑器-用户使用说明.md'))) {
+        Fail '缺少用户说明条目：' + $pluginRel + '/可视化编辑器-用户使用说明.md'
     }
     $pngEntries = @($names | Where-Object { $_ -like ($pluginRel + '/Resources/icons/*.png') })
     if ($pngEntries.Count -ne $icons.Count) { Fail ('图标数量不一致：zip ' + $pngEntries.Count + ' vs 源 ' + $icons.Count) }

@@ -145,8 +145,6 @@ namespace DSPMechDawn.Data
             new TextDef { Key = "MechDawn_Item_45089_Desc", En = "Braking mesh at the mass-driver exit—electromagnetic drag slows cargo on the last kilometre.", Cn = "质量驱动器出口的制动网，用电磁阻力把高速货箱在最后一公里拉慢。" },
             new TextDef { Key = "MechDawn_Item_45090_Name", En = "Dawn Core", Cn = "黎明核心" },
             new TextDef { Key = "MechDawn_Item_45090_Desc", En = "A dark core salvaged from ancient ruins, as if a dead star were still sealed inside.", Cn = "从远古遗迹里拆出的暗色核心，里面像还封着一小片熄灭的恒星。" },
-            new TextDef { Key = "MechDawn_Item_45091_Name", En = "Dawn Seed", Cn = "黎明之种" },
-            new TextDef { Key = "MechDawn_Item_45091_Desc", En = "A seed of the old dawn, sealed in glass since the age before the swarm. It no longer grows anything—but the machines still recognise its signature.", Cn = "前文明封存在玻璃里的黎明之种。它早已不再发芽，但那些机器仍认得它的信号。" },
             new TextDef { Key = "MechDawn_Item_45095_Name", En = "Iron-Copper Composite Plate", Cn = "铁铜混合板" },
             new TextDef { Key = "MechDawn_Item_45095_Desc", En = "Iron and copper eutectic plate—strength plus conductivity, the structural stock of the green stage.", Cn = "铁与铜在熔炉里共晶成板，兼顾强度与导电，绿糖阶段的结构件。" },
             new TextDef { Key = "MechDawn_Item_45096_Name", En = "Iron-Titanium Composite Plate", Cn = "铁钛混合板" },

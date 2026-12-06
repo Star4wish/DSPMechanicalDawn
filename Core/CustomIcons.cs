@@ -253,6 +253,20 @@ namespace DSPMechDawn
             }
         }
 
+        /// <summary>编辑器页签图标用：按 key 从 Resources/icons 读取（不存在返回 null，不计数）。</summary>
+        internal static Sprite LoadCustomSprite(string key)
+        {
+            try
+            {
+                string dir = Path.Combine(Plugin.ResourcesRoot, ResourceDir);
+                return LoadSpriteQuiet(dir, key);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         /// <summary>文件不存在时静默返回 null（不计入 MissingFiles，用于可选图标）。</summary>
         private static Sprite LoadSpriteQuiet(string dir, string key)
         {

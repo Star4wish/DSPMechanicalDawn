@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
 using HarmonyLib;
+using DSPMechDawn.Features.Editor;
 using UnityEngine;
 using DSPMechDawn.Features.ElementFurnace;
 using DSPMechDawn.Features.RecipeTabs;
@@ -60,6 +61,7 @@ namespace DSPMechDawn.Features.RecipePicker
         private static int _totalRecipes;
         private static bool _warnedMissingFields;
         private static int _lastLogFrame = -1;
+        private static int _defaultedTab = -1;
 
         private static readonly List<GameObject> _created = new List<GameObject>();
         private static readonly List<UIButton> _tabButtons = new List<UIButton>();
@@ -68,6 +70,24 @@ namespace DSPMechDawn.Features.RecipePicker
         private static GameObject _pageLabelGo;
         private static UnityEngine.UI.Text _pageLabel;
         private static UIRecipePicker _window;
+
+        /// <summary>v1.1 P3：配置应用后对已创建的机器选择器做一次幂等重刷。</summary>
+        internal static void ReapplyLayout()
+        {
+            try
+            {
+                if (_window == null || _tabButtons.Count == 0)
+                {
+                    return;
+                }
+                string key = _filterOriginal >= 0 ? ((ERecipeType)_filterOriginal).ToString() : "None";
+                EditorTabs.ApplyMachinePicker(_tabButtons, key);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[EditorTabs] 机器选择器页签重刷失败：" + ex.Message);
+            }
+        }
 
         internal static bool TakeoverActive { get { return _active; } }
 
@@ -97,6 +117,7 @@ namespace DSPMechDawn.Features.RecipePicker
                     _active = true;
                     _tabIndex = 0;
                     _subPage = 1;
+                    _defaultedTab = -1;
                     Plugin.Log.LogInfo("[配方选择器] 打开：原始 filter=" + _filterOriginal + "（"
                         + FilterName(_filterOriginal) + "）→ 页签 "
                         + BuildTabs(_filterOriginal).Count + " 个");
@@ -121,6 +142,7 @@ namespace DSPMechDawn.Features.RecipePicker
                 _active = true;
                 _tabIndex = 0;
                 _subPage = 1;
+                _defaultedTab = -1;
             }
         }
 
@@ -309,35 +331,11 @@ namespace DSPMechDawn.Features.RecipePicker
             return RecipeCategoryLayout.Label(tab.Category);
         }
 
-        /// <summary>某页签的「按列布局」页数据（0.6.0 #3：每产物一列、同族列相邻）。</summary>
+        /// <summary>〔0.8.5 恢复 GridIndex〕页签内按 GridIndex 精确落格；All 页签按 1..4 页。</summary>
         private static List<List<RecipeProto>> BuildPagesForTab(TabSpec tab, bool instant)
         {
-            if (tab.Category == RecipeCategory.All)
-            {
-                return RecipeCategoryLayout.BuildPagesByTypes(tab.Types, instant);
-            }
-            List<List<RecipeProto>> pages = RecipeCategoryLayout.BuildPages(tab.Category, instant);
-            if (tab.Types == null)
-            {
-                return pages;
-            }
-            // 机器只接受特定 Type：先取该类页签全量，再按 Type 过滤后重新排布
-            List<RecipeProto> flat = new List<RecipeProto>(64);
-            for (int pi = 0; pi < pages.Count; pi++)
-            {
-                List<RecipeProto> page = pages[pi];
-                for (int i = 0; i < page.Count; i++)
-                {
-                    RecipeProto r = page[i];
-                    if (r != null && Array.IndexOf(tab.Types, (byte)r.Type) >= 0)
-                    {
-                        flat.Add(r);
-                    }
-                }
-            }
-            return RecipeCategoryLayout.BuildPagesFromRecipes(flat);
+            return RecipeCategoryLayout.BuildGridPagesForPicker(tab.Category, tab.Types, instant);
         }
-
         private static int CountTabRecipes(List<List<RecipeProto>> pages)
         {
             int n = 0;
@@ -346,6 +344,23 @@ namespace DSPMechDawn.Features.RecipePicker
                 n += RecipeCategoryLayout.CountNonEmpty(pages[i]);
             }
             return n;
+        }
+
+        /// <summary>页签默认打开“内容最多”的 GridIndex 页，避免第一页只有 1 条时看起来像空页。</summary>
+        private static int FindRichestPage(List<List<RecipeProto>> pages)
+        {
+            int best = 0;
+            int bestCount = -1;
+            for (int i = 0; i < pages.Count; i++)
+            {
+                int n = RecipeCategoryLayout.CountNonEmpty(pages[i]);
+                if (n > bestCount)
+                {
+                    bestCount = n;
+                    best = i;
+                }
+            }
+            return best + 1;
         }
 
         private static string FirstRecipeText(List<List<RecipeProto>> pages)
@@ -380,8 +395,7 @@ namespace DSPMechDawn.Features.RecipePicker
         // 渲染
         // ==================================================================
 
-        private static void Render(UIRecipePicker picker)
-        {
+        private static void Render(UIRecipePicker picker)        {
             if (picker == null || _tabs.Count == 0)
             {
                 return;
@@ -410,6 +424,11 @@ namespace DSPMechDawn.Features.RecipePicker
             List<List<RecipeProto>> pages = BuildPagesForTab(tab, false);
             _totalRecipes = CountTabRecipes(pages);
             _totalPages = RecipeCategoryLayout.PageCount(pages);
+            if (_defaultedTab != _tabIndex)
+            {
+                _defaultedTab = _tabIndex;
+                _subPage = FindRichestPage(pages);
+            }
             if (_subPage < 1)
             {
                 _subPage = 1;
@@ -533,6 +552,10 @@ namespace DSPMechDawn.Features.RecipePicker
             _prevButton = CreateArrow(picker, "MechDawnPickerPrev", "◀", delta, _tabs.Count, -1);
             _nextButton = CreateArrow(picker, "MechDawnPickerNext", "▶", delta, _tabs.Count + 1, 1);
             CreatePageLabel(picker, delta, _tabs.Count + 2);
+
+            // v1.1 P3：编辑器按机器配置页签名/图标/可见
+            string key = _filterOriginal >= 0 ? ((ERecipeType)_filterOriginal).ToString() : "None";
+            EditorTabs.ApplyMachinePicker(_tabButtons, key);
         }
 
         private static void OnTabClicked(int index)
@@ -993,3 +1016,5 @@ namespace DSPMechDawn.Features.RecipePicker
         }
     }
 }
+
+

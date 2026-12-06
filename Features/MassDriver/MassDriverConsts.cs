@@ -40,7 +40,7 @@ namespace DSPMechDawn.Features.MassDriver
 
         internal const int TicksPerSecond = 60;
 
-        internal const int DefaultIntervalSeconds = 30;
+        internal const int DefaultIntervalSeconds = 16;
 
         internal const int DefaultLaunchTimeoutSeconds = 120;
 
@@ -229,7 +229,6 @@ namespace DSPMechDawn.Features.MassDriver
         private static ConfigEntry<int> _workPowerMW;
         private static ConfigEntry<bool> _enableBrakeNet;
         private static ConfigEntry<int> _brakeNetItemIdOverride;
-        private static ConfigEntry<bool> _flightAnimation;
 
         internal static bool Enabled
         {
@@ -284,16 +283,6 @@ namespace DSPMechDawn.Features.MassDriver
             get { return _brakeNetItemIdOverride != null ? _brakeNetItemIdOverride.Value : 0; }
         }
 
-        /// <summary>
-        /// 〔0.6.0 · #1〕货物抛射动画（默认**开启**）：每次发射（1 个堆叠）生成 **1 个**飞行货物包裹，
-        /// 从驱动器抛向解析后的目标塔，落地入库。关闭则即时入库、无动画。
-        /// 原版太阳帆发射动画（300 道蓝光）已在逻辑里彻底屏蔽，不再使用。
-        /// </summary>
-        internal static bool FlightAnimation
-        {
-            get { return _flightAnimation == null || _flightAnimation.Value; }
-        }
-
         internal static void Init(ConfigFile config)
         {
             try
@@ -313,6 +302,20 @@ namespace DSPMechDawn.Features.MassDriver
                     "MassDriverIntervalSeconds",
                     MassDriverConsts.DefaultIntervalSeconds,
                     "质量驱动器两次发射的最小间隔（秒，3-120）。");
+                // 0.8.5：用户要求发射频率提高到每 16 秒一次；旧默认值 30 迁移为 16，
+                // 避免 BepInEx 把已写入 cfg 的旧默认 30 永久保留。
+                if (_intervalSeconds.Value == 30)
+                {
+                    _intervalSeconds.Value = 16;
+                    try
+                    {
+                        config.Save();
+                    }
+                    catch
+                    {
+                    }
+                    Plugin.Log.LogInfo("[MassDriver] 旧配置 MassDriverIntervalSeconds=30 已迁移为 16 秒。");
+                }
                 _launchTimeoutSeconds = config.Bind(
                     "Features",
                     "MassDriverLaunchTimeoutSeconds",
@@ -349,11 +352,6 @@ namespace DSPMechDawn.Features.MassDriver
                     "MassDriverBrakeNetItemId",
                     0,
                     "减速网物品 ID 覆盖值。0 = 自动从 Data/GeneratedItems 解析（设计中 DocId 45089 → 运行时 6188，不要硬编码）。");
-                _flightAnimation = config.Bind(
-                    "Features",
-                    "MassDriverCargoProjectile",
-                    true,
-                    "货物抛射动画（0.6.0 起新键名，避免沿用到 0.5.x 的 false）：true（默认）= 每次发射（1 个堆叠）生成 1 个飞行货物包裹并飞向目标塔落地入库；false = 即时入库无动画。原版太阳帆动画已屏蔽。");
                 Plugin.Log.LogInfo(
                     "[MassDriver] 配置: Enabled=" + Enabled
                     + " Interval=" + (_intervalSeconds != null ? _intervalSeconds.Value : MassDriverConsts.DefaultIntervalSeconds) + "s"

@@ -34,6 +34,8 @@ namespace DSPMechDawn.Features.MassDriver
         private static MassDriverDropdown _stationDrop;
         private static goCache _cache;
         private static bool _building;
+        private static FieldInfo _servingStorageField;
+        private static bool _servingWarned;
 
         private struct goCache
         {
@@ -122,7 +124,22 @@ namespace DSPMechDawn.Features.MassDriver
                         return;
                     }
                     EjectorComponent ej = pool[ejectorId];
-                    MassDriverCore.ApplyServingBox(planet.factory, entityId, ej.bulletId, ej.bulletCount, ej.bulletInc);
+                    // 原版会把格子写进 ejector.bulletCount，但我们恒清零；以 servingStorage 格子为准同步自定义货舱。
+                    if (_servingStorageField == null)
+                    {
+                        _servingStorageField = AccessTools.Field(typeof(UIEjectorWindow), "servingStorage");
+                    }
+                    StorageComponent serving = _servingStorageField != null
+                        ? _servingStorageField.GetValue(__instance) as StorageComponent : null;
+                    if (serving != null && serving.grids != null && serving.grids.Length > 0)
+                    {
+                        MassDriverCore.ApplyServingBox(planet.factory, entityId,
+                            serving.grids[0].itemId, serving.grids[0].count, serving.grids[0].inc);
+                    }
+                    else
+                    {
+                        MassDriverCore.ApplyServingBox(planet.factory, entityId, ej.bulletId, ej.bulletCount, ej.bulletInc);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -148,6 +165,7 @@ namespace DSPMechDawn.Features.MassDriver
             }
             ApplyVanillaVisibility(win, true);
             ApplyDetailOverrides(win, st);
+            UpdateServingBoxCount(win, st);
             // 每帧重新对齐（窗口缩放/重开自愈；内部只在位置变化时打日志）
             AlignDrops(win);
             _cache = new goCache { window = win, entityId = entityId };
@@ -289,14 +307,14 @@ namespace DSPMechDawn.Features.MassDriver
                     }
                 }
 
-                // ---- 行3：自动选择 + 本星系全部星际塔（按距驱动器所在星球由近到远）
-                List<StationComponent> stations = SameStarStations(star, driverPlanet);
+                // ---- 行3：自动选择 + 所选星球上的全部物流塔（行星/星际都算，按距驱动器所在星球由近到远）
+                List<StationComponent> stations = SameStarStations(star, driverPlanet, st.TargetPlanetId);
                 int perShot = MassDriverConsts.ShotStackSize(st.CargoItemId);
                 string autoReason = string.Empty;
                 StationComponent autoTarget = null;
                 if (factory != null && st.CargoItemId > 0 && perShot > 0)
                 {
-                    autoTarget = MassDriverCore.ResolveAutoTarget(factory, st.CargoItemId, perShot, out autoReason);
+                    autoTarget = MassDriverCore.ResolveAutoTarget(factory, st.TargetPlanetId, st.CargoItemId, perShot, out autoReason);
                 }
                 List<string> stationLabels = new List<string>(stations.Count + 1);
                 if (autoTarget != null)
@@ -345,6 +363,20 @@ namespace DSPMechDawn.Features.MassDriver
                     _stationDrop.CycleOnly = false;
                     _stationDrop.SetLabels(stationLabels, stationIndex);
                 }
+                // 实机验收/排障：目标列表只在内容变化时打一次，确认选星后塔列表确实被过滤。
+                StringBuilder log = new StringBuilder(256);
+                log.Append("[MassDriver] 目标列表：星球=").Append(st.TargetPlanetId)
+                   .Append(" planetIndex=").Append(planetIndex)
+                   .Append(" 塔数=").Append(stations.Count).Append("：");
+                for (int i = 0; i < stationLabels.Count; i++)
+                {
+                    if (i > 0)
+                    {
+                        log.Append(" | ");
+                    }
+                    log.Append(stationLabels[i]);
+                }
+                Plugin.Log.LogInfo(log.ToString());
             }
             catch (Exception ex)
             {
@@ -404,11 +436,11 @@ namespace DSPMechDawn.Features.MassDriver
             }
         }
 
-        /// <summary>本星系所有星际物流塔（不含轨道采集器），按距驱动器所在星球由近到远排序。</summary>
-        private static List<StationComponent> SameStarStations(StarData star, PlanetData origin)
+        /// <summary>所选星球上的全部物流塔（行星物流站 + 星际物流站，排除轨道采集器），按距驱动器所在星球由近到远排序。</summary>
+        private static List<StationComponent> SameStarStations(StarData star, PlanetData origin, int planetId)
         {
             List<StationComponent> list = new List<StationComponent>(8);
-            if (star == null || GameMain.data == null || GameMain.data.galacticTransport == null)
+            if (star == null || GameMain.data == null || GameMain.data.galacticTransport == null || planetId <= 0)
             {
                 return list;
             }
@@ -422,12 +454,12 @@ namespace DSPMechDawn.Features.MassDriver
             for (int i = 1; i < gt.stationCursor && i < gt.stationPool.Length; i++)
             {
                 StationComponent s = gt.stationPool[i];
-                if (s == null || s.id != i || !s.isStellar || s.isCollector)
+                if (s == null || s.isCollector)
                 {
                     continue;
                 }
                 PlanetData p = PlanetById(s.planetId);
-                if (p == null || p.star == null || p.star.id != star.id)
+                if (p == null || p.star == null || p.star.id != star.id || p.id != planetId)
                 {
                     continue;
                 }
@@ -635,11 +667,15 @@ namespace DSPMechDawn.Features.MassDriver
             try
             {
                 GalacticTransport gt = GameMain.data != null ? GameMain.data.galacticTransport : null;
-                if (gt != null && gt.stationPool != null && stationId > 0 && stationId < gt.stationPool.Length)
+                if (gt != null && gt.stationPool != null && stationId > 0)
                 {
-                    StationComponent s = gt.stationPool[stationId];
-                    if (s != null && s.id == stationId)
+                    for (int i = 1; i < gt.stationCursor && i < gt.stationPool.Length; i++)
                     {
+                        StationComponent s = gt.stationPool[i];
+                        if (s == null || s.id != stationId)
+                        {
+                            continue;
+                        }
                         PlanetData p = PlanetById(s.planetId);
                         string custom = null;
                         if (p != null && p.factory != null)
@@ -650,6 +686,7 @@ namespace DSPMechDawn.Features.MassDriver
                         {
                             return custom;
                         }
+                        break;
                     }
                 }
             }
@@ -839,6 +876,54 @@ namespace DSPMechDawn.Features.MassDriver
 
         private static UnityEngine.UI.Text _sailLabel;
         private static string _sailLabelOriginal;
+
+        /// <summary>
+        /// 〔0.8.4〕把「已输入的货物数量」显示在原版货舱格子里。
+        /// 原版 UIEjectorWindow._OnUpdate 用 ejector.bulletCount 刷新 servingStorage，而质量驱动器
+        /// 恒把 bulletCount 清零（防止误发射太阳帆），所以格子只有图标/0。这里在窗口后缀里按
+        /// 自定义 DriverState 回填 servingStorage，再通知 UIStorageGrid 刷新。
+        /// </summary>
+        private static void UpdateServingBoxCount(UIEjectorWindow win, DriverState st)
+        {
+            try
+            {
+                if (win == null || win.servingBox == null || st == null)
+                {
+                    return;
+                }
+                if (_servingStorageField == null)
+                {
+                    _servingStorageField = AccessTools.Field(typeof(UIEjectorWindow), "servingStorage");
+                }
+                StorageComponent storage = _servingStorageField != null
+                    ? _servingStorageField.GetValue(win) as StorageComponent : null;
+                if (storage == null || storage.grids == null || storage.grids.Length == 0)
+                {
+                    return;
+                }
+                int item = st.CargoItemId;
+                int count = st.CargoCount;
+                if (storage.grids[0].itemId == item && storage.grids[0].count == count
+                    && storage.grids[0].inc == st.CargoInc)
+                {
+                    return;
+                }
+                storage.grids[0].filter = item;
+                storage.grids[0].itemId = item;
+                storage.grids[0].stackSize = item > 0 ? MassDriverConsts.CargoCapacity(item) : 100;
+                storage.grids[0].count = count;
+                storage.grids[0].inc = st.CargoInc;
+                win.servingBox.OnStorageContentChanged();
+            }
+            catch (Exception ex)
+            {
+                if (!_servingWarned)
+                {
+                    _servingWarned = true;
+                    Plugin.Log.LogDebug("[MassDriver] 货舱数量 UI 刷新失败（已隔离）：" + ex.Message);
+                }
+            }
+        }
 
         /// <summary>
         /// 〔0.5.0 · #10 收尾〕2706 不再依赖太阳帆/戴森云，原版右栏里这两项对玩家是误导：
@@ -1042,3 +1127,5 @@ namespace DSPMechDawn.Features.MassDriver
         }
     }
 }
+
+

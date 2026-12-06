@@ -410,19 +410,15 @@ namespace DSPMechDawn.Features.LogisticsPanel
                     }
                 }
 
-                PlayerNavigation nav = GameMain.data.mainPlayer.navigation;
-                if (nav != null)
-                {
-                    VectorLF3 upos = planet.uPosition + Maths.QRotateLF(planet.runtimeRotation, (VectorLF3)local);
-                    nav.indicatorAstroId = planet.id;
-                    nav.Navigate(planet.id, upos);
-                }
+                // 〔0.8.5〕不再调用 PlayerNavigation.Navigate 自动导航：该调用会接管机甲的移动逻辑，
+                // 跨星球点击后机甲卡死。只保留原版配送器同款相机定位（同星球）；跨星球只记录，不再驱动玩家。
                 Plugin.Log.LogInfo(string.Format(
                     "[物流面板] 已定位质量驱动器：{0} #{1}（{2:0.0}°,{3:0.0}°） 目标={4} 货物={5}×{6} 发射={7}次（{8}）",
                     string.IsNullOrEmpty(info.PlanetName) ? ("星球#" + info.PlanetId) : info.PlanetName,
                     info.EntityId, info.Latitude, info.Longitude,
                     string.IsNullOrEmpty(info.TargetStationName) ? "自动" : info.TargetStationName,
-                    info.CargoItemName, info.CargoCount, info.LaunchCount, samePlanet ? "相机定位" : "跨星球导航"));
+                    info.CargoItemName, info.CargoCount, info.LaunchCount,
+                    samePlanet ? "相机定位" : "跨星球仅记录（不自动导航）"));
             }
             catch (Exception ex)
             {

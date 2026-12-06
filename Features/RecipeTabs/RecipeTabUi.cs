@@ -4,6 +4,7 @@ using System.IO;
 using System.Reflection;
 using System.Text;
 using HarmonyLib;
+using DSPMechDawn.Features.Editor;
 using UnityEngine;
 
 namespace DSPMechDawn.Features.RecipeTabs
@@ -19,7 +20,7 @@ namespace DSPMechDawn.Features.RecipeTabs
     ///
     /// 因此本类**全量接管** `RefreshRecipeIcons`（前缀返回 false，不清引擎的格）：
     /// 1. 克隆 `typeButton2` 两次，新增第 3/4 个页签「熔炼」「化工」（data=3/4；原 1/2 保留为「物品」「建筑」）；
-    /// 2. 每个页签按 <see cref="RecipeCategoryLayout"/> 的分类与「同产物成组 + 解锁顺序」排序铺 112 格；
+    /// 2. 页 1/2 交回原版；页 3/4 按 GridIndex 的 page/row/col 精确铺 112 格（不排序、不重排）；
     ///    超过 112 时页内分页（`_subPage` 记忆每页签当前页，翻页按钮见同目录 PageBar，或由 `uipage` 命令驱动）；
     /// 3. `OnTypeButtonClick` 后置修正 4 个按钮的高亮/可交互；
     /// 4. `SetSelectedRecipe` 前缀：点击「配方里的物品」跳转到该配方时，按我们自己的页/槽映射定位
@@ -56,6 +57,22 @@ namespace DSPMechDawn.Features.RecipeTabs
         private static bool _cacheInstant;
 
         internal static bool TabInjected { get { return _tabSmelt != null && _tabChemical != null; } }
+
+        /// <summary>v1.1 P3：配置应用后对已创建的窗口做一次幂等重刷（名称/图标/可见）。</summary>
+        internal static void ReapplyLayout()
+        {
+            try
+            {
+                if (_window != null && TabInjected)
+                {
+                    EditorTabs.ApplyReplicator(_window, _tabSmelt, _tabChemical);
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[EditorTabs] 合成器页签重刷失败：" + ex.Message);
+            }
+        }
 
         internal static string DumpFile { get { return Path.Combine(DevConsole.DevDir, "tabs_dump.txt"); } }
 
@@ -98,6 +115,8 @@ namespace DSPMechDawn.Features.RecipeTabs
                         RecipeCategoryLayout.Label(RecipeCategory.Chemical),
                         template.name));
                 }
+                // v1.1 P3：编辑器页签配置（名称/图标/可见/数量收缩）
+                EditorTabs.ApplyReplicator(win, _tabSmelt, _tabChemical);
             }
             catch (Exception ex)
             {
@@ -189,6 +208,91 @@ namespace DSPMechDawn.Features.RecipeTabs
             }
         }
 
+        // ------------------------------------------------------------ readback
+        /// <summary>供编辑器快照导出：读取某页签当前的文本/图标名（窗口未创建时返回 null）。</summary>
+        internal static UIButton GetTabButton(int page)
+        {
+            if (_window == null)
+            {
+                return null;
+            }
+            if (page == 1) return _window.typeButton1;
+            if (page == 2) return _window.typeButton2;
+            if (page == PageSmelt) return _tabSmelt;
+            if (page == PageChemical) return _tabChemical;
+            return null;
+        }
+
+        /// <summary>UI 未创建时的默认图标名（仅熔炼/化工有分类图标；物品/建筑用原版页签图标，返回 null）。</summary>
+        internal static string GetDefaultIconName(int page)
+        {
+            try
+            {
+                if (page == PageSmelt)
+                {
+                    Sprite s = RecipeCategoryLayout.Icon(RecipeCategory.Smelt);
+                    return s != null ? s.name : null;
+                }
+                if (page == PageChemical)
+                {
+                    Sprite s = RecipeCategoryLayout.Icon(RecipeCategory.Chemical);
+                    return s != null ? s.name : null;
+                }
+            }
+            catch
+            {
+            }
+            return null;
+        }
+
+        internal static string GetTabText(UIButton button)
+        {
+            if (button == null)
+            {
+                return null;
+            }
+            try
+            {
+                UnityEngine.UI.Text label = null;
+                if (button.transitions != null && button.transitions.Length > 2)
+                {
+                    label = button.transitions[2].target as UnityEngine.UI.Text;
+                }
+                if (label == null)
+                {
+                    label = button.GetComponentInChildren<UnityEngine.UI.Text>(true);
+                }
+                return label != null ? label.text : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        internal static string GetTabIconName(UIButton button)
+        {
+            if (button == null)
+            {
+                return null;
+            }
+            try
+            {
+                if (button.transitions != null && button.transitions.Length > 1)
+                {
+                    UnityEngine.UI.Image image = button.transitions[1].target as UnityEngine.UI.Image;
+                    if (image != null && image.sprite != null)
+                    {
+                        return image.sprite.name;
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return null;
+        }
+
         private static void OnTabClicked(int data)
         {
             try
@@ -248,6 +352,7 @@ namespace DSPMechDawn.Features.RecipeTabs
             {
                 return false;
             }
+            // 0.8.5：四个页签全部按 GridIndex 千位显示，不再把页 1/2 交回原版分类过滤。
             Array.Clear(indexArray, 0, indexArray.Length);
             Array.Clear(stateArray, 0, stateArray.Length);
             Array.Clear(protoArray, 0, protoArray.Length);
@@ -281,7 +386,7 @@ namespace DSPMechDawn.Features.RecipeTabs
             {
                 _subPage[page] = totalPages;
             }
-            // 「同产物纵向成列」：页数据已是 row*14+col 的列布局，null = 空槽，保持空着
+            // 页数据按 row*14+col 组织，null = 空槽，保持空着
             List<RecipeProto> pageData = pages[_subPage[page] - 1];
             uint[] icons = iconSet.recipeIconIndex;
             int limit = Math.Min(pageData.Count, Math.Min(indexArray.Length, Math.Min(stateArray.Length, protoArray.Length)));
@@ -331,7 +436,7 @@ namespace DSPMechDawn.Features.RecipeTabs
         // 3. 清单缓存
         // ==================================================================
 
-        /// <summary>某页签的「按列布局」页数据（缓存到当帧）。</summary>
+        /// <summary>某页签的 GridIndex 页数据（缓存到当帧）。</summary>
         internal static List<List<RecipeProto>> GetPages(int page, bool instantItem)
         {
             int frame = Time.frameCount;
@@ -342,7 +447,7 @@ namespace DSPMechDawn.Features.RecipeTabs
             return _pages[page] ?? new List<List<RecipeProto>>();
         }
 
-        /// <summary>某页签的扁平静态清单（诊断/统计用，已按族→产物排序）。</summary>
+        /// <summary>某页签的扁平静态清单（诊断/统计用，保持 LDB 原始顺序）。</summary>
         internal static List<RecipeProto> GetList(int page, bool instantItem)
         {
             int frame = Time.frameCount;
@@ -362,10 +467,10 @@ namespace DSPMechDawn.Features.RecipeTabs
             _flatLists[PageBuildings] = RecipeCategoryLayout.Collect(RecipeCategory.Buildings, instantItem);
             _flatLists[PageSmelt] = RecipeCategoryLayout.Collect(RecipeCategory.Smelt, instantItem);
             _flatLists[PageChemical] = RecipeCategoryLayout.Collect(RecipeCategory.Chemical, instantItem);
-            _pages[PageItems] = RecipeCategoryLayout.BuildPages(RecipeCategory.Items, instantItem);
-            _pages[PageBuildings] = RecipeCategoryLayout.BuildPages(RecipeCategory.Buildings, instantItem);
-            _pages[PageSmelt] = RecipeCategoryLayout.BuildPages(RecipeCategory.Smelt, instantItem);
-            _pages[PageChemical] = RecipeCategoryLayout.BuildPages(RecipeCategory.Chemical, instantItem);
+            _pages[PageItems] = RecipeCategoryLayout.BuildGridPages(RecipeCategory.Items, instantItem);
+            _pages[PageBuildings] = RecipeCategoryLayout.BuildGridPages(RecipeCategory.Buildings, instantItem);
+            _pages[PageSmelt] = RecipeCategoryLayout.BuildGridPages(RecipeCategory.Smelt, instantItem);
+            _pages[PageChemical] = RecipeCategoryLayout.BuildGridPages(RecipeCategory.Chemical, instantItem);
             _cacheFrame = Time.frameCount;
         }
 
@@ -651,7 +756,7 @@ namespace DSPMechDawn.Features.RecipeTabs
         // ------------------------------------------------------------------
 
         /// <summary>
-        /// 0.6.0 验收 dump（DevConsole `dumptabs`）：按「列布局」输出 4 页签，
+        /// 0.8.5 验收 dump（DevConsole `dumptabs`）：按 GridIndex 输出 4 页签，
         /// 并检查 ①跨页签重复 ②同产物纵向同列 ③同族横向相邻（列顺序）④rank 单调 ⑤#5 舰船不在建筑页。
         /// </summary>
         internal static string DumpAll()
@@ -659,7 +764,7 @@ namespace DSPMechDawn.Features.RecipeTabs
             UIReplicatorWindow win = ResolveWindow();
             bool instant = win != null && win.isInstantItem;
             StringBuilder sb = new StringBuilder();
-            sb.AppendLine("===== 合成器 4 页签 dump（0.6.0 列布局：#3 同产物纵向成列 / 同族横向相邻）"
+            sb.AppendLine("===== 合成器 4 页签 dump（0.8.5 GridIndex page/row/col 精确落格）"
                 + " " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " =====");
             sb.AppendLine("Enabled=" + RecipeTabsFeature.Enabled + " TabInjected=" + TabInjected
                 + " 列×行=" + RecipeCategoryLayout.Cols + "×" + RecipeCategoryLayout.Rows
@@ -968,7 +1073,7 @@ namespace DSPMechDawn.Features.RecipeTabs
                 return "  合成窗口未打开（先 openui replicator）";
             }
             StringBuilder sb = new StringBuilder();
-            sb.AppendLine("  4 页签（列布局：每产物一列，同族列相邻）条数与页内页：");
+            sb.AppendLine("  4 页签（GridIndex page/row/col 精确落格）条数与页内页：");
             bool instant = win.isInstantItem;
             RefreshCache(instant);
             for (int page = PageItems; page <= PageChemical; page++)
@@ -1024,3 +1129,6 @@ namespace DSPMechDawn.Features.RecipeTabs
         }
     }
 }
+
+
+

@@ -1,300 +1,175 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
+using BepInEx.Configuration;
 using UnityEngine;
 
 namespace DSPMechDawn.Features.MassDriver
 {
     /// <summary>
-    /// 〔0.4.1〕2706 投递动画（用户第 13 项）：同星球投递时不再瞬间入库，而是把货物做成**飞行物品实体**
-    /// 从驱动器抛向目标物流塔，落点进入塔的拾取范围后入库。
-    ///
-    /// 【为什么用 TrashSystem 而不是自建渲染】
-    /// 游戏里"掉在地上的物品/高空抛物"都是 `TrashSystem` 的 trash 对象（`TrashContainer.trashDataPool`
-    /// 里的 `TrashData` 带 `uPos/uVel`），由 TrashManager 统一渲染。我们：
-    ///   1. `container.NewTrash(new TrashObject(item,count,inc,...), data)` 生成一个包裹；
-    ///   2. 每个逻辑帧按抛物线改它的 `uPos/uVel/lPos`（渲染层自动跟着走）；
-    ///   3. 到点后 `StationComponent.AddItem` 入库 + `container.RemoveTrash` 收掉实体。
-    /// 跨星球（目标塔不在本星球）先保持原「即时交付 + 太阳帆发射动画」，后续再补大气层抛物线。
-    ///
-    /// 【拾取判定（对应"限制范围和高度"）】
-    /// 到达时刻按目标塔模型的水平半径 `PickRadius`（默认 12m）与高度 `PickHeight`（默认 8m）判定：
-    /// 包裹终点就在塔模型中心上方，因此按飞行时长到点即视为"落点在模型上"，直接入库。
+    /// 〔0.8.6〕质量驱动器投递：
+    /// - **不再生成任何货物实体 / TrashObject / 抛物线包裹**；
+    /// - 同星球投递：由调用方立即 AddItem（瞬时到达），发射端只播放一次原版炮口动画；
+    /// - 跨星球投递：按目标星球与驱动星球的中心距换算 AU，**10 秒 / AU** 后入库；
+    /// - 到达时目标塔拒收则把货物退回驱动器货舱，绝不静默丢失。
     /// </summary>
     internal static class MassDriverFlight
     {
-        internal static bool Enabled = true;
+        /// <summary>1 AU 对应的游戏世界单位（GameFull.cs orbitRadius * 40000）。</summary>
+        private const double MetersPerAU = 40000.0;
 
-        /// <summary>飞行速度（米/秒，世界单位），用于把距离换算成飞行时长。</summary>
-        internal static float Speed = 55f;
+        /// <summary>跨星球飞行时间：10 秒 / AU（可在配置里调整，默认 10）。</summary>
+        internal static float SecondsPerAU = 10f;
 
-        /// <summary>抛物线最大抬升高度（米）。</summary>
-        internal static float ArcHeight = 10f;
-
-        private sealed class Package
+        private sealed class Delivery
         {
-            public int TrashIndex;
             public int ItemId;
             public int Count;
             public int Inc;
             public int StationId;
-            public int PlanetId;
+            public int TargetPlanetId;
+            public int DriverPlanetId;
             public int EntityId;
-            public VectorLF3 Start;
-            public VectorLF3 End;
-            public VectorLF3 Prev;
-            public float StartedAt;
-            public float Duration;
-            public float Arc;
+            public long DeliverAtTick;
+            public double DistanceAU;
         }
 
-        private static readonly List<Package> Packages = new List<Package>(8);
-        private static int warnings;
+        private static readonly List<Delivery> Pending = new List<Delivery>(8);
+        private static ConfigEntry<float> _secondsPerAU;
+        private static int _warned;
 
         internal static void Init()
         {
             try
             {
-                var cfg = Plugin.Instance != null ? Plugin.Instance.Config : null;
+                ConfigFile cfg = Plugin.Instance != null ? Plugin.Instance.Config : null;
                 if (cfg != null)
                 {
-                    Enabled = cfg.Bind("Features", "MassDriver.FlightVisual", true,
-                        "2706 同星球投递时生成飞行物品实体（抛物线飞向目标塔后入库）。关闭=瞬间入库。").Value;
-                    Speed = Mathf.Clamp(cfg.Bind("Features", "MassDriver.FlightSpeed", 55f,
-                        "投递飞行速度（米/秒），决定动画时长。").Value, 5f, 500f);
-                    ArcHeight = Mathf.Clamp(cfg.Bind("Features", "MassDriver.FlightArcHeight", 10f,
-                        "投递抛物线抬升高度（米）。").Value, 0f, 80f);
+                    _secondsPerAU = cfg.Bind("Features", "MassDriverInterplanetarySecondsPerAU", 10f,
+                        "跨星球货物投递时间（秒 / AU）。默认 10；同星球始终瞬时到达。");
+                    SecondsPerAU = Mathf.Clamp(_secondsPerAU.Value, 0.1f, 120f);
                 }
-                Plugin.Log.LogInfo(string.Format("[MassDriver] 投递动画：{0}（速度 {1:0} m/s，弧高 {2:0} m）",
-                    Enabled ? "启用" : "关闭", Speed, ArcHeight));
+                Plugin.Log.LogInfo("[MassDriver] 投递：同星球瞬时到达；跨星球 " + SecondsPerAU
+                    + " 秒/AU；不生成货物实体。");
             }
             catch (Exception ex)
             {
-                Plugin.Log.LogWarning("[MassDriver] 投递动画配置读取失败（按默认启用）：" + ex.Message);
+                Plugin.Log.LogWarning("[MassDriver] 投递配置读取失败（按默认 10 秒/AU）：" + ex.Message);
             }
-        }
-
-        /// <summary>兼容旧调用：交付货舱全部货物。</summary>
-        internal static bool TryDeliver(PlanetFactory factory, DriverState st, StationComponent target)
-        {
-            return TryDeliver(factory, st, target, st != null ? st.CargoCount : 0);
         }
 
         /// <summary>
-        /// 尝试用飞行包裹交付**指定数量**（0.6.0 · #1：每次发射 = 一个堆叠，只播 **1 个**包裹 = 1 次动画）。
-        /// 返回 true = 已接管（调用方不要再 AddItem）；false = 条件不满足，调用方走即时交付。
-        /// 同一驱动器同时只允许 1 个包裹在飞（严格“一批 1 次动画”）。
+        /// 跨星球投递才返回 true（货物已从货舱扣除、预约到达 tick）；
+        /// 同星球返回 false，调用方立即 AddItem。
         /// </summary>
         internal static bool TryDeliver(PlanetFactory factory, DriverState st, StationComponent target, int count)
         {
-            if (!Enabled || factory == null || st == null || target == null || st.CargoItemId <= 0 || count <= 0)
+            if (factory == null || factory.planet == null || st == null || target == null
+                || st.CargoItemId <= 0 || count <= 0)
             {
                 return false;
             }
-            // 同一驱动器已有包裹在飞 → 直接即时入库，保证“一批只播 1 次”
-            for (int i = 0; i < Packages.Count; i++)
-            {
-                if (Packages[i].EntityId == st.EntityId && Packages[i].PlanetId == factory.planet.id)
-                {
-                    return false;
-                }
-            }
-            PlanetData planet = factory.planet;
-            if (planet == null)
+            // 星球内投递：瞬时到达，由调用方 AddItem；不排跨星球队列。
+            if (target.planetId == factory.planet.id)
             {
                 return false;
             }
-            TrashContainer container;
-            if (!TryGetContainer(out container))
+            if (GameMain.data == null || GameMain.data.galaxy == null)
             {
                 return false;
             }
-            bool remote = target.planetId != planet.id;
-            Vector3 startLocal;
-            Vector3 endLocal;
-            if (!remote)
-            {
-                startLocal = DriverLocalPos(factory, st.EntityId);
-                endLocal = StationLocalPos(factory, target);
-            }
-            else
-            {
-                // 〔0.4.1〕跨星球：太阳帆发射动画照旧（原版 ejector 负责），这里补"进入大气层后的再入抛物线"。
-                // 只有目标星球的工厂已加载（玩家就在那颗星球附近）才做可视实体；未加载则退回即时交付。
-                PlanetData targetPlanet = GameMain.data.galaxy.PlanetById(target.planetId);
-                if (targetPlanet == null || targetPlanet.factory == null)
-                {
-                    return false;
-                }
-                planet = targetPlanet;
-                endLocal = StationLocalPos(targetPlanet.factory, target);
-                if (endLocal == Vector3.zero)
-                {
-                    return false;
-                }
-                startLocal = endLocal + endLocal.normalized * 220f; // 从大气层上方落下
-            }
-            if (startLocal == Vector3.zero || endLocal == Vector3.zero)
-            {
-                return false;
-            }
-            VectorLF3 start = ToUniversal(planet, startLocal);
-            VectorLF3 end = ToUniversal(planet, endLocal);
-            double dx = end.x - start.x;
-            double dy = end.y - start.y;
-            double dz = end.z - start.z;
-            double distance = Math.Sqrt(dx * dx + dy * dy + dz * dz);
-            float duration = remote
-                ? Mathf.Clamp((float)(distance / Math.Max(5.0, Speed)), 1.2f, 4.0f)
-                : Mathf.Clamp((float)(distance / Math.Max(5.0, Speed)), 0.6f, 6.0f);
-
-            TrashObject obj = new TrashObject(st.CargoItemId, count, st.CargoInc, startLocal, Quaternion.identity);
-            TrashData data = new TrashData
-            {
-                uPos = start,
-                uVel = new VectorLF3(dx, dy, dz),
-                uRot = Quaternion.identity,
-                lPos = startLocal,
-                lRot = Quaternion.identity,
-                landPlanetId = 0,
-                life = 3600,
-            };
-            int index;
+            PlanetData targetPlanet;
             try
             {
-                index = container.NewTrash(obj, data);
+                targetPlanet = GameMain.data.galaxy.PlanetById(target.planetId);
             }
-            catch (Exception ex)
+            catch
             {
-                WarnOnce("[MassDriver] 投递包裹创建失败（回退即时交付）：" + ex.Message);
+                targetPlanet = null;
+            }
+            if (targetPlanet == null)
+            {
                 return false;
             }
-            Packages.Add(new Package
+            double distanceAU = DistanceAU(factory.planet.uPosition, targetPlanet.uPosition);
+            long ticks = Math.Max(1L, (long)Math.Round(distanceAU * SecondsPerAU * 60.0));
+            Pending.Add(new Delivery
             {
-                TrashIndex = index,
                 ItemId = st.CargoItemId,
                 Count = count,
                 Inc = st.CargoInc,
                 StationId = target.id,
-                PlanetId = planet.id,
+                TargetPlanetId = target.planetId,
+                DriverPlanetId = factory.planet.id,
                 EntityId = st.EntityId,
-                Start = start,
-                End = end,
-                Prev = start,
-                StartedAt = Time.realtimeSinceStartup,
-                Duration = duration,
-                Arc = remote ? 0f : ArcHeight,
+                DeliverAtTick = MassDriverCore.CurrentTick + ticks,
+                DistanceAU = distanceAU,
             });
             Plugin.Log.LogInfo(string.Format(
-                "[MassDriver] entity={0} 投递包裹已抛出：{1} x{2} → 塔 station {3}（距离 {4:0} m，飞行 {5:0.0} s）",
-                st.EntityId, MassDriverConsts.ItemName(st.CargoItemId), count, target.id, distance, duration));
+                "[MassDriver] entity={0} 跨星球投递排队：{1} x{2} → 塔 station {3}@planet {4}，距离 {5:0.###} AU，预计 {6:0.0} 秒后到达（{7:0.#} 秒/AU）",
+                st.EntityId, MassDriverConsts.ItemName(st.CargoItemId), count, target.id, target.planetId,
+                distanceAU, ticks / 60.0, SecondsPerAU));
             return true;
         }
 
-        /// <summary>每个逻辑帧推进所有飞行包裹（由 MassDriverCore.OnLogicFrame 调用）。</summary>
+        /// <summary>每逻辑帧检查跨星球预约；到点入库，失败退回驱动器货舱。</summary>
         internal static void Tick()
         {
-            if (Packages.Count == 0)
+            if (Pending.Count == 0)
             {
                 return;
             }
-            TrashContainer container;
-            if (!TryGetContainer(out container))
+            long now = MassDriverCore.CurrentTick;
+            for (int i = Pending.Count - 1; i >= 0; i--)
             {
-                Packages.Clear();
-                return;
-            }
-            float now = Time.realtimeSinceStartup;
-            for (int i = Packages.Count - 1; i >= 0; i--)
-            {
-                Package pkg = Packages[i];
-                float t = pkg.Duration <= 0.01f ? 1f : (now - pkg.StartedAt) / pkg.Duration;
-                if (t >= 1f)
+                Delivery d = Pending[i];
+                if (d == null)
                 {
-                    Complete(container, pkg);
-                    Packages.RemoveAt(i);
+                    Pending.RemoveAt(i);
                     continue;
                 }
-                VectorLF3 pos = ArcPoint(pkg, t);
-                WriteTrash(container, pkg, pos);
+                if (now < d.DeliverAtTick)
+                {
+                    continue;
+                }
+                Pending.RemoveAt(i);
+                Complete(d);
             }
         }
 
-        private static VectorLF3 ArcPoint(Package pkg, float t)
+        private static void Complete(Delivery d)
         {
-            double x = pkg.Start.x + (pkg.End.x - pkg.Start.x) * t;
-            double y = pkg.Start.y + (pkg.End.y - pkg.Start.y) * t;
-            double z = pkg.Start.z + (pkg.End.z - pkg.Start.z) * t;
-            double lift = Math.Sin(Math.PI * t) * pkg.Arc;
-            PlanetData planet = GameMain.data != null && GameMain.data.galaxy != null
-                ? GameMain.data.galaxy.PlanetById(pkg.PlanetId)
-                : null;
-            if (planet != null)
-            {
-                VectorLF3 toPlanet = new VectorLF3(planet.uPosition.x - x, planet.uPosition.y - y, planet.uPosition.z - z);
-                double len = Math.Sqrt(toPlanet.x * toPlanet.x + toPlanet.y * toPlanet.y + toPlanet.z * toPlanet.z);
-                if (len > 0.001)
-                {
-                    x += toPlanet.x / len * lift;
-                    y += toPlanet.y / len * lift;
-                    z += toPlanet.z / len * lift;
-                }
-            }
-            return new VectorLF3(x, y, z);
-        }
-
-        private static void WriteTrash(TrashContainer container, Package pkg, VectorLF3 pos)
-        {
-            try
-            {
-                if (pkg.TrashIndex < 0 || pkg.TrashIndex >= container.trashCursor)
-                {
-                    return;
-                }
-                TrashData data = container.trashDataPool[pkg.TrashIndex];
-                if (data.uPos.x == 0.0 && data.uPos.y == 0.0 && data.uPos.z == 0.0)
-                {
-                    return; // 已被引擎回收
-                }
-                data.uPos = pos;
-                data.uVel = new VectorLF3(pos.x - pkg.Prev.x, pos.y - pkg.Prev.y, pos.z - pkg.Prev.z);
-                data.lPos = ToLocal(pkg.PlanetId, pos);
-                container.trashDataPool[pkg.TrashIndex] = data;
-                pkg.Prev = pos;
-            }
-            catch (Exception ex)
-            {
-                WarnOnce("[MassDriver] 投递包裹更新失败（动画跳过）：" + ex.Message);
-            }
-        }
-
-        private static void Complete(TrashContainer container, Package pkg)
-        {
-            try
-            {
-                if (pkg.TrashIndex >= 0 && pkg.TrashIndex < container.trashCursor
-                    && container.trashDataPool[pkg.TrashIndex].uPos.x != 0.0)
-                {
-                    container.RemoveTrash(pkg.TrashIndex);
-                }
-            }
-            catch
-            {
-            }
-            StationComponent station = FindStation(pkg.StationId);
+            StationComponent station = FindStation(d.StationId);
             int added = 0;
-            if (station != null)
+            if (station != null && station.id == d.StationId && station.planetId == d.TargetPlanetId)
             {
-                added = station.AddItem(pkg.ItemId, pkg.Count, 0);
+                try
+                {
+                    added = station.AddItem(d.ItemId, d.Count, d.Inc);
+                }
+                catch (Exception ex)
+                {
+                    WarnOnce("[MassDriver] 跨星球到货 AddItem 异常：" + ex.Message);
+                }
             }
             if (added <= 0)
             {
-                Plugin.Log.LogWarning("[MassDriver] entity=" + pkg.EntityId + " 投递包裹落地但目标塔已不可收（"
-                                      + MassDriverConsts.ItemName(pkg.ItemId) + " x" + pkg.Count + " 丢失）");
+                bool restored = MassDriverCore.RestoreFlightCargo(d.DriverPlanetId, d.EntityId,
+                    d.ItemId, d.Count, d.Inc);
+                Plugin.Log.LogWarning("[MassDriver] entity=" + d.EntityId + " 跨星球货物到货但目标塔不可收（"
+                    + MassDriverConsts.ItemName(d.ItemId) + " x" + d.Count
+                    + (restored ? "，已退回货舱）" : "，无法退回，请检查驱动器状态）"));
                 return;
             }
-            Plugin.Log.LogInfo("[MassDriver] entity=" + pkg.EntityId + " 投递包裹落地入库："
-                               + MassDriverConsts.ItemName(pkg.ItemId) + " x" + added + " → 塔 station " + station.id);
+            if (added < d.Count)
+            {
+                MassDriverCore.RestoreFlightCargo(d.DriverPlanetId, d.EntityId,
+                    d.ItemId, d.Count - added, d.Inc);
+                Plugin.Log.LogWarning("[MassDriver] entity=" + d.EntityId + " 跨星球货物部分入库："
+                    + added + "/" + d.Count + "，剩余已退回货舱");
+            }
+            Plugin.Log.LogInfo("[MassDriver] entity=" + d.EntityId + " 跨星球投递到达入库："
+                + MassDriverConsts.ItemName(d.ItemId) + " x" + added + " → 塔 station " + d.StationId
+                + "（距离 " + d.DistanceAU.ToString("0.###") + " AU）");
             try
             {
                 if (GameMain.data != null && GameMain.data.galacticTransport != null)
@@ -307,88 +182,30 @@ namespace DSPMechDawn.Features.MassDriver
             }
         }
 
-        // ------------------------------------------------------------------ helpers
-
-        private static bool TryGetContainer(out TrashContainer container)
+        private static double DistanceAU(VectorLF3 a, VectorLF3 b)
         {
-            container = null;
-            try
-            {
-                if (GameMain.data == null || GameMain.data.trashSystem == null)
-                {
-                    return false;
-                }
-                container = GameMain.data.trashSystem.container;
-                return container != null && container.trashDataPool != null;
-            }
-            catch
-            {
-                return false;
-            }
+            double dx = a.x - b.x;
+            double dy = a.y - b.y;
+            double dz = a.z - b.z;
+            return Math.Sqrt(dx * dx + dy * dy + dz * dz) / MetersPerAU;
         }
 
-        private static Vector3 DriverLocalPos(PlanetFactory factory, int entityId)
-        {
-            if (entityId <= 0 || factory.entityPool == null || entityId >= factory.entityPool.Length)
-            {
-                return Vector3.zero;
-            }
-            EntityData e = factory.entityPool[entityId];
-            if (e.id != entityId)
-            {
-                return Vector3.zero;
-            }
-            return e.pos + e.rot * new Vector3(0f, 5f, 0f); // 从建筑上方一点抛出
-        }
-
-        private static Vector3 StationLocalPos(PlanetFactory factory, StationComponent station)
-        {
-            int entityId = station.entityId;
-            if (entityId <= 0 || factory.entityPool == null || entityId >= factory.entityPool.Length)
-            {
-                return Vector3.zero;
-            }
-            EntityData e = factory.entityPool[entityId];
-            return e.id == entityId ? e.pos : Vector3.zero;
-        }
-
-        private static VectorLF3 ToUniversal(PlanetData planet, Vector3 local)
-        {
-            VectorLF3 rotated = Maths.QRotateLF(planet.runtimeRotation, local);
-            return new VectorLF3(planet.uPosition.x + rotated.x, planet.uPosition.y + rotated.y, planet.uPosition.z + rotated.z);
-        }
-
-        private static Vector3 ToLocal(int planetId, VectorLF3 u)
-        {
-            try
-            {
-                PlanetData planet = GameMain.data.galaxy.PlanetById(planetId);
-                if (planet != null)
-                {
-                    VectorLF3 rel = new VectorLF3(u.x - planet.uPosition.x, u.y - planet.uPosition.y, u.z - planet.uPosition.z);
-                    VectorLF3 local = Maths.QInvRotateLF(planet.runtimeRotation, rel);
-                    return new Vector3((float)local.x, (float)local.y, (float)local.z);
-                }
-            }
-            catch
-            {
-            }
-            return Vector3.zero;
-        }
-
-        internal static StationComponent FindStation(int stationId)
+        private static StationComponent FindStation(int stationId)
         {
             try
             {
                 if (stationId > 0 && GameMain.data != null && GameMain.data.galacticTransport != null)
                 {
                     GalacticTransport gt = GameMain.data.galacticTransport;
-                    if (gt.stationPool != null && stationId < gt.stationCursor)
+                    if (gt.stationPool != null)
                     {
-                        StationComponent s = gt.stationPool[stationId];
-                        if (s != null && s.id == stationId)
+                        for (int i = 1; i < gt.stationCursor && i < gt.stationPool.Length; i++)
                         {
-                            return s;
+                            StationComponent s = gt.stationPool[i];
+                            if (s != null && s.id == stationId)
+                            {
+                                return s;
+                            }
                         }
                     }
                 }
@@ -401,7 +218,7 @@ namespace DSPMechDawn.Features.MassDriver
 
         private static void WarnOnce(string message)
         {
-            if (warnings++ < 3)
+            if (_warned++ < 3)
             {
                 Plugin.Log.LogWarning(message);
             }

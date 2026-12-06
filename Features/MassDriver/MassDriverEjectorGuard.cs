@@ -1,5 +1,6 @@
 using System;
 using HarmonyLib;
+using UnityEngine;
 
 namespace DSPMechDawn.Features.MassDriver
 {
@@ -51,6 +52,15 @@ namespace DSPMechDawn.Features.MassDriver
                         return;
                     }
                     ref EjectorComponent ej = ref pool[id];
+                    DriverState st;
+                    if (MassDriverCore.TryGetState(factory, entityId, out st) && st != null)
+                    {
+                        Vector3 aimDir;
+                        if (MassDriverCore.TryGetAimLocalDir(factory, st, out aimDir))
+                        {
+                            ej.localDir = aimDir;
+                        }
+                    }
                     if (ej.bulletCount != 0)
                     {
                         ej.bulletCount = 0;
@@ -66,15 +76,13 @@ namespace DSPMechDawn.Features.MassDriver
                         ej.findingOrbitId = 0;
                         ej.autoOrbit = false;
                     }
-                    if (ej.fired)
-                    {
-                        ej.fired = false;
-                    }
                     if (ej.direction != 0 || ej.time != 0)
                     {
                         ej.direction = 0;
                         ej.time = 0;
                     }
+                    // fired 交给原版 EjectorComponent：默认动画 11 秒后自行清零；
+                    // 不再用 AnimationUntilTick 延长/清除，也不会在动画期间逐帧重播。
                 }
                 catch (Exception ex)
                 {
@@ -103,3 +111,4 @@ namespace DSPMechDawn.Features.MassDriver
         }
     }
 }
+

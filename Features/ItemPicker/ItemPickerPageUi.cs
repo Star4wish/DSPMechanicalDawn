@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using HarmonyLib;
+using DSPMechDawn.Features.Editor;
 using UnityEngine;
 using DSPMechDawn.Features.RecipeTabs;
 
@@ -58,6 +59,65 @@ namespace DSPMechDawn.Features.ItemPicker
         internal static bool TabInjected
         {
             get { return _tabMod != null; }
+        }
+
+        /// <summary>UI 未创建时的默认图标名（MOD 页 = 6100 物品图标）。</summary>
+        internal static string GetDefaultIconName(int page)
+        {
+            if (page != PageMod)
+            {
+                return null;
+            }
+            try
+            {
+                ItemProto item = LDB.items != null ? LDB.items.Select(6100) : null;
+                if (item != null && item.iconSprite != null)
+                {
+                    return item.iconSprite.name;
+                }
+            }
+            catch
+            {
+            }
+            return null;
+        }
+
+        /// <summary>供编辑器快照导出：读取某页签当前的按钮（窗口未创建时返回 null）。</summary>
+        internal static UIButton GetTabButton(int page)
+        {
+            if (_window == null)
+            {
+                return null;
+            }
+            if (page == 1)
+            {
+                return _window.typeButton1;
+            }
+            if (page == 2)
+            {
+                return _window.typeButton2;
+            }
+            if (page == PageMod)
+            {
+                return _tabMod;
+            }
+            return null;
+        }
+
+        /// <summary>v1.1 P3：配置应用后对已创建的筛选器做一次幂等重刷。</summary>
+        internal static void ReapplyLayout()
+        {
+            try
+            {
+                if (_window != null && _tabMod != null)
+                {
+                    EditorTabs.ApplyItemPicker(_window, _tabMod);
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[EditorTabs] 筛选器页签重刷失败：" + ex.Message);
+            }
         }
 
         private static void EnsureTabs(UIItemPicker picker)
@@ -128,6 +188,8 @@ namespace DSPMechDawn.Features.ItemPicker
                 }
                 _tabMod = button;
                 _window = picker;
+                // v1.1 P3：编辑器页签配置（名称/图标/可见）
+                EditorTabs.ApplyItemPicker(picker, _tabMod);
                 Plugin.Log.LogInfo("[ItemPicker] 已注入「" + TabLabel + "」页签（克隆 " + template.name +
                                    "）：筛选界面可看到 " + CountModItems(false) + " 件 MOD 物品");
             }
@@ -330,3 +392,4 @@ namespace DSPMechDawn.Features.ItemPicker
         }
     }
 }
+

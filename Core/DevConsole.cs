@@ -12,6 +12,7 @@ using DSPMechDawn.Features.DroneMiningBase;
 using DSPMechDawn.Features.Relic;
 using UnityEngine;
 using DSPMechDawn.Features.MassDriver;
+using DSPMechDawn.Features.Editor;
 
 namespace DSPMechDawn
 {
@@ -57,6 +58,9 @@ namespace DSPMechDawn
         private static int _pendingPlanetLoadId;
         private static int _pendingPlanetLoadStage;
         private static float _pendingPlanetLoadStartedAt;
+
+        // openplanet 分帧状态：必须先进入星图视图，UIPlanetDetail 才会保持打开
+        private static int _pendingPlanetDetailId;
 
         /// <summary>诊断用：FactorySystem.GameTick(long,bool) 的 Postfix 触发计数（单线程/非并行路径）。</summary>
         private static long _gameTickPostfixCount;
@@ -153,6 +157,7 @@ namespace DSPMechDawn
             }
             nextPoll = now + 1f;
             ProcessPendingPlanetLoad();
+            ProcessPendingPlanetDetail();
             if (!File.Exists(CommandPath))
             {
                 return;
@@ -638,10 +643,10 @@ namespace DSPMechDawn
                 st.CargoItemId = probeItem;
                 st.CargoCount = 10;
                 st.CargoInc = 0;
-                bool ok = MassDriverFlight.TryDeliver(factory, st, target);
+                bool ok = MassDriverFlight.TryDeliver(factory, st, target, 10);
                 output.AppendLine("  mdflight: " + (ok
-                    ? ("已抛出 能量矩阵×10 → 塔 station " + target.id)
-                    : "失败（容器不可用或跨星球）"));
+                    ? ("已排队跨星球投递 能量矩阵×10 → 塔 station " + target.id)
+                    : "同星球瞬时交付（0.8.6 起不生成货物实体）；跨星球请在驱动器窗口选他星塔后正式发射"));
                 return;
             }
             output.AppendLine("  本星球没有 2706 质量驱动器");
@@ -1039,6 +1044,15 @@ namespace DSPMechDawn
                 case "dump":
                     DumpLdb(string.IsNullOrEmpty(rest) ? null : rest, output);
                     break;
+                case "edump":
+                    EditorCommands.Dump(rest, output);
+                    break;
+                case "estatus":
+                    EditorCommands.Status(output);
+                    break;
+                case "eapply":
+                    EditorCommands.Reapply(output);
+                    break;
                 case "icons":
                     DumpIcons(output);
                     break;
@@ -1254,6 +1268,46 @@ namespace DSPMechDawn
                         }
                         output.Append(RecipeTabUi.DiagnosePages());
                     }
+                    break;
+                case "openplanet":
+                    OpenPlanetDetail(parts, output);
+                    break;
+                case "closeplanet":
+                    if (UIRoot.instance != null && UIRoot.instance.uiGame != null)
+                    {
+                        UIRoot.instance.uiGame.SetPlanetDetail(null);
+                        output.AppendLine("  已关闭星球详情。");
+                    }
+                    break;
+                case "openstorage":
+                    OpenStorageWindow(parts, output);
+                    break;
+                case "ruininfo":
+                    DumpRuinInfo(parts, output);
+                    break;
+                case "mdinfo":
+                    DumpMassDrivers(output);
+                    break;
+                case "mdinfoall":
+                    DumpAllMassDrivers(output);
+                    break;
+                case "mdtest":
+                    TestMassDriverDelivery(parts, output);
+                    break;
+                case "mdselect":
+                    SelectMassDriverTarget(parts, output);
+                    break;
+                case "mdplanet":
+                    SetMassDriverPlanet(parts, output);
+                    break;
+                case "mdfire":
+                    ForceMassDriverReady(parts, output);
+                    break;
+                case "mdtrash":
+                    DumpMassDriverTrash(output);
+                    break;
+                case "mdgoto":
+                    GotoMassDriver(parts, output);
                     break;
                 case "newgame":
                     StartNewGame(parts, output);
@@ -2154,6 +2208,597 @@ namespace DSPMechDawn
         /// 开发期：强制载入某个星球的工厂（异步），用于在不飞过去的前提下验证
         /// 「工厂首次加载」触发的特性（§19 遗迹注入 / 矿脉相关补丁）。
         /// </summary>
+        private static PlanetData FindPlanetArg(string[] parts, int argIndex, StringBuilder output)
+        {
+            if (GameMain.data == null || GameMain.data.galaxy == null)
+            {
+                output.AppendLine("  银河系未就绪（先开一局）。");
+                return null;
+            }
+            if (parts.Length > argIndex)
+            {
+                int id;
+                if (!int.TryParse(parts[argIndex], out id))
+                {
+                    output.AppendLine("  星球 id 不是整数：" + parts[argIndex]);
+                    return null;
+                }
+                PlanetData p = GameMain.data.galaxy.PlanetById(id);
+                if (p == null)
+                {
+                    output.AppendLine("  星球不存在：" + id);
+                }
+                return p;
+            }
+            return GameMain.localPlanet;
+        }
+
+        private static void OpenPlanetDetail(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = FindPlanetArg(parts, 1, output);
+            if (planet == null)
+            {
+                return;
+            }
+            try
+            {
+                UIGame uiGame = UIRoot.instance.uiGame;
+                if (uiGame == null || uiGame.starmap == null)
+                {
+                    output.AppendLine("  星图未就绪，无法打开星球详情。");
+                    return;
+                }
+                if (!uiGame.starmap.active)
+                {
+                    uiGame.OpenStarmapWithCurrentLocation();
+                }
+                _pendingPlanetDetailId = planet.id;
+                ThemeProto theme = LDB.themes != null ? LDB.themes.Select(planet.theme) : null;
+                output.AppendLine(string.Format(
+                    "  已请求打开星球详情：id={0} name={1} type={2} theme={3}({4}) windStrength={5} （期望飓风石林=8；等待星图淡入后显示）",
+                    planet.id, planet.displayName, planet.type, planet.theme,
+                    theme != null ? theme.displayName : "?", planet.windStrength));
+            }
+            catch (Exception ex)
+            {
+                output.AppendLine("  打开星球详情失败：" + ex.Message);
+            }
+        }
+
+        /// <summary>等待星图淡入稳定后再显示 UIPlanetDetail，避免其 Update 因不在星图中立即关闭。</summary>
+        private static void ProcessPendingPlanetDetail()
+        {
+            if (_pendingPlanetDetailId <= 0)
+            {
+                return;
+            }
+            UIGame uiGame = UIRoot.instance.uiGame;
+            if (GameMain.data == null || GameMain.data.galaxy == null || uiGame == null || uiGame.starmap == null)
+            {
+                return;
+            }
+            PlanetData planet = GameMain.data.galaxy.PlanetById(_pendingPlanetDetailId);
+            if (planet == null)
+            {
+                ResetPendingPlanetDetail();
+                return;
+            }
+            if (!uiGame.starmap.active)
+            {
+                return;
+            }
+            try
+            {
+                // UIGame._Update 每帧用 starmap.focusPlanet / viewPlanet 覆盖 planetDetail，
+                // 仅调用 SetPlanetDetail 会被下一帧改回默认星球，因此必须同时设置星图焦点。
+                UIStarmapPlanet focus = null;
+                if (uiGame.starmap.planetUIs != null)
+                {
+                    for (int i = 0; i < uiGame.starmap.planetUIs.Length; i++)
+                    {
+                        UIStarmapPlanet candidate = uiGame.starmap.planetUIs[i];
+                        if (candidate != null && candidate.planet != null && candidate.planet.id == planet.id)
+                        {
+                            focus = candidate;
+                            break;
+                        }
+                    }
+                }
+                uiGame.starmap.focusPlanet = focus;
+                uiGame.starmap.focusStar = null;
+                uiGame.starmap.focusHive = null;
+                uiGame.starmap.viewPlanet = planet;
+                uiGame.starmap.viewStar = null;
+                uiGame.SetPlanetDetail(planet);
+                AppendDevLog("[Dev] 星图已打开，星球详情已显示：id=" + planet.id + " windStrength=" + planet.windStrength + "（截图应显示风能利用率 800%）");
+            }
+            catch (Exception ex)
+            {
+                AppendDevLog("[Dev] 星球详情显示失败：" + ex.Message);
+            }
+            ResetPendingPlanetDetail();
+        }
+
+        private static void ResetPendingPlanetDetail()
+        {
+            _pendingPlanetDetailId = 0;
+        }
+
+        private static void OpenStorageWindow(string[] parts, StringBuilder output)
+        {
+            if (GameMain.localPlanet == null || GameMain.localPlanet.factory == null)
+            {
+                output.AppendLine("  本地星球工厂未就绪。");
+                return;
+            }
+            PlanetFactory factory = GameMain.localPlanet.factory;
+            int eid = -1;
+            if (parts.Length > 1)
+            {
+                int.TryParse(parts[1], out eid);
+            }
+            if (eid <= 0)
+            {
+                int n = Mathf.Min(factory.entityCursor, factory.entityPool.Length);
+                for (int i = 1; i < n; i++)
+                {
+                    if (factory.entityPool[i].id == i && factory.entityPool[i].protoId == 2101)
+                    {
+                        eid = i;
+                        break;
+                    }
+                }
+            }
+            int sid = -1;
+            if (eid > 0 && eid < factory.entityPool.Length)
+            {
+                sid = factory.entityPool[eid].storageId;
+                if (sid <= 0)
+                {
+                    for (int i = 1; i < factory.factoryStorage.storageCursor; i++)
+                    {
+                        StorageComponent s = factory.factoryStorage.storagePool[i];
+                        if (s != null && s.entityId == eid)
+                        {
+                            sid = i;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (sid <= 0)
+            {
+                output.AppendLine("  没找到可打开的仓储实体（可先 openstorage <eid>，或该星球没有小型储物仓）。");
+                return;
+            }
+            try
+            {
+                UIStorageWindow w = UIRoot.instance.uiGame.storageWindow;
+                w.factory = factory;
+                w.factoryStorage = factory.factoryStorage;
+                w.player = GameMain.mainPlayer;
+                w.history = GameMain.history;
+                w.storageId = sid;
+                w._Open();
+                output.AppendLine(string.Format("  已打开仓储窗口：eid={0} storageId={1}", eid, sid));
+            }
+            catch (Exception ex)
+            {
+                output.AppendLine("  打开仓储窗口失败：" + ex.Message);
+            }
+        }
+
+        private static void DumpRuinInfo(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = FindPlanetArg(parts, 1, output);
+            if (planet == null)
+            {
+                return;
+            }
+            ThemeProto theme = LDB.themes != null ? LDB.themes.Select(planet.theme) : null;
+            output.AppendLine(string.Format(
+                "  星球 id={0} name={1} theme={2}({3}) windStrength={4} factoryLoaded={5}",
+                planet.id, planet.displayName, planet.theme, theme != null ? theme.displayName : "?",
+                planet.windStrength, planet.factoryLoaded));
+            if (planet.factory == null)
+            {
+                output.AppendLine("  工厂未加载：先 loadplanet " + planet.id);
+                return;
+            }
+            PlanetFactory factory = planet.factory;
+            int n = Mathf.Min(factory.entityCursor, factory.entityPool.Length);
+            int anchorEid = -1;
+            for (int i = 1; i < n; i++)
+            {
+                EntityData e = factory.entityPool[i];
+                if (e.id != i)
+                {
+                    continue;
+                }
+                if (e.protoId == 2705 && anchorEid < 0)
+                {
+                    anchorEid = i;
+                }
+                if (e.protoId == 2101 || e.protoId == 2705 || e.protoId == 6007 || e.protoId == 2713)
+                {
+                    output.AppendLine(string.Format(
+                        "    proto={0} eid={1} pos=({2:F1},{3:F1},{4:F1}) storageId={5}",
+                        e.protoId, i, e.pos.x, e.pos.y, e.pos.z, e.storageId));
+                }
+            }
+            output.AppendLine(anchorEid > 0 ? "    找到锚点建筑 2705。" : "    未找到 2705。");
+        }
+
+        /// <summary>实机验收：列出本星球全部 2706 的货舱/目标/状态。</summary>
+        private static void DumpMassDrivers(StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上/工厂未加载。");
+                return;
+            }
+            PlanetFactory factory = planet.factory;
+            int n = Mathf.Min(factory.entityCursor, factory.entityPool.Length);
+            int found = 0;
+            for (int i = 1; i < n; i++)
+            {
+                EntityData e = factory.entityPool[i];
+                if (e.id != i || e.protoId != 2706)
+                {
+                    continue;
+                }
+                found++;
+                DriverState st;
+                if (!MassDriverCore.TryGetState(factory, i, out st) || st == null)
+                {
+                    output.AppendLine("  2706 eid=" + i + " 状态尚未注册。");
+                    continue;
+                }
+                output.AppendLine(string.Format(
+                    "  2706 eid={0} 货物={1} x{2} 手选目标=station {3}@planet {4} 上次解析=station {5}@planet {6} 状态={7} 已发射={8}",
+                    i, MassDriverConsts.ItemName(st.CargoItemId), st.CargoCount,
+                    st.TargetStationId, st.TargetPlanetId,
+                    st.LastResolvedStationId, st.LastResolvedPlanetId, st.Status, st.LaunchCount));
+            }
+            output.AppendLine("  本星球 2706 数量=" + found);
+        }
+
+        /// <summary>诊断：打印所有已加载工厂里的 2706（不依赖本地星球）。</summary>
+        private static void DumpAllMassDrivers(StringBuilder output)
+        {
+            if (GameMain.data == null || GameMain.data.factories == null)
+            {
+                output.AppendLine("  GameData 未就绪");
+                return;
+            }
+            int total = 0;
+            for (int f = 0; f < GameMain.data.factoryCount && f < GameMain.data.factories.Length; f++)
+            {
+                PlanetFactory factory = GameMain.data.factories[f];
+                if (factory == null || factory.planet == null || factory.entityPool == null)
+                {
+                    continue;
+                }
+                int n = Mathf.Min(factory.entityCursor, factory.entityPool.Length);
+                for (int i = 1; i < n; i++)
+                {
+                    EntityData e = factory.entityPool[i];
+                    if (e.id != i || e.protoId != 2706)
+                    {
+                        continue;
+                    }
+                    total++;
+                    DriverState st;
+                    string cargo = "未注册";
+                    string target = "-";
+                    if (MassDriverCore.TryGetState(factory, i, out st) && st != null)
+                    {
+                        cargo = MassDriverConsts.ItemName(st.CargoItemId) + " x" + st.CargoCount;
+                        target = "station " + st.TargetStationId + "@planet " + st.TargetPlanetId;
+                    }
+                    output.AppendLine("  planet=" + factory.planet.id + " entity=" + i
+                        + " 货物=" + cargo + " 目标=" + target);
+                }
+            }
+            output.AppendLine("  全部已加载工厂 2706 数量=" + total);
+        }
+
+        /// <summary>诊断：不切换本地星球，直接对指定 2706 触发一次投递测试。</summary>
+        private static void TestMassDriverDelivery(string[] parts, StringBuilder output)
+        {
+            if (parts.Length < 4)
+            {
+                output.AppendLine("  用法：mdtest <driverPlanetId> <entityId> <targetStationId> [count]");
+                return;
+            }
+            int driverPlanetId, entityId, stationId, count = 100;
+            if (!int.TryParse(parts[1], out driverPlanetId) || !int.TryParse(parts[2], out entityId)
+                || !int.TryParse(parts[3], out stationId))
+            {
+                output.AppendLine("  参数解析失败");
+                return;
+            }
+            if (parts.Length > 4)
+            {
+                int.TryParse(parts[4], out count);
+            }
+            PlanetFactory driverFactory = null;
+            if (GameMain.data != null && GameMain.data.factories != null)
+            {
+                for (int i = 0; i < GameMain.data.factoryCount && i < GameMain.data.factories.Length; i++)
+                {
+                    PlanetFactory f = GameMain.data.factories[i];
+                    if (f != null && f.planet != null && f.planet.id == driverPlanetId)
+                    {
+                        driverFactory = f;
+                        break;
+                    }
+                }
+            }
+            if (driverFactory == null)
+            {
+                output.AppendLine("  找不到驱动器工厂：planet=" + driverPlanetId);
+                return;
+            }
+            DriverState st = MassDriverCore.TryRegister(driverFactory, entityId);
+            if (st == null)
+            {
+                output.AppendLine("  2706 状态注册失败：entity=" + entityId);
+                return;
+            }
+            StationComponent target = null;
+            if (GameMain.data.galacticTransport != null && GameMain.data.galacticTransport.stationPool != null)
+            {
+                GalacticTransport gt = GameMain.data.galacticTransport;
+                for (int i = 1; i < gt.stationCursor && i < gt.stationPool.Length; i++)
+                {
+                    if (gt.stationPool[i] != null && gt.stationPool[i].id == stationId)
+                    {
+                        target = gt.stationPool[i];
+                        break;
+                    }
+                }
+            }
+            if (target == null)
+            {
+                output.AppendLine("  目标塔不存在：" + stationId);
+                return;
+            }
+            int itemId = 6001;
+            if (target.storage != null)
+            {
+                for (int i = 0; i < target.storage.Length; i++)
+                {
+                    if (target.storage[i].itemId > 0)
+                    {
+                        itemId = target.storage[i].itemId;
+                        break;
+                    }
+                }
+            }
+            st.CargoItemId = itemId;
+            st.CargoCount = Mathf.Max(count, 1);
+            st.CargoInc = 0;
+            bool queued = MassDriverFlight.TryDeliver(driverFactory, st, target, count);
+            output.AppendLine("  mdtest: driver planet=" + driverPlanetId + " eid=" + entityId
+                + " target=" + stationId + "@planet " + target.planetId
+                + (queued ? " → 已排跨星球队列" : " → 同星球瞬时交付（不排队）"));
+        }
+
+        /// <summary>实机验收：直接设某台 2706 的手选目标（mdselect &lt;entityId&gt; &lt;stationId&gt;；0=自动）。</summary>
+        private static void SelectMassDriverTarget(string[] parts, StringBuilder output)
+        {
+            if (parts.Length < 3)
+            {
+                output.AppendLine("  用法：mdselect <2706 entityId> <stationId>（0=自动选择）");
+                return;
+            }
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上/工厂未加载。");
+                return;
+            }
+            int entityId, stationId;
+            if (!int.TryParse(parts[1], out entityId) || !int.TryParse(parts[2], out stationId))
+            {
+                output.AppendLine("  参数解析失败");
+                return;
+            }
+            PlanetFactory factory = planet.factory;
+            if (entityId <= 0 || entityId >= factory.entityCursor
+                || factory.entityPool[entityId].id != entityId
+                || factory.entityPool[entityId].protoId != 2706)
+            {
+                output.AppendLine("  实体不是有效 2706：" + entityId);
+                return;
+            }
+            DriverState st = MassDriverCore.TryRegister(factory, entityId);
+            if (st == null)
+            {
+                output.AppendLine("  2706 状态注册失败。");
+                return;
+            }
+            if (stationId <= 0)
+            {
+                st.TargetStationId = 0;
+                st.TargetPlanetId = 0;
+                output.AppendLine("  已切换为自动选择。");
+                return;
+            }
+            GalacticTransport gt = GameMain.data != null ? GameMain.data.galacticTransport : null;
+            StationComponent station = gt != null && gt.stationPool != null && stationId < gt.stationPool.Length
+                ? gt.stationPool[stationId] : null;
+            if (station == null || station.id != stationId || station.isCollector)
+            {
+                output.AppendLine("  目标塔无效：" + stationId);
+                return;
+            }
+            st.TargetStationId = stationId;
+            st.TargetPlanetId = station.planetId;
+            output.AppendLine(string.Format("  已手选目标：2706 eid={0} → station {1}@planet {2}",
+                entityId, stationId, station.planetId));
+        }
+
+        /// <summary>实机验收：只设置 2706 的目标星球，目标塔回到自动选择（mdplanet &lt;eid&gt; &lt;planetId&gt;）。</summary>
+        private static void SetMassDriverPlanet(string[] parts, StringBuilder output)
+        {
+            if (parts.Length < 3)
+            {
+                output.AppendLine("  用法：mdplanet <2706 entityId> <planetId>");
+                return;
+            }
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上/工厂未加载。");
+                return;
+            }
+            int entityId, planetId;
+            if (!int.TryParse(parts[1], out entityId) || !int.TryParse(parts[2], out planetId))
+            {
+                output.AppendLine("  参数解析失败");
+                return;
+            }
+            DriverState st = MassDriverCore.TryRegister(planet.factory, entityId);
+            if (st == null)
+            {
+                output.AppendLine("  2706 状态注册失败。");
+                return;
+            }
+            st.TargetPlanetId = planetId;
+            st.TargetStationId = 0;
+            output.AppendLine("  已设置目标星球=" + planetId + "，目标塔=自动选择");
+        }
+
+        /// <summary>实机验收：把指定 2706 的冷却清零，下一次逻辑帧立即尝试发射。</summary>
+        private static void ForceMassDriverReady(string[] parts, StringBuilder output)
+        {
+            if (parts.Length < 2)
+            {
+                output.AppendLine("  用法：mdfire <2706 entityId>");
+                return;
+            }
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上/工厂未加载。");
+                return;
+            }
+            int entityId;
+            if (!int.TryParse(parts[1], out entityId))
+            {
+                output.AppendLine("  参数解析失败");
+                return;
+            }
+            DriverState st = MassDriverCore.TryRegister(planet.factory, entityId);
+            if (st == null)
+            {
+                output.AppendLine("  2706 状态注册失败。");
+                return;
+            }
+            st.ReadyTick = 0;
+            output.AppendLine("  已清零 2706 eid=" + entityId + " 的发射冷却");
+        }
+
+        /// <summary>实机验收：打印当前 TrashSystem 里 2706 投递包裹的位置。</summary>
+        private static void DumpMassDriverTrash(StringBuilder output)
+        {
+            if (GameMain.data == null || GameMain.data.trashSystem == null || GameMain.data.trashSystem.container == null)
+            {
+                output.AppendLine("  TrashSystem 未就绪。");
+                return;
+            }
+            TrashContainer container = GameMain.data.trashSystem.container;
+            int n = container.trashCursor;
+            output.AppendLine("  TrashSystem cursor=" + n);
+            for (int i = 0; i < n; i++)
+            {
+                TrashObject obj = container.trashObjPool[i];
+                if (obj.item == 0)
+                {
+                    continue;
+                }
+                TrashData data = container.trashDataPool[i];
+                output.AppendLine(string.Format(
+                    "  trash[{0}] item={1} count={2} uPos=({3:F1},{4:F1},{5:F1}) lPos=({6:F1},{7:F1},{8:F1}) rPos=({11:F1},{12:F1},{13:F1}) land={9} life={10}",
+                    i, obj.item, obj.count, data.uPos.x, data.uPos.y, data.uPos.z,
+                    data.lPos.x, data.lPos.y, data.lPos.z, data.landPlanetId, data.life, obj.rPos.x, obj.rPos.y, obj.rPos.z));
+            }
+        }
+
+        /// <summary>实机验收：把机甲传送到本星球 2706 旁，便于截图确认转向/炮口动画。</summary>
+        private static void GotoMassDriver(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null || GameMain.mainPlayer == null)
+            {
+                output.AppendLine("  不在星球上/玩家未就绪。");
+                return;
+            }
+            int eid = 0;
+            if (parts.Length > 1)
+            {
+                int.TryParse(parts[1], out eid);
+            }
+            PlanetFactory factory = planet.factory;
+            if (eid <= 0 || eid >= factory.entityCursor || factory.entityPool[eid].id != eid
+                || factory.entityPool[eid].protoId != 2706)
+            {
+                int n = Mathf.Min(factory.entityCursor, factory.entityPool.Length);
+                eid = 0;
+                for (int i = 1; i < n; i++)
+                {
+                    if (factory.entityPool[i].id == i && factory.entityPool[i].protoId == 2706)
+                    {
+                        eid = i;
+                        break;
+                    }
+                }
+            }
+            if (eid <= 0)
+            {
+                output.AppendLine("  本星球没有 2706。");
+                return;
+            }
+            Vector3 targetPos = factory.entityPool[eid].pos;
+            Vector3 up = targetPos.sqrMagnitude > 1e-6f ? targetPos.normalized : Vector3.up;
+            Vector3 tangent = Vector3.Cross(up, Vector3.up);
+            if (tangent.sqrMagnitude < 1e-4f)
+            {
+                tangent = Vector3.Cross(up, Vector3.right);
+            }
+            tangent.Normalize();
+            Vector3 standDir = (TargetDir(tangent, up, 12f)).normalized;
+            float height = planet.realRadius;
+            try
+            {
+                float h = planet.data.QueryModifiedHeight(standDir * planet.radius);
+                if (h > 1f && h < planet.radius * 3f)
+                {
+                    height = h;
+                }
+            }
+            catch
+            {
+            }
+            Vector3 standPos = standDir * (height + 2f);
+            Player player = GameMain.mainPlayer;
+            player.transform.localPosition = standPos;
+            player.transform.localRotation = Quaternion.LookRotation((targetPos - standPos).normalized, standDir);
+            player.uPosition = planet.uPosition + (VectorLF3)(planet.runtimeRotation * standPos);
+            player.uVelocity = VectorLF3.zero;
+            player.planetId = planet.id;
+            output.AppendLine(string.Format("  已传送到 2706 eid={0} 旁：entity=({1:F1},{2:F1},{3:F1}) 机甲=({4:F1},{5:F1},{6:F1})",
+                eid, targetPos.x, targetPos.y, targetPos.z, standPos.x, standPos.y, standPos.z));
+        }
+
+        private static Vector3 TargetDir(Vector3 tangent, Vector3 up, float meters)
+        {
+            return up + tangent * (meters / Mathf.Max(1f, 202f));
+        }
+
         private static void LoadPlanetFactory(string[] parts, StringBuilder output)
         {
             if (GameMain.data == null || GameMain.data.galaxy == null)
@@ -2802,3 +3447,4 @@ namespace DSPMechDawn
         }
     }
 }
+

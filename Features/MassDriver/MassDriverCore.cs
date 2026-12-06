@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace DSPMechDawn.Features.MassDriver
 {
@@ -598,6 +599,53 @@ namespace DSPMechDawn.Features.MassDriver
                     LogErrorThrottled(time, "UpdateDriver", ex);
                 }
             }
+            // 〔0.8.5〕原版电磁弹射器在「未指定轨道」待命时会显示闪烁的白色齿轮指示
+            // （FactorySystem 把 entitySignPool[entityId].signType 设为 5）。质量驱动器
+            // 不使用太阳帆轨道，这个图标会永久闪烁；每帧逻辑帧末尾清掉它。
+            SuppressStandbySign(factory);
+        }
+
+        private static void SuppressStandbySign(PlanetFactory factory)
+        {
+            if (factory == null || factory.entitySignPool == null)
+            {
+                return;
+            }
+            for (int i = 0; i < Iteration.Count; i++)
+            {
+                DriverState st = Iteration[i];
+                if (st == null || st.EntityId <= 0 || st.EntityId >= factory.entitySignPool.Length)
+                {
+                    continue;
+                }
+                // 有有效目标时才隐藏原版「未指定轨道」待命齿轮；
+                // 没有满足条件的目标时必须保留 signType=5，让原版显示闪烁白色齿轮。
+                if (!HasUsableTarget(factory, st))
+                {
+                    continue;
+                }
+                if (factory.entitySignPool[st.EntityId].signType != 0)
+                {
+                    factory.entitySignPool[st.EntityId].signType = 0;
+                }
+            }
+        }
+
+        /// <summary>当前货舱是否有「目标星球上可接收一个堆叠」的塔；没有则原版待命齿轮应显示。</summary>
+        private static bool HasUsableTarget(PlanetFactory factory, DriverState st)
+        {
+            if (factory == null || st == null || st.CargoItemId <= 0 || st.CargoCount <= 0)
+            {
+                return false;
+            }
+            int perShot = MassDriverConsts.ShotStackSize(st.CargoItemId);
+            if (perShot <= 0 || st.CargoCount < perShot)
+            {
+                return false;
+            }
+            bool manual;
+            string reason;
+            return ResolveTarget(factory, st, st.CargoItemId, perShot, out manual, out reason) != null;
         }
 
         private static void Scan(FactorySystem fs, PlanetFactory factory)
@@ -766,6 +814,9 @@ namespace DSPMechDawn.Features.MassDriver
             StationComponent target = ResolveTarget(factory, st, cargoId, perShot, out manual, out why);
             if (target == null)
             {
+                // 当前没有可用目标：清掉上一次解析结果，供转向/待命齿轮判断使用。
+                st.LastResolvedStationId = 0;
+                st.LastResolvedPlanetId = 0;
                 SetStatus(st, manual ? MassDriverStatus.NoSlot : MassDriverStatus.TargetMissing, time,
                     "[MassDriver] entity=" + st.EntityId + " 目标不可用（" + (manual ? "手选" : "自动选择") + "）：" + why
                     + "；货物 " + MassDriverConsts.ItemName(cargoId) + " x" + perShot + " 保留在货舱");
@@ -797,12 +848,11 @@ namespace DSPMechDawn.Features.MassDriver
             st.LaunchPending = false;
             st.Status = st.CargoCount > 0 ? MassDriverStatus.WaitWindow : MassDriverStatus.Idle;
 
-            // 〔0.6.0 · #1〕**不再让原版弹射器播帆动画**（用户看到的是 300 道太阳帆蓝光）。
-            // 抛射动画改由 MassDriverFlight 每批生成 1 个货物包裹（见 DeliverCargo）。
-            // 这里强制把 ejector 的动画状态清零，避免存档里残留的 fired/direction 继续播。
+            // 每次发射只借用原版炮口动画一次；动画时长完全交给原版 EjectorComponent
+            // 的默认 11 秒逻辑（不再设置 AnimationUntilTick，也不随货物到达时间延长）。
             try
             {
-                ej.fired = false;
+                ej.fired = true;
                 ej.direction = 0;
                 ej.time = 0;
             }
@@ -1415,8 +1465,11 @@ namespace DSPMechDawn.Features.MassDriver
                 return chosen;
             }
 
-            // 自动选择：同星系、有该货槽位且余量足够的最近塔
-            return ResolveAutoTarget(factory, itemId, count, out reason);
+            // 自动选择：只在该驱动器「行 2 所选星球」内找最近塔；未选择星球时回退到驱动器所在星球。
+            int autoPlanetId = st != null && st.TargetPlanetId > 0
+                ? st.TargetPlanetId
+                : (factory.planet != null ? factory.planet.id : 0);
+            return ResolveAutoTarget(factory, autoPlanetId, itemId, count, out reason);
         }
 
         /// <summary>
@@ -1424,6 +1477,17 @@ namespace DSPMechDawn.Features.MassDriver
         /// 「自动选择（无可用目标）」）。= 同星系内「接收/需求该货物」的**最近**星际物流塔。
         /// </summary>
         internal static StationComponent ResolveAutoTarget(PlanetFactory factory, int itemId, int count, out string reason)
+        {
+            int planetId = factory != null && factory.planet != null ? factory.planet.id : 0;
+            return ResolveAutoTarget(factory, planetId, itemId, count, out reason);
+        }
+
+        /// <summary>
+        /// 〔0.8.5 修正〕自动选择 = **只在目标星球（UI 行 2 所选）内**，按距驱动器实体最近且
+        /// 能接收一个堆叠的塔选择；目标星球没有合格塔时返回 null（调用方保留原版待命齿轮）。
+        /// 不再跨星球/跨星系选全局最近塔。
+        /// </summary>
+        internal static StationComponent ResolveAutoTarget(PlanetFactory factory, int planetId, int itemId, int count, out string reason)
         {
             reason = string.Empty;
             if (itemId <= 0 || count <= 0)
@@ -1443,14 +1507,42 @@ namespace DSPMechDawn.Features.MassDriver
                 reason = "物流塔池未就绪";
                 return null;
             }
-            int starIndex = factory.planet.star.index;
+            if (planetId <= 0)
+            {
+                planetId = factory.planet.id;
+            }
+            int driverEntityId = 0;
+            try
+            {
+                if (factory.entityPool != null)
+                {
+                    int n = Mathf.Min(factory.entityCursor, factory.entityPool.Length);
+                    for (int e = 1; e < n; e++)
+                    {
+                        if (factory.entityPool[e].id == e && factory.entityPool[e].protoId == MassDriverConsts.DriverItemId)
+                        {
+                            driverEntityId = e;
+                            break;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
             VectorLF3 origin = factory.planet.uPosition;
+            if (driverEntityId > 0 && factory.entityPool != null && driverEntityId < factory.entityPool.Length)
+            {
+                Vector3 local = factory.entityPool[driverEntityId].pos;
+                VectorLF3 rotated = Maths.QRotateLF(factory.planet.runtimeRotation, local);
+                origin = factory.planet.uPosition + rotated;
+            }
             StationComponent best = null;
             double bestDistance = double.MaxValue;
             for (int i = 1; i < gt.stationCursor && i < gt.stationPool.Length; i++)
             {
                 StationComponent station = gt.stationPool[i];
-                if (station == null || station.id != i || !station.isStellar || station.isCollector)
+                if (station == null || station.isCollector)
                 {
                     continue;
                 }
@@ -1459,11 +1551,18 @@ namespace DSPMechDawn.Features.MassDriver
                     continue;
                 }
                 PlanetData tp = GameMain.data.galaxy.PlanetById(station.planetId);
-                if (tp == null || tp.star == null || tp.star.index != starIndex)
+                if (tp == null || tp.id != planetId || tp.star == null || tp.star.index != factory.planet.star.index)
                 {
                     continue;
                 }
-                VectorLF3 delta = tp.uPosition - origin;
+                VectorLF3 stationU = tp.uPosition;
+                if (tp.factory != null && station.entityId > 0
+                    && station.entityId < tp.factory.entityCursor
+                    && tp.factory.entityPool[station.entityId].id == station.entityId)
+                {
+                    stationU += Maths.QRotateLF(tp.runtimeRotation, tp.factory.entityPool[station.entityId].pos);
+                }
+                VectorLF3 delta = stationU - origin;
                 double distance = Math.Sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
                 if (distance < bestDistance)
                 {
@@ -1473,10 +1572,10 @@ namespace DSPMechDawn.Features.MassDriver
             }
             if (best == null)
             {
-                reason = "同星系内没有接受 " + MassDriverConsts.ItemName(itemId) + " x" + count + " 的物流塔";
+                reason = "目标星球没有接受 " + MassDriverConsts.ItemName(itemId) + " x" + count + " 的物流塔";
                 return null;
             }
-            reason = "自动选择最近塔 station " + best.id + "@planet " + best.planetId;
+            reason = "自动选择目标星球最近塔 station " + best.id + "@planet " + best.planetId;
             return best;
         }
 
@@ -1519,9 +1618,9 @@ namespace DSPMechDawn.Features.MassDriver
                 return 0;
             }
             int added;
-            if (MassDriverConfig.FlightAnimation && MassDriverFlight.TryDeliver(factory, st, target, qty))
+            if (MassDriverFlight.TryDeliver(factory, st, target, qty))
             {
-                // 包裹已抛出：库存先扣，落地时由 MassDriverFlight 入库
+                // 跨星球：货物已从货舱扣除，按 10 秒/AU 预约到货；同星球这里返回 false 走即时入库。
                 added = qty;
             }
             else
@@ -1558,6 +1657,54 @@ namespace DSPMechDawn.Features.MassDriver
             return added;
         }
 
+        /// <summary>
+        /// 〔0.8.4〕飞行包裹落地时目标塔拒收：把已扣掉的货物退回驱动器货舱，绝不静默丢失。
+        /// 返回 true = 已退回。
+        /// </summary>
+        internal static bool RestoreFlightCargo(int planetId, int entityId, int itemId, int count, int inc)
+        {
+            if (itemId <= 0 || count <= 0 || planetId <= 0 || entityId <= 0)
+            {
+                return false;
+            }
+            PlanetFactory factory = null;
+            try
+            {
+                if (GameMain.data != null && GameMain.data.factories != null)
+                {
+                    for (int i = 0; i < GameMain.data.factoryCount && i < GameMain.data.factories.Length; i++)
+                    {
+                        PlanetFactory f = GameMain.data.factories[i];
+                        if (f != null && f.planet != null && f.planet.id == planetId)
+                        {
+                            factory = f;
+                            break;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+            DriverState st;
+            if (!TryGetState(factory, entityId, out st) || st == null)
+            {
+                return false;
+            }
+            int cap = MassDriverConsts.CargoCapacity(itemId);
+            if (st.CargoItemId != 0 && st.CargoItemId != itemId)
+            {
+                return false; // 货舱已换货，无法安全混装
+            }
+            st.CargoItemId = itemId;
+            st.CargoCount = Math.Min(cap, st.CargoCount + count);
+            st.CargoInc = 0;
+            st.Status = MassDriverStatus.WaitWindow;
+            Plugin.Log.LogWarning("[MassDriver] entity=" + entityId + " 包裹落地失败，已退回货舱："
+                + MassDriverConsts.ItemName(itemId) + " x" + count + "（当前 " + st.CargoCount + "/" + cap + "）");
+            return true;
+        }
+
         private static bool SlotCanAccept(StationComponent station, int itemId, int count)
         {
             if (station == null || station.storage == null)
@@ -1582,20 +1729,93 @@ namespace DSPMechDawn.Features.MassDriver
                 return null;
             }
             GalacticTransport gt = GameMain.data.galacticTransport;
-            if (gt.stationPool == null || stationId >= gt.stationCursor)
+            if (gt.stationPool == null)
             {
                 return null;
             }
-            StationComponent station = gt.stationPool[stationId];
-            if (station == null || station.id != stationId || !station.isStellar)
+            // 不假设 station.id == stationPool 下标：读档/删除重建后 ID 可能不连续。
+            for (int i = 1; i < gt.stationCursor && i < gt.stationPool.Length; i++)
             {
-                return null;
+                StationComponent station = gt.stationPool[i];
+                if (station == null || station.id != stationId)
+                {
+                    continue;
+                }
+                if (planetId > 0 && station.planetId != planetId)
+                {
+                    continue;
+                }
+                return station;
             }
-            if (planetId > 0 && station.planetId != planetId)
+            return null;
+        }
+
+        /// <summary>
+        /// 〔0.8.4〕给原版 EjectorComponent.localDir 提供「朝向所选物流塔」的本地方向。
+        /// 原版只在 autoOrbit 找太阳帆轨道时更新 localDir；质量驱动器不依赖太阳帆，
+        /// 所以必须在 InternalUpdate 前缀里手动写入，否则模型永远朝默认前方（用户反馈「不会转向」）。
+        /// 返回值是**建筑本地坐标系**方向（与 EjectorComponent.localDir 同口径）。
+        /// </summary>
+        internal static bool TryGetAimLocalDir(PlanetFactory factory, DriverState st, out Vector3 localDir)
+        {
+            localDir = Vector3.forward;
+            if (factory == null || factory.planet == null || st == null || st.EntityId <= 0
+                || factory.entityPool == null || st.EntityId >= factory.entityCursor)
             {
-                return null;
+                return false;
+            }            StationComponent target = null;
+            if (st.TargetStationId > 0)
+            {
+                target = FindStationById(st.TargetPlanetId, st.TargetStationId);
             }
-            return station;
+            else if (st.LastResolvedStationId > 0)
+            {
+                target = FindStationById(st.LastResolvedPlanetId, st.LastResolvedStationId);
+            }
+            if (target == null)
+            {
+                return false;
+            }
+            PlanetData targetPlanet = GameMain.data != null && GameMain.data.galaxy != null
+                ? GameMain.data.galaxy.PlanetById(target.planetId) : null;
+            if (targetPlanet == null)
+            {
+                return false;
+            }
+            Vector3 driverPos = factory.entityPool[st.EntityId].pos;
+            Vector3 targetLocal = Vector3.zero;
+            bool haveTargetPos = false;
+            if (targetPlanet.factory != null && target.entityId > 0
+                && target.entityId < targetPlanet.factory.entityCursor
+                && targetPlanet.factory.entityPool[target.entityId].id == target.entityId)
+            {
+                targetLocal = targetPlanet.factory.entityPool[target.entityId].pos;
+                haveTargetPos = true;
+            }
+            Vector3 dirPlanet;
+            if (haveTargetPos && targetPlanet.id == factory.planet.id)
+            {
+                dirPlanet = targetLocal - driverPos;
+            }
+            else
+            {
+                // 目标星球工厂未加载时用星球中心方向，至少让发射端转向目标星球。
+                VectorLF3 targetU = targetPlanet.uPosition;
+                if (haveTargetPos)
+                {
+                    targetU += Maths.QRotateLF(targetPlanet.runtimeRotation, targetLocal);
+                }
+                VectorLF3 rel = targetU - factory.planet.uPosition;
+                VectorLF3 local = Maths.QInvRotateLF(factory.planet.runtimeRotation, rel);
+                dirPlanet = new Vector3((float)local.x, (float)local.y, (float)local.z);
+            }
+            if (dirPlanet.sqrMagnitude < 1e-6f)
+            {
+                return false;
+            }
+            // 原版 localDir 是相对建筑旋转的本地坐标，不是星球坐标。
+            localDir = Quaternion.Inverse(factory.entityPool[st.EntityId].rot) * dirPlanet.normalized;
+            return localDir.sqrMagnitude > 1e-6f;
         }
 
         /// <summary>
@@ -1622,7 +1842,7 @@ namespace DSPMechDawn.Features.MassDriver
             if (st != null && st.TargetStationId > 0 && st.TargetStationId < gt.stationCursor)
             {
                 StationComponent chosen = gt.stationPool[st.TargetStationId];
-                if (chosen != null && chosen.id == st.TargetStationId && chosen.isStellar && !chosen.isCollector
+                if (chosen != null && chosen.id == st.TargetStationId && !chosen.isCollector
                     && SlotCanAccept(chosen, itemId, count)
                     && (!requireNet || SlotHasAtLeast(chosen, MassDriverConsts.BrakeNetItemId, MassDriverConsts.BrakeNetPerShot)))
                 {
@@ -1642,7 +1862,7 @@ namespace DSPMechDawn.Features.MassDriver
             for (int i = 1; i < gt.stationCursor; i++)
             {
                 StationComponent station = gt.stationPool[i];
-                if (station == null || station.id != i || !station.isStellar || station.isCollector)
+                if (station == null || station.isCollector)
                 {
                     continue;
                 }
@@ -1703,3 +1923,7 @@ namespace DSPMechDawn.Features.MassDriver
         }
     }
 }
+
+
+
+

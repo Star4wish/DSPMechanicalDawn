@@ -27,6 +27,7 @@ namespace DSPMechDawn
             RegisterRecipes();
             RegisterTechs();
             RegisterLocalization();
+            RefreshRecipeTranslations();
             RenameVanillaItems();
             ClearIconDescs();
         }
@@ -175,7 +176,11 @@ namespace DSPMechDawn
                     if (proto != null)
                     {
                         proto.Handcraft = def.Handcraft;
-                        proto.Explicit = false;
+                        proto.Explicit = true;
+                        // 0.8.5：配方选择器/提示统一读取配方自己的名称与描述，而不是产物物品的。
+                        proto.Name = def.NameKey;
+                        proto.Description = "MechDawn_Recipe_" + def.Id + "_Desc";
+                        proto.RefreshTranslation();
                         okNew++;
                     }
                     newRecipeList.Add(def);
@@ -195,6 +200,14 @@ namespace DSPMechDawn
                     ERecipeType type = (ERecipeType)(byte)def.Type;
                     ProtoRegistry.EditRecipe(
                         def.Id, type, def.Time, def.In, def.InCount, def.Out, def.OutCount, string.Empty);
+                    RecipeProto edited = LDB.recipes != null ? LDB.recipes.Select(def.Id) : null;
+                    if (edited != null)
+                    {
+                        edited.Explicit = true;
+                        edited.Name = "MechDawn_Recipe_Edit_" + def.Id + "_Name";
+                        edited.Description = "MechDawn_Recipe_Edit_" + def.Id + "_Desc";
+                        edited.RefreshTranslation();
+                    }
                     editRecipeList.Add(def);
                     okEdit++;
                 }
@@ -208,6 +221,34 @@ namespace DSPMechDawn
                 okNew, GeneratedRecipes.NewRecipes.Length, okEdit, GeneratedRecipes.Edits.Length));
         }
 
+
+        /// <summary>本地化键注册完成后重新翻译配方名称/描述（否则先 Refresh 会拿到空串）。</summary>
+        private static void RefreshRecipeTranslations()
+        {
+            try
+            {
+                if (LDB.recipes == null || LDB.recipes.dataArray == null)
+                {
+                    return;
+                }
+                int n = 0;
+                for (int i = 0; i < LDB.recipes.dataArray.Length; i++)
+                {
+                    RecipeProto proto = LDB.recipes.dataArray[i];
+                    if (proto == null || string.IsNullOrEmpty(proto.Name) && string.IsNullOrEmpty(proto.Description))
+                    {
+                        continue;
+                    }
+                    proto.RefreshTranslation();
+                    n++;
+                }
+                Plugin.Log.LogInfo("[配方文案] 已重新翻译 " + n + " 条配方名称/描述。");
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[配方文案] 重新翻译失败（不影响注册）：" + ex.Message);
+            }
+        }
 
         // ------------------------------------------------------------------ techs
         private static void RegisterTechs()
@@ -401,15 +442,8 @@ namespace DSPMechDawn
                 Plugin.Log.LogError("[0.4.0] EditProto 之后原版配方撞格修复失败：" + ex8);
             }
 
-            // 〔0.4.1〕“制造页”撤销：MOD 非冶炼配方填回物品/建筑页空格（必须在 150/151 落位之后）。
-            try
-            {
-                ApplyCraftRecipeRelocation(false);
-            }
-            catch (Exception ex11)
-            {
-                Plugin.Log.LogError("[0.4.1] 制造页配方迁回失败：" + ex11);
-            }
+            // 〔0.8.5〕不再运行 0.4.1 的“制造页迁回物品/建筑页”逻辑：
+            // 用户要求彻底恢复 GridIndex 落格，配方页/选择器统一按数据里的 page/row/col 取格。
 
             // v1.12：1011 改名陨铁后，燃料/矿簇/图标等原版语义必须一起改造（EditProto 之后才稳定）。
             try
@@ -512,6 +546,18 @@ namespace DSPMechDawn
                 Plugin.Log.LogError("[0.4.0] 原版冶炼配方移页失败：" + ex8);
             }
 
+            // 〔0.8.5〕迁移分类页：冶炼→3、化工→4。原版化工配方原本散在 1/3 页，
+            // 这里统一把 GridIndex 千位改到目标页，并保留/寻找 14×8 内的空格；
+            // 页 1/2 仍交回原版引擎，页 3/4 由 UI 按 page/row/col 精确落格。
+            try
+            {
+                ApplyRecipeGridIndexDocument();
+            }
+            catch (Exception ex10)
+            {
+                Plugin.Log.LogError("[0.8.5] 配方 GridIndex 文档应用失败：" + ex10);
+            }
+
             // 〔0.4.0〕原版编辑配方 150/151 与 41/44 同类型撞格修复（只改 GridIndex）。
             try
             {
@@ -522,15 +568,7 @@ namespace DSPMechDawn
                 Plugin.Log.LogError("[0.4.0] 原版配方撞格修复失败：" + ex9);
             }
 
-            // 〔0.4.1〕制造页配方迁回物品/建筑页空格。
-            try
-            {
-                ApplyCraftRecipeRelocation();
-            }
-            catch (Exception ex12)
-            {
-                Plugin.Log.LogError("[0.4.1] 制造页配方迁回失败：" + ex12);
-            }
+            // 〔0.8.5〕0.4.1 的“制造页迁回物品/建筑页空格”已删除；GridIndex 原样保留。
 
             // M1/M2/M3：配方行写了 Tech，但科技行的 UnlockRecipes 必须同步收进该配方，
             // 否则新档研发完科技后配方仍锁定（运行期只认 TechProto.UnlockRecipes）。
@@ -840,6 +878,51 @@ namespace DSPMechDawn
         /// 已有的跳过，不制造重复项；Tech=0 的开局配方不处理（初始即解锁）。
         /// </summary>
         /// <summary>
+        /// 〔0.8.5〕按编辑器导出的 recipes.csv 逐条覆盖 GridIndex：
+        /// 配方出现在哪个页签完全由 GridIndex 千位决定，不再由分类/单独显示逻辑决定。
+        /// 数据表由 `_analysis/cleanup-081/generate_recipe_grid_data.py` 从 CSV 生成。
+        /// </summary>
+        internal static void ApplyRecipeGridIndexDocument()
+        {
+            if (LDB.recipes == null || GeneratedRecipeGridIndex.All == null)
+            {
+                return;
+            }
+            int applied = 0;
+            int same = 0;
+            int missing = 0;
+            for (int i = 0; i < GeneratedRecipeGridIndex.All.Length; i++)
+            {
+                RecipeGridIndexDef def = GeneratedRecipeGridIndex.All[i];
+                if (def == null)
+                {
+                    continue;
+                }
+                RecipeProto proto = LDB.recipes.Select(def.Id);
+                if (proto == null)
+                {
+                    missing++;
+                    continue;
+                }
+                if (proto.GridIndex <= 0)
+                {
+                    // 已停用配方保持 GridIndex=0，文档里 enabled=false 的行不参与覆盖。
+                    same++;
+                    continue;
+                }
+                if (proto.GridIndex == def.GridIndex)
+                {
+                    same++;
+                    continue;
+                }
+                proto.GridIndex = def.GridIndex;
+                applied++;
+            }
+            Plugin.Log.LogInfo("[0.8.5] 配方 GridIndex 文档已应用：改 " + applied + " 条，原文一致 " + same
+                + " 条，缺失 " + missing + " 条（来源 " + GeneratedRecipeGridIndex.Source + "）。");
+        }
+
+        /// <summary>
         /// 〔0.4.0〕原版 6 条 `Type=1 冶炼` 配方只移动 GridIndex（内容 / 类型 / 解锁 / 手搓不动）：
         /// 37 晶格硅 / 57 玻璃 / 60 金刚石 / 61 金刚石（高效）/ 63 钢材 / 66 钛合金 → 3612–3617。
         /// 这样「熔炼页 = 全部冶炼配方」，原版物品页/建筑页不再重复出现这些配方（用户 issue 2/5）。
@@ -1005,108 +1088,6 @@ namespace DSPMechDawn
                 }
             }
             return false;
-        }
-
-        /// <summary>
-        /// 〔0.4.1〕把「制造页(4xxx)」的 MOD 配方迁回**物品/建筑页的空格**（用户第 2 项：
-        /// 删掉多余分页、配方回到原来的地方、同一个配方不允许同时出现在两页）。
-        ///
-        /// 规则（确定性，幂等）：
-        ///   1. 先把非 MOD 配方占用的 1/2 页格位全部记为「已用」（150/151 的 1704/1705 已在 fixups 里占好）；
-        ///   2. 空位按 页1→页2、行1..8、列1..14 的顺序排队；
-        ///   3. MOD 非冶炼配方（运行期 ID 8001–8999 且 Type∉{1,20}）按 ID 升序依次落位；
-        ///   4. 空位不够时，多出来的仍留在 4xxx（不隐藏配方），并告警。
-        /// 冶炼配方（Type∈{1,20}）不动，继续留在熔炼页(3xxx)。
-        /// </summary>
-        private static void ApplyCraftRecipeRelocation(bool verbose = true)
-        {
-            if (LDB.recipes == null || LDB.recipes.dataArray == null)
-            {
-                return;
-            }
-            HashSet<int> used = new HashSet<int>();
-            List<RecipeProto> mods = new List<RecipeProto>();
-            RecipeProto[] all = LDB.recipes.dataArray;
-            for (int i = 0; i < all.Length; i++)
-            {
-                RecipeProto recipe = all[i];
-                if (recipe == null)
-                {
-                    continue;
-                }
-                if (IsModCraftRecipe(recipe))
-                {
-                    mods.Add(recipe);
-                    continue;
-                }
-                int g = recipe.GridIndex;
-                if (g >= 1101 && g <= 2899)
-                {
-                    used.Add(g);
-                }
-            }
-            if (mods.Count == 0)
-            {
-                return;
-            }
-            List<int> free = new List<int>(128);
-            for (int page = 1; page <= 2; page++)
-            {
-                for (int row = 1; row <= 8; row++)
-                {
-                    for (int col = 1; col <= 14; col++)
-                    {
-                        int gi = page * 1000 + row * 100 + col;
-                        if (!used.Contains(gi))
-                        {
-                            free.Add(gi);
-                        }
-                    }
-                }
-            }
-            mods.Sort(delegate (RecipeProto a, RecipeProto b) { return a.ID.CompareTo(b.ID); });
-            int moved = 0;
-            int overflow = 0;
-            for (int i = 0; i < mods.Count; i++)
-            {
-                if (i >= free.Count)
-                {
-                    overflow++;
-                    continue;
-                }
-                int want = free[i];
-                if (mods[i].GridIndex != want)
-                {
-                    mods[i].GridIndex = want;
-                    moved++;
-                }
-            }
-            if (verbose)
-            {
-                Plugin.Log.LogInfo(string.Format(
-                    "[0.4.1] 制造页配方迁回物品/建筑页：{0}/{1} 条落位（空位 {2} 个），超出 {3} 条仍留 4xxx",
-                    moved, mods.Count, free.Count, overflow));
-                if (overflow > 0)
-                {
-                    Plugin.Log.LogWarning("[0.4.1] 物品/建筑页空位不足，有 " + overflow + " 条 MOD 配方未迁回（仍在制造页）。");
-                }
-            }
-        }
-
-        /// <summary>MOD 非冶炼配方（运行期 ID 8001–8999 且 Type∉{1,20}）。</summary>
-        private static bool IsModCraftRecipe(RecipeProto recipe)
-        {
-            if (recipe == null)
-            {
-                return false;
-            }
-            int id = recipe.ID;
-            if (id < 8001 || id > 8999)
-            {
-                return false;
-            }
-            byte type = (byte)recipe.Type;
-            return type != 1 && type != 20;
         }
 
         private static void AppendRecipeUnlocksToTechs(bool verbose = true)
@@ -1357,3 +1338,6 @@ namespace DSPMechDawn
         }
     }
 }
+
+
+

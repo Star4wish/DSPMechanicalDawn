@@ -7,6 +7,7 @@ using CommonAPI.Systems;
 using CommonAPI.Systems.ModLocalization;
 using DSPMechDawn.Features.MassDriver;
 using DSPMechDawn.Features.MaterialReformer;
+using DSPMechDawn.Features.Editor;
 using HarmonyLib;
 using UnityEngine;
 
@@ -114,6 +115,7 @@ namespace DSPMechDawn
             ProtoRegistry.onLoadingFinished += OnLoadingFinished;
             DevAutoLoad.Init(Config);
             DevConsole.Init(Config);
+            EditorFeature.Init(Config);
         }
 
         private static void OnLoadingFinished()
@@ -186,6 +188,8 @@ namespace DSPMechDawn
         private void Update()
         {
             Injector.TryApplyPostEdits();
+            // 〔v1.1〕编辑器覆盖层：等后置编辑链完成后再应用一次 editor-config.json。
+            EditorFeature.Tick();
             // 〔0.4.1〕文案看门狗：LDBTool 收尾阶段会重建 proto 实例（名字被打回本地化键），
             // 这里持续盯一小段时间，发现回退立即补刷。
             ProtoLocalization.Tick();
