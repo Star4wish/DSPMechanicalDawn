@@ -116,16 +116,35 @@ namespace DSPMechDawn
                         continue;
                     }
 
-                    ModelProto model = ProtoRegistry.RegisterModel(def.ModelId, srcModel.PrefabPath);
-                    if (model != null)
+                    ModelProto model;
+                    bool reuseModel = def.ReuseModelId > 0;
+                    if (reuseModel)
                     {
-                        model.HpMax = srcModel.HpMax;
-                        model.HpUpgrade = srcModel.HpUpgrade;
-                        model.HpRecover = srcModel.HpRecover;
-                        model.ObjectType = srcModel.ObjectType;
-                        model.RendererType = srcModel.RendererType;
-                        model.RotSymmetry = srcModel.RotSymmetry;
-                        model.Order = srcModel.Order;
+                        // 〔引力弹弓〕共享既有模型（如 2715 → 2311 的模型 72）：不注册新模型、不消耗模型 ID。
+                        // item.ModelIndex 直接指向该模型；prefabDesc 与源建筑是**同一个对象实例**，
+                        // 因此该建筑与源建筑共享能耗/血量/放置规则/尺寸（不能按建筑单独改 desc）。
+                        // 机制依据：原版 2206/2207 蓄电器共用 ModelIndex=46；ItemProto.Preload 只读取模型引用。
+                        model = LDB.models.Select(def.ReuseModelId);
+                        if (model == null)
+                        {
+                            Plugin.Log.LogError(string.Format(
+                                "建筑 {0} 要共享的模型 {1} 不存在，跳过。", def.Id, def.ReuseModelId));
+                            continue;
+                        }
+                    }
+                    else
+                    {
+                        model = ProtoRegistry.RegisterModel(def.ModelId, srcModel.PrefabPath);
+                        if (model != null)
+                        {
+                            model.HpMax = srcModel.HpMax;
+                            model.HpUpgrade = srcModel.HpUpgrade;
+                            model.HpRecover = srcModel.HpRecover;
+                            model.ObjectType = srcModel.ObjectType;
+                            model.RendererType = srcModel.RendererType;
+                            model.RotSymmetry = srcModel.RotSymmetry;
+                            model.Order = srcModel.Order;
+                        }
                     }
 
                     ItemProto item = ProtoRegistry.RegisterItem(
@@ -134,6 +153,14 @@ namespace DSPMechDawn
                     {
                         ProtoRegistry.AddModelToItemProto(model, item, new int[1] { 1 }, def.BuildIndex);
                         item.PreTechOverride = def.PreTech;
+                        if (reuseModel)
+                        {
+                            // 共享模型时模型级 HP 已随模型继承；ItemProto.HpMax 补一份与源物品一致，避免 UI/tip 读到 0。
+                            item.HpMax = srcItem.HpMax;
+                            Plugin.Log.LogInfo(string.Format(
+                                "建筑 {0} 共享模型 {1}（源物品 {2}，ModelIndex={3}，BuildIndex={4}，prefabDesc 与源建筑同实例）",
+                                def.Id, def.ReuseModelId, def.SrcItemId, item.ModelIndex, def.BuildIndex));
+                        }
                         buildingItems.Add(item);
                         registeredItemIds.Add(item.ID);
                         ok++;
@@ -144,7 +171,7 @@ namespace DSPMechDawn
                     Plugin.Log.LogError(string.Format("注册建筑 {0} 失败：{1}", def.Id, ex));
                 }
             }
-            Plugin.Log.LogInfo(string.Format("建筑注册完成：{0}/{1}（模型 700–709；其中 {2} 个为〔0.4.0〕旧档兼容壳 BuildIndex=0；2714 无人机采矿基站已注册）", ok, GeneratedItems.Buildings.Length, ShellCount()));
+            Plugin.Log.LogInfo(string.Format("建筑注册完成：{0}/{1}（新建模型 700–709；2715 引力弹弓共享原版模型 72，不占模型 ID；其中 {2} 个为〔0.4.0〕旧档兼容壳 BuildIndex=0）", ok, GeneratedItems.Buildings.Length, ShellCount()));
         }
 
         // ------------------------------------------------------------------ recipes
@@ -422,28 +449,10 @@ namespace DSPMechDawn
                 Plugin.Log.LogError("磁线圈工业改到 1981 失败：" + ex5);
             }
 
-            // 〔0.4.0〕EditProto 之后必须再写一次：57/63 在本 MOD 的 Edits 里，
-            // CommonAPI 的 EditRecipe 可能把它们的 GridIndex 覆盖回去。
-            try
-            {
-                ApplyVanillaGridMoves(false);
-            }
-            catch (Exception ex7)
-            {
-                Plugin.Log.LogError("[0.4.0] EditProto 之后原版冶炼配方移页失败：" + ex7);
-            }
-
-            try
-            {
-                ApplyVanillaGridFixups(false);
-            }
-            catch (Exception ex8)
-            {
-                Plugin.Log.LogError("[0.4.0] EditProto 之后原版配方撞格修复失败：" + ex8);
-            }
-
-            // 〔0.8.5〕不再运行 0.4.1 的“制造页迁回物品/建筑页”逻辑：
-            // 用户要求彻底恢复 GridIndex 落格，配方页/选择器统一按数据里的 page/row/col 取格。
+            // 〔0.14.0〕这里原先在 EditProto 之后再写一次 ApplyVanillaGridMoves / ApplyVanillaGridFixups
+            // （防 CommonAPI 把 57/63 等的 GridIndex 冲掉）。配方 GridIndex 固化已整体迁入
+            // EditorCarrier/GeneratedEditorOverrides.cs，由 CarrierLoader 在 LDBTool 收尾后统一落格，
+            // 不再保留任何 MOD 侧的 GridIndex 固化代码。
 
             // v1.12：1011 改名陨铁后，燃料/矿簇/图标等原版语义必须一起改造（EditProto 之后才稳定）。
             try
@@ -536,39 +545,9 @@ namespace DSPMechDawn
                 Plugin.Log.LogError("收尾阶段磁线圈工业改到 1981 失败：" + ex6);
             }
 
-            // 〔0.4.0〕原版 6 条 Type=1 冶炼配方只移 GridIndex（能进熔炼页、又不与原版 1/2 页重复）。
-            try
-            {
-                ApplyVanillaGridMoves();
-            }
-            catch (Exception ex8)
-            {
-                Plugin.Log.LogError("[0.4.0] 原版冶炼配方移页失败：" + ex8);
-            }
-
-            // 〔0.8.5〕迁移分类页：冶炼→3、化工→4。原版化工配方原本散在 1/3 页，
-            // 这里统一把 GridIndex 千位改到目标页，并保留/寻找 14×8 内的空格；
-            // 页 1/2 仍交回原版引擎，页 3/4 由 UI 按 page/row/col 精确落格。
-            try
-            {
-                ApplyRecipeGridIndexDocument();
-            }
-            catch (Exception ex10)
-            {
-                Plugin.Log.LogError("[0.8.5] 配方 GridIndex 文档应用失败：" + ex10);
-            }
-
-            // 〔0.4.0〕原版编辑配方 150/151 与 41/44 同类型撞格修复（只改 GridIndex）。
-            try
-            {
-                ApplyVanillaGridFixups();
-            }
-            catch (Exception ex9)
-            {
-                Plugin.Log.LogError("[0.4.0] 原版配方撞格修复失败：" + ex9);
-            }
-
-            // 〔0.8.5〕0.4.1 的“制造页迁回物品/建筑页空格”已删除；GridIndex 原样保留。
+            // 〔0.14.0〕配方 GridIndex 固化（原 0.4.0 冶炼移页 / 0.4.1 撞格还原 / 0.8.5 recipes.csv 文档）
+            // 已全部迁入 EditorCarrier/GeneratedEditorOverrides.cs，本方法不再写任何配方格位。
+            // 权威顺序：编辑器（editor-config.json）> 固化表；最终由 CarrierLoader 统一应用到 LDB。
 
             // M1/M2/M3：配方行写了 Tech，但科技行的 UnlockRecipes 必须同步收进该配方，
             // 否则新档研发完科技后配方仍锁定（运行期只认 TechProto.UnlockRecipes）。
@@ -877,219 +856,6 @@ namespace DSPMechDawn
         /// 8122–8124（科技 1967）、8030（1921）、8057（1914）同理由此闭环。
         /// 已有的跳过，不制造重复项；Tech=0 的开局配方不处理（初始即解锁）。
         /// </summary>
-        /// <summary>
-        /// 〔0.8.5〕按编辑器导出的 recipes.csv 逐条覆盖 GridIndex：
-        /// 配方出现在哪个页签完全由 GridIndex 千位决定，不再由分类/单独显示逻辑决定。
-        /// 数据表由 `_analysis/cleanup-081/generate_recipe_grid_data.py` 从 CSV 生成。
-        /// </summary>
-        internal static void ApplyRecipeGridIndexDocument()
-        {
-            if (LDB.recipes == null || GeneratedRecipeGridIndex.All == null)
-            {
-                return;
-            }
-            int applied = 0;
-            int same = 0;
-            int missing = 0;
-            for (int i = 0; i < GeneratedRecipeGridIndex.All.Length; i++)
-            {
-                RecipeGridIndexDef def = GeneratedRecipeGridIndex.All[i];
-                if (def == null)
-                {
-                    continue;
-                }
-                RecipeProto proto = LDB.recipes.Select(def.Id);
-                if (proto == null)
-                {
-                    missing++;
-                    continue;
-                }
-                if (proto.GridIndex <= 0)
-                {
-                    // 已停用配方保持 GridIndex=0，文档里 enabled=false 的行不参与覆盖。
-                    same++;
-                    continue;
-                }
-                if (proto.GridIndex == def.GridIndex)
-                {
-                    same++;
-                    continue;
-                }
-                proto.GridIndex = def.GridIndex;
-                applied++;
-            }
-            Plugin.Log.LogInfo("[0.8.5] 配方 GridIndex 文档已应用：改 " + applied + " 条，原文一致 " + same
-                + " 条，缺失 " + missing + " 条（来源 " + GeneratedRecipeGridIndex.Source + "）。");
-        }
-
-        /// <summary>
-        /// 〔0.4.0〕原版 6 条 `Type=1 冶炼` 配方只移动 GridIndex（内容 / 类型 / 解锁 / 手搓不动）：
-        /// 37 晶格硅 / 57 玻璃 / 60 金刚石 / 61 金刚石（高效）/ 63 钢材 / 66 钛合金 → 3612–3617。
-        /// 这样「熔炼页 = 全部冶炼配方」，原版物品页/建筑页不再重复出现这些配方（用户 issue 2/5）。
-        /// 为什么不用 `RecipeEditDef`：`ProtoRegistry.EditRecipe` 会用传入的 In/Out/Time 覆盖原版内容，
-        /// 而这里要求配方内容一字不动，所以只在收尾阶段直接写 `RecipeProto.GridIndex`。
-        /// 幂等；两处调用（onLoadingFinished + EditProto 之后）保证 57/63 被 EditRecipe 覆盖后也能回填。
-        /// </summary>
-        private static void ApplyVanillaGridMoves(bool verbose = true)
-        {
-            int applied = 0;
-            int missing = 0;
-            int[] ids = GeneratedRecipes.VanillaGridMoveIds;
-            int[] grids = GeneratedRecipes.VanillaGridMoveGrids;
-            if (ids == null || grids == null || ids.Length != grids.Length)
-            {
-                Plugin.Log.LogError("[0.4.0] VanillaGridMoves 表长度不一致，跳过原版冶炼配方移页。");
-                return;
-            }
-            for (int i = 0; i < ids.Length; i++)
-            {
-                RecipeProto proto = LDB.recipes.Select(ids[i]);
-                if (proto == null)
-                {
-                    missing++;
-                    if (verbose)
-                    {
-                        Plugin.Log.LogWarning("[0.4.0] 找不到原版冶炼配方 " + ids[i] + "，无法移页。");
-                    }
-                    continue;
-                }
-                if (proto.GridIndex != grids[i])
-                {
-                    proto.GridIndex = grids[i];
-                    applied++;
-                }
-            }
-            if (verbose)
-            {
-                Plugin.Log.LogInfo(string.Format(
-                    "[0.4.0] 原版冶炼配方移页：{0}/{1} 条写入 3xxx（37 晶格硅→{2} / 57 玻璃→{3} / 60 金刚石→{4} / 61 金刚石(高效)→{5} / 63 钢材→{6} / 66 钛合金→{7}；缺失 {8}）",
-                    applied, ids.Length, grids[0], grids[1], grids[2], grids[3], grids[4], grids[5], missing));
-            }
-        }
-
-        /// <summary>
-        /// 〔0.4.0〕原版编辑配方 150/151（护卫舰/驱逐舰）的 GridIndex 撞格修复：
-        /// 原版 150/151 与 41（氘核燃料棒）/44（反物质燃料棒）**同为 `ERecipeType.Assemble`**、GridIndex 也相同
-        /// （实测 150=1610/41=1610、151=1611/44=1611），配方选择器里 150/151 会覆盖 41/44（issue：auditrecipes 撞格）。
-        /// 处理：只在**同类型**里找未占用的 `1xxx` 槽位（GridIndex≥1101、row<8、col<14），按 id 升序逐条分配，
-        /// 幂等；不动配方内容/类型/解锁。写入点与 VanillaGridMoves 同一时机（收尾 + EditProto 之后）。
-        /// </summary>
-        private static void ApplyVanillaGridFixups(bool verbose = true)
-        {
-            int[] fixIds = GeneratedRecipes.VanillaGridFixIds;
-            int[] fixSlots = GeneratedRecipes.VanillaGridFixSlots;
-            int assigned = 0;
-            for (int i = 0; i < fixIds.Length; i++)
-            {
-                RecipeProto proto = LDB.recipes.Select(fixIds[i]);
-                if (proto == null)
-                {
-                    if (verbose)
-                    {
-                        Plugin.Log.LogWarning("[0.4.1] 找不到原版配方 " + fixIds[i] + "，跳过格位还原。");
-                    }
-                    continue;
-                }
-                // 目标槽位：写死（1704/1705 = 第 VII 行第 4、5 列的空格）。
-                int want = (fixSlots != null && i < fixSlots.Length) ? fixSlots[i] : 0;
-                if (want > 0 && !IsSlotTakenByOther(want, proto, fixIds))
-                {
-                    if (proto.GridIndex != want)
-                    {
-                        int old2 = proto.GridIndex;
-                        proto.GridIndex = want;
-                        assigned++;
-                        if (verbose)
-                        {
-                            Plugin.Log.LogInfo(string.Format(
-                                "[0.4.1] 格位还原：原版配方 {0}（{1}）GridIndex {2} → {3}（第 VII 行第 {4} 列空格）",
-                                proto.ID, proto.name, old2, want, want % 100));
-                        }
-                    }
-                    continue;
-                }
-
-                // 目标被占：回退到「同类型未占用的 1xxx 空槽」，仍然保持幂等。
-                HashSet<int> occupied = new HashSet<int>();
-                for (int k = 0; k < LDB.recipes.dataArray.Length; k++)
-                {
-                    RecipeProto other = LDB.recipes.dataArray[k];
-                    if (other == null || other.ID == proto.ID || other.Type != proto.Type)
-                    {
-                        continue;
-                    }
-                    if (other.GridIndex >= 1101)
-                    {
-                        occupied.Add(other.GridIndex);
-                    }
-                }
-                int chosen = 0;
-                for (int row = 1; row <= 7 && chosen == 0; row++)
-                {
-                    for (int col = 0; col < 14; col++)
-                    {
-                        int candidate = 1000 + row * 100 + col + 1;
-                        if (!occupied.Contains(candidate))
-                        {
-                            chosen = candidate;
-                            break;
-                        }
-                    }
-                }
-                if (chosen == 0)
-                {
-                    Plugin.Log.LogWarning("[0.4.1] 配方 " + proto.ID + " 的目标槽位被占且找不到空位，保持 GridIndex=" + proto.GridIndex);
-                    continue;
-                }
-                if (proto.GridIndex != chosen)
-                {
-                    int old = proto.GridIndex;
-                    proto.GridIndex = chosen;
-                    assigned++;
-                    if (verbose)
-                    {
-                        Plugin.Log.LogWarning(string.Format(
-                            "[0.4.1] 目标槽位 {0} 已被占用，配方 {1}（{2}）回退到 {3}（原 {4}）",
-                            want, proto.ID, proto.name, chosen, old));
-                    }
-                }
-            }
-            if (verbose)
-            {
-                Plugin.Log.LogInfo(string.Format("[0.4.1] 原版格位还原完成：{0}/{1} 条（150→1704 / 151→1705）", assigned, fixIds.Length));
-            }
-        }
-
-        /// <summary>目标槽位是否已被「别的配方」占用（另一条同样要落位的配方不算冲突）。</summary>
-        private static bool IsSlotTakenByOther(int gridIndex, RecipeProto self, int[] fixIds)        {
-            for (int k = 0; k < LDB.recipes.dataArray.Length; k++)
-            {
-                RecipeProto other = LDB.recipes.dataArray[k];
-                if (other == null || other.ID == self.ID)
-                {
-                    continue;
-                }
-                if (other.GridIndex != gridIndex)
-                {
-                    continue;
-                }
-                bool bothFixups = false;
-                for (int j = 0; j < fixIds.Length; j++)
-                {
-                    if (other.ID == fixIds[j])
-                    {
-                        bothFixups = true;
-                        break;
-                    }
-                }
-                if (!bothFixups)
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
-
         private static void AppendRecipeUnlocksToTechs(bool verbose = true)
         {
             // v1.12：被新链取代的 5 条配方虽然原型保留（旧档兼容），但不能再出现在科技解锁列表里，
@@ -1338,6 +1104,5 @@ namespace DSPMechDawn
         }
     }
 }
-
 
 

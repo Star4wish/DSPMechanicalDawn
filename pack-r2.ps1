@@ -71,7 +71,7 @@ foreach ($d in $deps) {
 }
 
 # description：工程里那份是长文（1280 字符），这里单独维护一份 <=250 的摘要。
-$defaultDescription = '重建《戴森球计划》前期冶炼链（矿石→精矿→金属→合金），新增 5 座可建造建筑、73 种材料、41 项科技；合成窗口改为物品/建筑/熔炼/制造四页签。0.8.5 起发布包内置可视化编辑器（配方/科技树/快捷栏/筛选器/页签），编辑后重启生效。适配 DSP 0.10.35；硬依赖 CommonAPI / LDBTool / DSP_RecipeSlots。'
+$defaultDescription = '机械黎明 0.9.0：重建《戴森球计划》前期冶炼链（矿石→精矿→金属→合金），新增 7 座可建造建筑、70 种材料、44 项科技；0.9.0 新增引力弹弓 2715（紫糖科技，4 AU/s 跨星系弹射）并修复无人机采矿基站（复制崩溃/200 格仓储面板/自动化输入/多矿种/可见无人机）。适配 DSP 0.10.35；硬依赖 CommonAPI、LDBTool、DSP_RecipeSlots。'
 if ($Description) { $defaultDescription = $Description }
 $desc = $defaultDescription.Trim()
 if ($desc -match '[\r\n]') { Fail 'description 必须单行' }
@@ -189,7 +189,9 @@ if ($icons.Count -eq 0) { Fail ('图标目录为空：' + $iconSrcDir) }
 $icons | Copy-Item -Destination $iconsOut -Force
 
 # 内置可视化编辑器（框架依赖单文件 exe；运行需 .NET 10 桌面运行时）
-$editorSrc = Join-Path $repoRoot '_tooling\Editor\DspRecipeEditor\_pub\fd\DspRecipeEditor.exe'
+$editorSrc = Join-Path $repoRoot 'DSP-RecipeEditor\dist\DSP-RecipeEditor-v1.0.2\editor\DspRecipeEditor.exe'
+if (-not (Test-Path $editorSrc)) { $editorSrc = Join-Path $repoRoot 'DSP-RecipeEditor\_pub\fd\DspRecipeEditor.exe' }
+if (-not (Test-Path $editorSrc)) { $editorSrc = Join-Path $repoRoot 'DSP-RecipeEditor\src\App\bin\Release\net10.0-windows\DspRecipeEditor.exe' }
 $hasEditor = $false
 if (Test-Path $editorSrc) {
     $editorOut = Join-Path $pluginDir 'editor'

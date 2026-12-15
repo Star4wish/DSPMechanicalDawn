@@ -52,6 +52,12 @@ namespace DSPMechDawn
 
         private static ConfigEntry<bool> enabledEntry;
         private static ConfigEntry<string> devDirEntry;
+        private static string autoTestScript;
+        private static bool autoTestDone;
+        private static int autoTestDelay;
+        private static readonly List<string> autoTestQueue = new List<string>();
+        private static int autoTestWaitFrames;
+        private static bool autoTestStarted;
         private static float nextPoll;
 
         // loadplanet 分帧加载状态（Load()/LoadFactory() 都是异步，不能同帧连调）
@@ -111,6 +117,8 @@ namespace DSPMechDawn
 
             ConfigEntry<bool> backgroundEntry = config.Bind("Dev", "RunInBackground", true,
                 "开发期：强制 Application.runInBackground=true，窗口失焦时游戏主循环仍然推进（无人值守自动化测试必需）。");
+            autoTestScript = config.Bind("Dev", "AutoTestScript", string.Empty,
+                "开发期无人值守自测：载入存档约 10 秒后自动执行本字符串里的命令（分号分隔，例如 \"dronepaste 6 63;slingautotest 201\"），结果写入 LogOutput。留空 = 不执行。").Value;
             if (backgroundEntry.Value)
             {
                 UnityEngine.Application.runInBackground = true;
@@ -150,12 +158,15 @@ namespace DSPMechDawn
             {
                 return;
             }
+            TickAutoTestScript();
             float now = Time.realtimeSinceStartup;
             if (now < nextPoll)
             {
+                TickAutoTests();
                 return;
             }
             nextPoll = now + 1f;
+            TickAutoTests();
             ProcessPendingPlanetLoad();
             ProcessPendingPlanetDetail();
             if (!File.Exists(CommandPath))
@@ -202,6 +213,109 @@ namespace DSPMechDawn
             catch (Exception ex)
             {
                 Plugin.Log.LogWarning("[Dev] 写结果失败：" + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// 〔0.9.0〕开发期无人值守自测：载入存档约 10 秒后自动执行 [Dev] AutoTestScript 里的命令。
+        /// 命令用分号分隔；支持 `wait N`（等待 N 秒）作为顺序执行节拍，例如：
+        /// "openui slingshot;slingui;wait 12;closeui;slingautotest 201"。
+        /// </summary>
+        private static void TickAutoTestScript()
+        {
+            if (string.IsNullOrEmpty(autoTestScript))
+            {
+                return;
+            }
+            if (!autoTestStarted)
+            {
+                try
+                {
+                    if (GameMain.data == null || !GameMain.isRunning || UIRoot.instance == null || UIRoot.instance.uiGame == null)
+                    {
+                        return;
+                    }
+                }
+                catch
+                {
+                    return;
+                }
+                autoTestDelay++;
+                if (autoTestDelay < 600)
+                {
+                    return;
+                }
+                autoTestStarted = true;
+                string[] tokens = autoTestScript.Split(new char[] { ';', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+                for (int i = 0; i < tokens.Length; i++)
+                {
+                    string t = (tokens[i] ?? string.Empty).Trim();
+                    if (t.Length > 0)
+                    {
+                        autoTestQueue.Add(t);
+                    }
+                }
+                Plugin.Log.LogInfo("[AutoTest] 队列启动，共 " + autoTestQueue.Count + " 条命令");
+            }
+            if (autoTestDone)
+            {
+                return;
+            }
+            if (autoTestWaitFrames > 0)
+            {
+                autoTestWaitFrames--;
+                return;
+            }
+            StringBuilder batch = new StringBuilder();
+            batch.AppendLine("===== AutoTestScript " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " =====");
+            while (autoTestQueue.Count > 0)
+            {
+                string line = autoTestQueue[0];
+                autoTestQueue.RemoveAt(0);
+                if (line.StartsWith("wait ", StringComparison.OrdinalIgnoreCase))
+                {
+                    int seconds;
+                    if (int.TryParse(line.Substring(5).Trim(), out seconds))
+                    {
+                        autoTestWaitFrames = Math.Max(1, seconds * 60);
+                        batch.AppendLine(".. wait " + seconds + "s");
+                    }
+                    break;
+                }
+                batch.AppendLine("> " + line);
+                try
+                {
+                    Execute(line, batch);
+                }
+                catch (Exception e)
+                {
+                    batch.AppendLine("  [异常] " + e.GetType().Name + ": " + e.Message);
+                }
+            }
+            if (autoTestQueue.Count == 0)
+            {
+                autoTestDone = true;
+                batch.AppendLine("===== AutoTestScript 执行完毕 =====");
+            }
+            string text = batch.ToString();
+            if (text.Trim().Length == 0)
+            {
+                return;
+            }
+            try
+            {
+                Plugin.Log.LogInfo("[AutoTest]\n" + text);
+            }
+            catch
+            {
+            }
+            try
+            {
+                File.AppendAllText(OutputPath, text, new UTF8Encoding(false));
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning("[AutoTest] 写结果失败：" + e.Message);
             }
         }
 
@@ -680,6 +794,36 @@ namespace DSPMechDawn
             }
             output.AppendLine("  本星球没有 2706 质量驱动器");
         }
+        /// <summary>〔0.8.6〕打开本星球第一座 2715 引力弹弓的弹射器窗口。</summary>
+        private static void OpenFirstSlingshot(StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  当前没有本地星球工厂");
+                return;
+            }
+            PlanetFactory factory = planet.factory;
+            FactorySystem fs = factory.factorySystem;
+            for (int i = 1; i < fs.ejectorCursor; i++)
+            {
+                EjectorComponent ej = fs.ejectorPool[i];
+                if (ej.id != i || ej.entityId <= 0 || ej.entityId >= factory.entityPool.Length)
+                {
+                    continue;
+                }
+                if (factory.entityPool[ej.entityId].protoId != 2715)
+                {
+                    continue;
+                }
+                UIRoot.instance.uiGame.ejectorWindow.ejectorId = i;
+                UIRoot.instance.uiGame.ejectorWindow._Open();
+                output.AppendLine("  已打开 2715 引力弹弓窗口：ejectorId=" + i + " entity=" + ej.entityId);
+                return;
+            }
+            output.AppendLine("  本星球没有 2715 引力弹弓（先 build 2715）");
+        }
+
         /// <summary>打开无人机采矿基站的原版战场分析基站窗口（按实体 id 或自动找本星球第一座 2714）。</summary>
         private static void OpenBattleBaseWindow(string[] parts, StringBuilder output)
         {
@@ -761,6 +905,11 @@ namespace DSPMechDawn
                     ui.ejectorWindow._Close();
                     output.AppendLine("  已关闭质量驱动器窗口");
                 }
+                if (ui.battleBaseWindow != null && ui.battleBaseWindow.active)
+                {
+                    ui.battleBaseWindow._Close();
+                    output.AppendLine("  已关闭战场分析基站窗口");
+                }
                 output.AppendLine("  closeui 完成");
             }
             catch (Exception ex)
@@ -797,6 +946,10 @@ namespace DSPMechDawn
                     case "ejector":
                         // 〔0.4.1〕打开本星球第一台 2706 质量驱动器的窗口（验证终点选择面板）。
                         OpenFirstMassDriver(output);
+                        break;
+                    case "slingshot":
+                        // 〔0.8.6〕打开本星球第一座 2715 引力弹弓的弹射器窗口（目标星系/行星/弹射按钮）。
+                        OpenFirstSlingshot(output);
                         break;
                     default:
                         output.AppendLine("  用法：openui tech|inventory|replicator|itempicker|ejector");
@@ -1184,12 +1337,156 @@ namespace DSPMechDawn
                     {
                         StringBuilder sbDrone = new StringBuilder();
                         DroneMiningBaseCore.Dump(sbDrone, parts.Length > 1 && parts[1] == "v");
+                        sbDrone.Append(Features.DroneMiningBase.DroneMiningBaseVisual.Describe());
                         output.Append(sbDrone.ToString());
                     }
+                    break;
+                case "droneveins":
+                    // 〔0.9.1〕逐基站列出周边矿脉与"未选中原因"，排查光栅石等稀有矿采不到。
+                    DroneVeinScan(parts, output);
+                    break;
+                case "dronecraft":
+                    // 〔0.9.1〕打印建造无人机组件与 craft 实体状态，排查无人机不可见。
+                    DroneCraftInfo(parts, output);
                     break;
                 case "dronebasereset":
                     DroneMiningBaseCore.ResetSession();
                     output.AppendLine("  已清空无人机采矿基站状态缓存（下一逻辑帧会重新扫描）");
+                    break;
+                case "dronecopy":
+                    // 〔0.8.6〕复现 shift+左键复制建筑设置：CopyFromFactoryObject -> GenerateBuildPreviews
+                    // -> prebuild.parameters -> BuildFinally，用于定位 200 格仓储的参数数组越界崩溃。
+                    DroneCopyBuild(parts, output);
+                    break;
+                case "dronebans":
+                    // 〔0.8.6〕设置第一个无人机采矿基站的仓储 bans（自动化容量分隔），验证滑条不再被强制归零。
+                    DroneSetBans(parts, output);
+                    break;
+                case "dronefilter":
+                    // 〔0.8.6〕把第一个无人机采矿基站改成过滤仓储并写入过滤（复现 200 格过滤复制崩溃用）。
+                    DroneSetFilters(parts, output);
+                    break;
+                case "dronepaste":
+                    // 〔0.8.6〕模拟 Ctrl+V 粘贴建筑设置到已存在的 2714（复现 200 格粘贴越界崩溃）。
+                    DronePasteSettings(parts, output);
+                    break;
+                case "dronestorage":
+                    // 〔0.8.6〕打印无人机采矿基站仓储状态（type/bans/过滤格/库存物品）。
+                    DroneStorageInfo(parts, output);
+                    break;
+                case "droneclear":
+                    // 〔0.9.1〕清空无人机采矿基站仓储，用于验证"仓储已满 → 无人机停飞/不可见"。
+                    DroneClearStorage(parts, output);
+                    break;
+                case "tpbase":
+                    // 〔0.8.6〕把玩家传送到指定实体正上方 1.5 m 并置 Walk（验收引力弹弓/基站触发距离用）。
+                    TeleportToEntity(parts, output);
+                    break;
+                case "droneview":
+                    // 〔0.9.1〕把镜头定位到基站侧上方并朝向基站，供截图确认无人机实体是否可见。
+                    DroneView(parts, output);
+                    break;
+                case "dronerender":
+                    // 〔0.9.1〕运行期切换无人机 GPU 渲染态覆盖（A/B 验证可见性）：dronerender [stage] [anim]
+                    {
+                        int st = parts.Length > 1 ? int.Parse(parts[1]) : 2;
+                        int an = parts.Length > 2 ? int.Parse(parts[2]) : 2;
+                        output.AppendLine(Features.DroneMiningBase.DroneMiningBaseVisual.SetRenderStageForDev(st, an));
+                    }
+                    break;
+                case "prebdump":
+                    // 〔0.8.6〕导出预建造池（排查建造无人机自动施工时 ApplyPrebuildParametersToEntity 崩溃）。
+                    DumpPrebuilds(parts, output);
+                    break;
+                case "prebbuild":
+                    // 〔0.8.6〕强制完成指定预建造（可先清 itemRequired），用于复现施工落地崩溃。
+                    BuildPrebuild(parts, output);
+                    break;
+                case "prebbuildall":
+                    // 〔0.8.6〕强制完成所有匹配 proto 的预建造（逐个 BuildFinally，复现批量施工崩溃）。
+                    BuildAllPrebuilds(parts, output);
+                    break;
+                case "sling":
+                    output.Append(Features.Slingshot.SlingshotDiag.DumpStatus());
+                    break;
+                case "slingbuildings":
+                    output.Append(Features.Slingshot.SlingshotDiag.DumpBuildings());
+                    break;
+                case "slingvoyage":
+                    output.Append(Features.Slingshot.SlingshotDiag.DumpVoyage());
+                    break;
+                case "slingenergy":
+                    // 〔0.11.0〕弹弓能耗/电网诊断（1 GW/光年、发射前校验、预扣、掉电状态）。
+                    output.Append(Features.Slingshot.SlingshotDiag.DumpEnergy());
+                    break;
+                case "infiniteres":
+                    // 〔0.11.0〕无限资源模式验证：infiniteres [倍率=100]；无参数时只打印当前值。测试后请恢复为 1。
+                    {
+                        GameData gd = GameMain.data;
+                        if (gd == null || gd.gameDesc == null)
+                        {
+                            output.AppendLine("  [infiniteres] GameData/GameDesc 未就绪");
+                        }
+                        else if (parts.Length > 1)
+                        {
+                            float mult = float.Parse(parts[1]);
+                            gd.gameDesc.resourceMultiplier = mult;
+                            output.AppendLine("  [infiniteres] resourceMultiplier=" + mult
+                                + " isInfiniteResource=" + gd.gameDesc.isInfiniteResource
+                                + "（仅实机验证用；测试后恢复 1）");
+                        }
+                        else
+                        {
+                            output.AppendLine("  [infiniteres] resourceMultiplier="
+                                + gd.gameDesc.resourceMultiplier
+                                + " isInfiniteResource=" + gd.gameDesc.isInfiniteResource);
+                        }
+                    }
+                    break;
+                case "slingtargets":
+                    output.Append(Features.Slingshot.SlingshotDiag.DumpTargets());
+                    break;
+                case "slingtarget":
+                    {
+                        int targetPlanet = parts.Length > 1 ? int.Parse(parts[1]) : 0;
+                        output.AppendLine(Features.Slingshot.SlingshotDiag.SetTarget(targetPlanet));
+                    }
+                    break;
+                case "slinglaunch":
+                    {
+                        int launchPlanet = parts.Length > 1 ? int.Parse(parts[1]) : 0;
+                        output.AppendLine(Features.Slingshot.SlingshotDiag.Launch(launchPlanet));
+                    }
+                    break;
+                case "slingabort":
+                    output.AppendLine(Features.Slingshot.SlingshotDiag.AbortVoyage());
+                    break;
+                case "slingui":
+                    output.Append(Features.Slingshot.SlingshotDiag.DumpUI());
+                    break;
+                case "slingcomboopen":
+                    // 〔0.10.0〕脚本化打开「目标星系」下拉（无鼠标键鼠环境下截图验收分页/滚动）。
+                    output.AppendLine(Features.Slingshot.SlingshotWindow.DebugOpenStarCombo());
+                    break;
+                case "slingcomboscroll":
+                    {
+                        int rows = parts.Length > 1 ? int.Parse(parts[1]) : 6;
+                        output.AppendLine(Features.Slingshot.SlingshotWindow.DebugScrollStarCombo(rows));
+                    }
+                    break;
+                case "slingcomboscrollp":
+                    {
+                        int rows = parts.Length > 1 ? int.Parse(parts[1]) : 6;
+                        output.AppendLine(Features.Slingshot.SlingshotWindow.DebugScrollPlanetCombo(rows));
+                    }
+                    break;
+                case "slingcombodump":
+                    // 〔0.10.0〕遍历自建窗口全部 Text 的诊断（font/cull/color/父链/屏幕坐标），排查下拉文字不可见。
+                    output.Append(Features.Slingshot.SlingshotWindow.DebugDumpTexts());
+                    break;
+                case "slingautotest":
+                    // 〔0.8.6〕自驱动验收：传送到 2715 旁 → 设目标 → 发射 → 每 0.5s 把航行阶段写入 LogOutput。
+                    output.AppendLine(StartSlingshotAutoTest(parts));
                     break;
                 case "buildatp":
                     // 〔0.4.1〕在指定星球的已加载工厂上完整建造一个建筑（跨星球投递测试用）。
@@ -1210,6 +1507,13 @@ namespace DSPMechDawn
                 case "picker":
                     output.Append(RecipePickerPageUi.Describe());
                     RecipePickerDiag.DumpPicker(output);
+                    break;
+                case "pickerplan":
+                    // 〔0.13.0〕机器配方选择器页签规划（页签=GridIndex 千位、无子页）：pickerplan [filter=4]。
+                    {
+                        int filter = parts.Length > 1 ? int.Parse(parts[1]) : 4;
+                        output.Append(RecipePickerPageUi.DumpPlan(filter));
+                    }
                     break;
                 case "pickeropen":
                     {
@@ -1787,6 +2091,1083 @@ namespace DSPMechDawn
                     "  eid={0} protoId={1} model={2} assembler={3} powerGen={4} ejector={5} inserter={6} miner={7}",
                     entity.id, entity.protoId, entity.modelIndex, entity.assemblerId, entity.powerGenId,
                     entity.ejectorId, entity.inserterId, entity.minerId));
+            }
+        }
+
+        /// <summary>
+        /// 〔0.8.6〕复现 shift+左键「复制建筑设置」的完整落地链路：
+        ///   BuildingParameters.CopyFromFactoryObject（= 原版 shift 复制）
+        ///   → BuildingParameters.template.GenerateBuildPreviews（原版生成建造预览，内部 ToParamsArray）
+        ///   → PrebuildData.InitParametersArray(preview.paramCount) + 拷贝参数
+        ///   → PlanetFactory.BuildFinally（原版落地，内部 ApplyPrebuildParametersToEntity）
+        /// 用来稳定复现 200 格仓储建筑的参数数组越界，不需要鼠标注入。
+        /// </summary>
+        private static void DroneCopyBuild(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上，无法复现。");
+                return;
+            }
+            PlanetFactory factory = planet.factory;
+            Player player = GameMain.mainPlayer;
+
+            int sourceEid = 0;
+            if (parts.Length > 1)
+            {
+                int.TryParse(parts[1], out sourceEid);
+            }
+            if (sourceEid <= 0)
+            {
+                for (int i = 1; i < factory.entityCursor; i++)
+                {
+                    EntityData e = factory.entityPool[i];
+                    if (e.id == i && e.protoId == (short)DroneMiningBaseConsts.ItemId)
+                    {
+                        sourceEid = i;
+                        break;
+                    }
+                }
+            }
+            if (sourceEid <= 0)
+            {
+                output.AppendLine("  找不到无人机采矿基站（先 place 2714，或 dronecopy <源eid>）");
+                return;
+            }
+
+            BuildingParameters bp = default(BuildingParameters);
+            bool copied = false;
+            try
+            {
+                copied = bp.CopyFromFactoryObject(sourceEid, factory, true, false);
+            }
+            catch (Exception e)
+            {
+                output.AppendLine("  CopyFromFactoryObject 异常：" + e);
+                return;
+            }
+            output.AppendLine(string.Format("  复制源 eid={0} -> ok={1} type={2} itemId={3} model={4} recipe={5} filter={6} yaw={7:0.0}",
+                sourceEid, copied, bp.type, bp.itemId, bp.modelIndex, bp.recipeId, bp.filterId, bp.yaw));
+
+            int[] rawParams = null;
+            int rawCount = 0;
+            bp.ToParamsArray(ref rawParams, ref rawCount);
+            output.AppendLine("  ToParamsArray（复制模板）：len=" + (rawParams == null ? -1 : rawParams.Length) + " paramCount=" + rawCount
+                + " head=[" + JoinInts(rawParams, 0, 8) + "]");
+
+            BuildingParameters.template = bp;
+            List<BuildPreview> previews = new List<BuildPreview>();
+            try
+            {
+                BuildingParameters.template.GenerateBuildPreviews(previews);
+            }
+            catch (Exception e)
+            {
+                output.AppendLine("  GenerateBuildPreviews 异常：" + e);
+                return;
+            }
+            int pvCount = 0;
+            int[] pvParams = null;
+            if (previews.Count > 0)
+            {
+                pvCount = previews[0].paramCount;
+                pvParams = previews[0].parameters;
+            }
+            output.AppendLine("  GenerateBuildPreviews：count=" + previews.Count + " paramCount=" + pvCount
+                + " len=" + (pvParams == null ? -1 : pvParams.Length)
+                + " head=[" + JoinInts(pvParams, 0, 8) + "]");
+
+            ItemProto proto = LDB.items.Select(DroneMiningBaseConsts.ItemId);
+            if (proto == null)
+            {
+                output.AppendLine("  物品 2714 不存在");
+                return;
+            }
+            Vector3 dir = player.position.normalized;
+            float height = planet.radius;
+            try
+            {
+                float modified = planet.data.QueryModifiedHeight(dir * planet.radius);
+                if (modified > 1f && modified < planet.radius * 3f)
+                {
+                    height = modified;
+                }
+            }
+            catch
+            {
+            }
+            float offsetMeters = parts.Length > 2 ? float.Parse(parts[2]) : 18f;
+            Vector3 tangent = Vector3.Cross(dir, Vector3.up);
+            if (tangent.sqrMagnitude < 0.01f)
+            {
+                tangent = Vector3.Cross(dir, Vector3.right);
+            }
+            tangent = tangent.normalized;
+            Vector3 pos = (dir * height + tangent * offsetMeters).normalized * (height + 0.3f);
+            Quaternion rot = Quaternion.LookRotation(Vector3.forward, dir);
+            output.AppendLine("  复制建造位置：距玩家 " + offsetMeters + "m pos=" + pos + " |pos|=" + pos.magnitude);
+
+            PrebuildData prebuild = default(PrebuildData);
+            prebuild.protoId = (short)DroneMiningBaseConsts.ItemId;
+            prebuild.modelIndex = (short)proto.ModelIndex;
+            prebuild.pos = pos;
+            prebuild.rot = rot;
+            prebuild.pos2 = pos;
+            prebuild.rot2 = rot;
+            prebuild.itemRequired = 1;
+            prebuild.recipeId = bp.recipeId;
+            prebuild.filterId = bp.filterId;
+            prebuild.content = bp.content;
+            prebuild.InitParametersArray(pvCount);
+            for (int i = 0; i < pvCount; i++)
+            {
+                prebuild.parameters[i] = pvParams[i];
+            }
+            int prebuildId = factory.AddPrebuildDataWithComponents(prebuild);
+            output.AppendLine("  预建造 prebuildId=" + prebuildId + " prebuild.paramCount=" + pvCount);
+            if (prebuildId <= 0)
+            {
+                output.AppendLine("  预建造失败，终止。");
+                return;
+            }
+
+            int beforeCursor = factory.entityCursor;
+            try
+            {
+                factory.BuildFinally(player, prebuildId, true, true);
+                output.AppendLine("  BuildFinally 返回（未抛异常）entityCursor " + beforeCursor + " -> " + factory.entityCursor);
+            }
+            catch (Exception e)
+            {
+                output.AppendLine("  BuildFinally 抛出异常：" + e.GetType().Name + " " + e.Message);
+                output.AppendLine(e.ToString());
+            }
+            for (int i = beforeCursor; i < factory.entityCursor; i++)
+            {
+                EntityData entity = factory.entityPool[i];
+                if (entity.id != i)
+                {
+                    continue;
+                }
+                output.AppendLine(string.Format("  新实体 eid={0} proto={1} storageId={2} battleBaseId={3}",
+                    entity.id, entity.protoId, entity.storageId, entity.battleBaseId));
+            }
+        }
+
+        private static string JoinInts(int[] arr, int from, int count)
+        {
+            if (arr == null)
+            {
+                return "null";
+            }
+            StringBuilder sb = new StringBuilder();
+            int end = Mathf.Min(arr.Length, from + count);
+            for (int i = from; i < end; i++)
+            {
+                if (sb.Length > 0)
+                {
+                    sb.Append(',');
+                }
+                sb.Append(arr[i]);
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>〔0.8.6〕设置第一个 2714 基站的仓储 bans，并打印前后值（验证不被强制归零）。</summary>
+        private static void DroneSetBans(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上，无法操作。");
+                return;
+            }
+            int bans = parts.Length > 1 ? int.Parse(parts[1]) : 50;
+            PlanetFactory factory = planet.factory;
+            for (int i = 1; i < factory.entityCursor; i++)
+            {
+                EntityData e = factory.entityPool[i];
+                if (e.id != i || e.protoId != (short)DroneMiningBaseConsts.ItemId)
+                {
+                    continue;
+                }
+                StorageComponent storage = factory.factoryStorage.storagePool[e.storageId];
+                if (storage == null)
+                {
+                    output.AppendLine("  实体 " + i + " 没有仓储组件");
+                    return;
+                }
+                int before = storage.bans;
+                storage.SetBans(bans);
+                output.AppendLine(string.Format("  eid={0} storage={1} 格 bans: {2} -> {3}（滑条值应为 size-bans={4}）",
+                    i, storage.size, before, storage.bans, storage.size - storage.bans));
+                return;
+            }
+            output.AppendLine("  找不到无人机采矿基站（先 place 2714）");
+        }
+
+        /// <summary>〔0.8.6〕导出预建造池：id/protoId/itemRequired/参数数组长度与头部值。</summary>
+        private static void DumpPrebuilds(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上。");
+                return;
+            }
+            PlanetFactory factory = planet.factory;
+            int filter = parts.Length > 1 ? int.Parse(parts[1]) : 0;
+            PrebuildData[] pool = factory.prebuildPool;
+            int cursor = factory.prebuildCursor;
+            int count = 0;
+            for (int i = 1; i < cursor && i < pool.Length; i++)
+            {
+                PrebuildData pb = pool[i];
+                if (pb.id != i || pb.isDestroyed)
+                {
+                    continue;
+                }
+                if (filter > 0 && pb.protoId != (short)filter)
+                {
+                    continue;
+                }
+                count++;
+                output.AppendLine(string.Format(
+                    "  prebuild id={0} proto={1} model={2} itemRequired={3} paramCount={4} len={5} head=[{6}] pos=({7:0.0},{8:0.0},{9:0.0})",
+                    i, pb.protoId, pb.modelIndex, pb.itemRequired, pb.paramCount,
+                    pb.parameters == null ? -1 : pb.parameters.Length,
+                    JoinInts(pb.parameters, 0, 8),
+                    pb.pos.x, pb.pos.y, pb.pos.z));
+            }
+            output.AppendLine("  预建造总数（筛选后）=" + count + "，prebuildCursor=" + cursor);
+        }
+
+        /// <summary>〔0.8.6〕强制完成指定预建造：prebbuild &lt;id&gt; [force]（force=把 itemRequired 清 0）。</summary>
+        private static void BuildPrebuild(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上。");
+                return;
+            }
+            PlanetFactory factory = planet.factory;
+            int id = parts.Length > 1 ? int.Parse(parts[1]) : 0;
+            bool force = parts.Length > 2 && parts[2] == "force";
+            PrebuildData[] pool = factory.prebuildPool;
+            if (id <= 0 || id >= pool.Length || pool[id].id != id)
+            {
+                output.AppendLine("  预建造不存在：" + id);
+                return;
+            }
+            PrebuildData pb = pool[id];
+            output.AppendLine(string.Format("  目标 prebuild id={0} proto={1} itemRequired={2} paramCount={3} len={4} head=[{5}]",
+                id, pb.protoId, pb.itemRequired, pb.paramCount, pb.parameters == null ? -1 : pb.parameters.Length,
+                JoinInts(pb.parameters, 0, 8)));
+            if (force)
+            {
+                pb.itemRequired = 0;
+                pool[id] = pb;
+                output.AppendLine("  已把 itemRequired 清 0。");
+            }
+            int beforeCursor = factory.entityCursor;
+            try
+            {
+                factory.BuildFinally(GameMain.mainPlayer, id);
+                output.AppendLine("  BuildFinally 返回 entityCursor " + beforeCursor + " -> " + factory.entityCursor);
+            }
+            catch (Exception e)
+            {
+                output.AppendLine("  BuildFinally 抛异常：" + e.GetType().Name + " " + e.Message);
+                output.AppendLine(e.ToString());
+            }
+        }
+
+        /// <summary>〔0.8.6〕逐个 BuildFinally 所有匹配 proto 的预建造（模拟建造无人机施工顺序）。</summary>
+        private static void BuildAllPrebuilds(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上。");
+                return;
+            }
+            PlanetFactory factory = planet.factory;
+            int proto = parts.Length > 1 ? int.Parse(parts[1]) : DroneMiningBaseConsts.ItemId;
+            int built = 0;
+            int failed = 0;
+            PrebuildData[] pool = factory.prebuildPool;
+            int cursor = factory.prebuildCursor;
+            for (int i = 1; i < cursor && i < pool.Length; i++)
+            {
+                PrebuildData pb = pool[i];
+                if (pb.id != i || pb.isDestroyed || pb.protoId != (short)proto)
+                {
+                    continue;
+                }
+                pb.itemRequired = 0;
+                pool[i] = pb;
+                output.AppendLine(string.Format("  build prebuild id={0} proto={1} paramCount={2} len={3} head=[{4}]",
+                    i, pb.protoId, pb.paramCount, pb.parameters == null ? -1 : pb.parameters.Length, JoinInts(pb.parameters, 0, 8)));
+                try
+                {
+                    factory.BuildFinally(GameMain.mainPlayer, i);
+                    built++;
+                }
+                catch (Exception e)
+                {
+                    failed++;
+                    output.AppendLine("    异常：" + e.GetType().Name + " " + e.Message);
+                }
+            }
+            output.AppendLine("  prebbuildall 完成：built=" + built + " failed=" + failed);
+        }
+
+        /// <summary>〔0.8.6〕把第一个 2714 基站改成过滤仓储并写入前 N 格过滤（复现过滤模式复制崩溃）。</summary>
+        private static void DroneSetFilters(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上，无法操作。");
+                return;
+            }
+            int itemId = parts.Length > 1 ? int.Parse(parts[1]) : 1001;
+            int count = parts.Length > 2 ? int.Parse(parts[2]) : 60;
+            if (LDB.items.Select(itemId) == null)
+            {
+                output.AppendLine("  物品不存在：" + itemId);
+                return;
+            }
+            PlanetFactory factory = planet.factory;
+            for (int i = 1; i < factory.entityCursor; i++)
+            {
+                EntityData e = factory.entityPool[i];
+                if (e.id != i || e.protoId != (short)DroneMiningBaseConsts.ItemId || e.storageId <= 0)
+                {
+                    continue;
+                }
+                StorageComponent storage = factory.factoryStorage.storagePool[e.storageId];
+                if (storage == null)
+                {
+                    continue;
+                }
+                storage.type = EStorageType.Filtered;
+                int n = Math.Min(count, Math.Min(storage.size, 60));
+                for (int j = 0; j < n; j++)
+                {
+                    storage.SetFilter(j, itemId);
+                }
+                storage.NotifyStorageChange();
+                output.AppendLine(string.Format("  eid={0} storage={1} 格 -> type=Filtered，前 {2} 格过滤={3}({4})",
+                    i, storage.size, n, itemId, LDB.items.Select(itemId).name));
+                return;
+            }
+            output.AppendLine("  找不到无人机采矿基站（先 place 2714）");
+        }
+
+        /// <summary>〔0.8.6〕模拟 Ctrl+V：从源建筑复制设置，粘贴到已存在的 2714。</summary>
+        private static void DronePasteSettings(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上，无法操作。");
+                return;
+            }
+            PlanetFactory factory = planet.factory;
+            int sourceEid = parts.Length > 1 ? int.Parse(parts[1]) : 0;
+            if (sourceEid <= 0)
+            {
+                sourceEid = FindFirstDroneBase(factory);
+            }
+            int targetEid = parts.Length > 2 ? int.Parse(parts[2]) : 0;
+            if (targetEid <= 0 || targetEid == sourceEid)
+            {
+                for (int i = 1; i < factory.entityCursor; i++)
+                {
+                    EntityData e = factory.entityPool[i];
+                    if (e.id == i && e.protoId == (short)DroneMiningBaseConsts.ItemId && i != sourceEid)
+                    {
+                        targetEid = i;
+                        break;
+                    }
+                }
+            }
+            if (sourceEid <= 0 || targetEid <= 0)
+            {
+                output.AppendLine("  需要至少两个无人机采矿基站（源/目标）；先 place 2714 后再试。");
+                return;
+            }
+            BuildingParameters bp = default(BuildingParameters);
+            bool copied = bp.CopyFromFactoryObject(sourceEid, factory, true, false);
+            output.AppendLine(string.Format("  复制源 eid={0} -> ok={1} type={2} itemId={3} mode0(bans)={4} mode1={5} 参数长度={6}",
+                sourceEid, copied, bp.type, bp.itemId, bp.mode0, bp.mode1, bp.parameters == null ? -1 : bp.parameters.Length));
+            bool ok = false;
+            try
+            {
+                ok = bp.PasteToFactoryObject(targetEid, factory);
+                output.AppendLine("  PasteToFactoryObject -> " + ok);
+            }
+            catch (Exception e)
+            {
+                output.AppendLine("  PasteToFactoryObject 抛异常：" + e.GetType().Name + " " + e.Message);
+                output.AppendLine(e.ToString());
+            }
+            AppendStorageLine(factory, targetEid, output);
+        }
+
+        /// <summary>〔0.8.6〕打印指定/全部 2714 基站的仓储状态。</summary>
+        private static void DroneStorageInfo(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上。");
+                return;
+            }
+            PlanetFactory factory = planet.factory;
+            int eid = parts.Length > 1 ? int.Parse(parts[1]) : 0;
+            if (eid > 0)
+            {
+                AppendStorageLine(factory, eid, output);
+                return;
+            }
+            int count = 0;
+            for (int i = 1; i < factory.entityCursor; i++)
+            {
+                EntityData e = factory.entityPool[i];
+                if (e.id == i && e.protoId == (short)DroneMiningBaseConsts.ItemId)
+                {
+                    AppendStorageLine(factory, i, output);
+                    count++;
+                }
+            }
+            output.AppendLine("  共 " + count + " 座无人机采矿基站");
+        }
+
+        private static void AppendStorageLine(PlanetFactory factory, int eid, StringBuilder output)
+        {
+            if (eid <= 0 || eid >= factory.entityPool.Length || factory.entityPool[eid].id != eid)
+            {
+                output.AppendLine("  实体不存在：" + eid);
+                return;
+            }
+            EntityData e = factory.entityPool[eid];
+            if (e.storageId <= 0 || factory.factoryStorage == null)
+            {
+                output.AppendLine("  eid=" + eid + " 没有仓储组件");
+                return;
+            }
+            StorageComponent storage = factory.factoryStorage.storagePool[e.storageId];
+            if (storage == null)
+            {
+                output.AppendLine("  eid=" + eid + " 仓储组件为空");
+                return;
+            }
+            int filterCount = 0;
+            StringBuilder items = new StringBuilder();
+            for (int i = 0; i < storage.size; i++)
+            {
+                if (storage.grids[i].filter > 0)
+                {
+                    filterCount++;
+                    if (filterCount <= 4)
+                    {
+                        items.Append(storage.grids[i].filter).Append(' ');
+                    }
+                }
+            }
+            output.AppendLine(string.Format("  eid={0} storage={1} 格 type={2} bans={3} 过滤格={4}（样例 {5}） 物品格={6}",
+                eid, storage.size, storage.type, storage.bans, filterCount, items.ToString().Trim(), CountNonEmpty(storage)));
+        }
+
+        private static int CountNonEmpty(StorageComponent storage)
+        {
+            int n = 0;
+            for (int i = 0; i < storage.size; i++)
+            {
+                if (storage.grids[i].itemId > 0 && storage.grids[i].count > 0)
+                {
+                    n++;
+                }
+            }
+            return n;
+        }
+
+        /// <summary>
+        /// 〔0.9.1〕诊断：把每座无人机采矿基站周边（默认 100 m）的矿脉全量列出，
+        /// 并给出"为什么没被选中"的原因（productId 无效 / amount &lt; 1000 / 超出半径）。
+        /// 用于排查用户反馈"地中海的光栅石采不到"。
+        /// 用法：droneveins [半径=100] [v]
+        /// </summary>
+        private static void DroneVeinScan(string[] parts, StringBuilder output)
+        {
+            float radius = 100f;
+            if (parts.Length > 1)
+            {
+                float.TryParse(parts[1], out radius);
+            }
+            bool verbose = parts.Length > 2 && parts[2] == "v";
+            GameData data = GameMain.data;
+            if (data == null || data.factories == null)
+            {
+                output.AppendLine("  [droneveins] GameData/工厂为空");
+                return;
+            }
+            int baseCount = 0;
+            for (int fi = 0; fi < data.factories.Length; fi++)
+            {
+                PlanetFactory factory = data.factories[fi];
+                if (factory == null || factory.planet == null || !factory.planet.factoryLoaded)
+                {
+                    continue;
+                }
+                if (factory.defenseSystem == null || factory.defenseSystem.battleBases == null)
+                {
+                    continue;
+                }
+                var pool = factory.defenseSystem.battleBases;
+                if (pool.buffer == null)
+                {
+                    continue;
+                }
+                for (int bi = 1; bi < pool.cursor; bi++)
+                {
+                    BattleBaseComponent bb = pool.buffer[bi];
+                    if (bb == null || bb.id != bi || bb.entityId <= 0)
+                    {
+                        continue;
+                    }
+                    EntityData entity = factory.entityPool[bb.entityId];
+                    if (entity.id != bb.entityId || entity.protoId != (short)DroneMiningBaseConsts.ItemId)
+                    {
+                        continue;
+                    }
+                    baseCount++;
+                    Vector3 center = entity.pos;
+                    float rangeSqr = radius * radius;
+                    int inRange = 0;
+                    int excludedProduct = 0;
+                    int excludedAmount = 0;
+                    int usable = 0;
+                    string firstExcluded = null;
+                    var groups = new Dictionary<int, List<int>>();
+                    for (int vi = 1; vi < factory.veinCursor && vi < factory.veinPool.Length; vi++)
+                    {
+                        VeinData v = factory.veinPool[vi];
+                        if (v.id != vi)
+                        {
+                            continue;
+                        }
+                        float dx = v.pos.x - center.x;
+                        float dy = v.pos.y - center.y;
+                        float dz = v.pos.z - center.z;
+                        if (dx * dx + dy * dy + dz * dz > rangeSqr)
+                        {
+                            continue;
+                        }
+                        inRange++;
+                        string reason = null;
+                        if (v.productId <= 0)
+                        {
+                            excludedProduct++;
+                            reason = "productId<=0";
+                        }
+                        else if (v.amount < DroneMiningBaseConsts.MinVeinAmount)
+                        {
+                            excludedAmount++;
+                            reason = "amount<" + DroneMiningBaseConsts.MinVeinAmount;
+                        }
+                        if (reason != null)
+                        {
+                            if (firstExcluded == null)
+                            {
+                                firstExcluded = "vein=" + vi + " type=" + v.type + " product=" + v.productId
+                                    + "(" + ItemName(v.productId) + ") amount=" + v.amount
+                                    + " 排除:" + reason;
+                            }
+                            continue;
+                        }
+                        usable++;
+                        List<int> list;
+                        if (!groups.TryGetValue(v.productId, out list))
+                        {
+                            list = new List<int>();
+                            groups[v.productId] = list;
+                        }
+                        list.Add(vi);
+                    }
+                    output.AppendLine(string.Format(
+                        "  [基站] 行星={0}({1}) eid={2} 半径={3}m 范围内矿脉={4} 可用={5} 排除(productId)={6} 排除(amount)={7} 全星球矿脉={8}",
+                        factory.planet.id, factory.planet.displayName, bb.entityId, radius,
+                        inRange, usable, excludedProduct, excludedAmount, factory.veinCursor));
+                    if (firstExcluded != null)
+                    {
+                        output.AppendLine("    首个被排除： " + firstExcluded);
+                    }
+                    foreach (KeyValuePair<int, List<int>> kv in groups)
+                    {
+                        List<int> list = kv.Value;
+                        int min = int.MaxValue;
+                        int max = 0;
+                        long total = 0L;
+                        int nearest = list[0];
+                        float nearestSqr = float.MaxValue;
+                        for (int k = 0; k < list.Count; k++)
+                        {
+                            VeinData v = factory.veinPool[list[k]];
+                            if (v.amount < min)
+                            {
+                                min = v.amount;
+                            }
+                            if (v.amount > max)
+                            {
+                                max = v.amount;
+                            }
+                            total += v.amount;
+                            float dSqr = (v.pos - center).sqrMagnitude;
+                            if (dSqr < nearestSqr)
+                            {
+                                nearestSqr = dSqr;
+                                nearest = list[k];
+                            }
+                        }
+                        output.AppendLine(string.Format(
+                            "    矿种 {0}({1})：可用矿点={2} 总储量={3} 单点 {4}~{5} 最近 vein={6} 距离={7:0.0}m",
+                            ItemName(kv.Key), kv.Key, list.Count, total, min, max,
+                            nearest, Mathf.Sqrt(nearestSqr)));
+                    }
+                    if (groups.Count == 0)
+                    {
+                        output.AppendLine("    ⚠ 该基站范围内没有满足条件的矿点（会比较 base.ProductName 与日志'范围内无可用矿点'）。");
+                    }
+                    if (verbose)
+                    {
+                        for (int vi = 1; vi < factory.veinCursor && vi < factory.veinPool.Length; vi++)
+                        {
+                            VeinData v = factory.veinPool[vi];
+                            if (v.id != vi)
+                            {
+                                continue;
+                            }
+                            float dx = v.pos.x - center.x;
+                            float dy = v.pos.y - center.y;
+                            float dz = v.pos.z - center.z;
+                            if (dx * dx + dy * dy + dz * dz > rangeSqr)
+                            {
+                                continue;
+                            }
+                            output.AppendLine(string.Format(
+                                "      vein={0} type={1} product={2}({3}) amount={4} 距离={5:0.0}m",
+                                vi, v.type, v.productId, ItemName(v.productId), v.amount, Mathf.Sqrt(dx * dx + dy * dy + dz * dz)));
+                        }
+                    }
+                }
+            }
+            output.AppendLine("  [droneveins] 共扫描 " + baseCount + " 座无人机采矿基站");
+        }
+
+        /// <summary>item id → 显示名（找不到时回退 id）。</summary>
+        private static string ItemName(int itemId)
+        {
+            if (itemId <= 0)
+            {
+                return "-";
+            }
+            ItemProto proto = LDB.items.Select(itemId);
+            return proto != null ? proto.name : ("#" + itemId);
+        }
+
+        /// <summary>
+        /// 〔0.9.1〕诊断：打印无人机采矿基站的建造无人机组件 + craft 实体状态，
+        /// 用于排查"逻辑在采矿但看不到无人机实体"（craft 是否被创建/是否 idle 不渲染/位置是否被覆写）。
+        /// 用法：dronecraft [eid]
+        /// </summary>
+        private static void DroneCraftInfo(string[] parts, StringBuilder output)
+        {
+            int wantEid = parts.Length > 1 ? int.Parse(parts[1]) : 0;
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上。");
+                return;
+            }
+            PlanetFactory factory = planet.factory;
+            ConstructionSystem cs = factory.constructionSystem;
+            if (cs == null)
+            {
+                output.AppendLine("  factory.constructionSystem 为空");
+                return;
+            }
+            output.AppendLine("  [dronecraft] 行星=" + planet.id + "(" + planet.displayName + ")")
+                ;
+            output.AppendLine("  constructionModules.cursor=" + (cs.constructionModules != null ? cs.constructionModules.cursor : -1)
+                + " drones.cursor=" + (cs.drones != null ? cs.drones.cursor : -1)
+                + " craftCursor=" + factory.craftCursor
+                + " veinCursor=" + factory.veinCursor);
+            int baseCount = 0;
+            for (int bi = 1; bi < factory.entityCursor; bi++)
+            {
+                EntityData entity = factory.entityPool[bi];
+                if (entity.id != bi || entity.protoId != (short)DroneMiningBaseConsts.ItemId)
+                {
+                    continue;
+                }
+                if (wantEid > 0 && wantEid != bi)
+                {
+                    continue;
+                }
+                baseCount++;
+                ConstructionModuleComponent cm = FindConstructionModule(cs, bi);
+                output.AppendLine(string.Format("  [基站] eid={0} storageId={1} module={2}",
+                    bi, entity.storageId, cm != null ? cm.id.ToString() : "无"));
+                if (cm == null)
+                {
+                    output.AppendLine("    ⚠ 找不到 ConstructionModuleComponent（建造无人机组件未创建？）");
+                    continue;
+                }
+                output.AppendLine(string.Format(
+                    "    module: droneCount={0} alive={1} idle={2} baseEjectPos={3} buildRange={4:0.0}",
+                    cm.droneCount, cm.droneAliveCount, cm.droneIdleCount, cm.baseEjectPos.ToString(), cm.baseBuildRange));
+                if (cs.drones == null || cs.drones.buffer == null)
+                {
+                    output.AppendLine("    drones 池为空");
+                    continue;
+                }
+                int owned = 0;
+                int stage0 = 0;
+                int stageNonZero = 0;
+                int craftOk = 0;
+                int samples = 0;
+                for (int di = 1; di < cs.drones.cursor && di < cs.drones.buffer.Length; di++)
+                {
+                    DroneComponent d = cs.drones.buffer[di];
+                    if (d.id != di || d.owner != cm.id)
+                    {
+                        continue;
+                    }
+                    owned++;
+                    if (d.stage == 0)
+                    {
+                        stage0++;
+                    }
+                    else
+                    {
+                        stageNonZero++;
+                    }
+                    if (d.craftId > 0 && d.craftId < factory.craftCursor)
+                    {
+                        craftOk++;
+                    }
+                    if (samples < 12)
+                    {
+                        samples++;
+                        string craftText = "craft=无";
+                        if (d.craftId > 0 && d.craftId < factory.craftCursor)
+                        {
+                            CraftData c = factory.craftPool[d.craftId];
+                            craftText = string.Format(
+                                "craft={0} proto={1}/{2} protoId={3} modelId={4} dynamic={5} stateFlags=0x{6:X2} pos=({7:0.0},{8:0.0},{9:0.0}) rotEuler=({10:0.0},{11:0.0},{12:0.0})",
+                                d.craftId, c.id, c.protoId, c.prototype, c.modelId, c.dynamic, c.stateFlags,
+                                c.pos.x, c.pos.y, c.pos.z,
+                                c.rot.eulerAngles.x, c.rot.eulerAngles.y, c.rot.eulerAngles.z);
+                        }
+                        output.AppendLine(string.Format(
+                            "    drone={0} craftId={1} owner={2} stage={3} movement={4} targetObject={5} progress={6:0.00} 位置targetPos={7} {8}",
+                            di, d.craftId, d.owner, d.stage, d.movement, d.targetObjectId, d.progress,
+                            d.targetPos.ToString("0.0"), craftText));
+                    }
+                }
+                output.AppendLine(string.Format(
+                    "    drone 汇总：归属={0} stage0(idle)={1} stage!=0={2} 有craftId={3}",
+                    owned, stage0, stageNonZero, craftOk));
+            }
+            if (baseCount == 0)
+            {
+                output.AppendLine("  ⚠ 本星球没有找到无人机采矿基站（或指定 eid 不是基站）");
+            }
+            output.AppendLine("  " + DroneMiningBaseVisual.Describe());
+        }
+
+        private static ConstructionModuleComponent FindConstructionModule(ConstructionSystem cs, int entityId)
+        {
+            if (cs == null || cs.constructionModules == null || cs.constructionModules.buffer == null)
+            {
+                return null;
+            }
+            for (int i = 1; i < cs.constructionModules.cursor && i < cs.constructionModules.buffer.Length; i++)
+            {
+                ConstructionModuleComponent cm = cs.constructionModules.buffer[i];
+                if (cm != null && cm.id == i && cm.entityId == entityId)
+                {
+                    return cm;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// 〔0.9.1〕清空指定（默认全部）2714 基站的仓储并重置采矿状态。
+        /// 用途：验证"仓储已满 → 视觉无人机停飞"（用户看不到无人机的直接诱因之一）。
+        /// 用法：droneclear [eid]
+        /// </summary>
+        private static void DroneClearStorage(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球上。");
+                return;
+            }
+            PlanetFactory factory = planet.factory;
+            int wantEid = parts.Length > 1 ? int.Parse(parts[1]) : 0;
+            int bases = 0;
+            long removed = 0L;
+            for (int i = 1; i < factory.entityCursor; i++)
+            {
+                EntityData e = factory.entityPool[i];
+                if (e.id != i || e.protoId != (short)DroneMiningBaseConsts.ItemId)
+                {
+                    continue;
+                }
+                if (wantEid > 0 && wantEid != i)
+                {
+                    continue;
+                }
+                bases++;
+                if (e.storageId <= 0 || factory.factoryStorage == null)
+                {
+                    continue;
+                }
+                StorageComponent storage = factory.factoryStorage.storagePool[e.storageId];
+                if (storage == null || storage.grids == null)
+                {
+                    continue;
+                }
+                for (int g = 0; g < storage.size && g < storage.grids.Length; g++)
+                {
+                    int count = storage.grids[g].count;
+                    if (count > 0)
+                    {
+                        removed += count;
+                    }
+                    storage.grids[g].itemId = 0;
+                    storage.grids[g].count = 0;
+                    storage.grids[g].inc = 0;
+                }
+                storage.searchStart = 0;
+                storage.lastFullItem = -1;
+                storage.lastEmptyItem = -1;
+                storage.changed = true;
+                storage.NotifyStorageChange();
+            }
+            DroneMiningBaseCore.ResetSession();
+            output.AppendLine("  [droneclear] 清空 " + bases + " 座基站仓储，共移除 " + removed
+                + " 个物品；已重置采矿状态，下一逻辑帧重新扫描");
+        }
+
+        private static int FindFirstDroneBase(PlanetFactory factory)
+        {
+            for (int i = 1; i < factory.entityCursor; i++)
+            {
+                if (factory.entityPool[i].id == i && factory.entityPool[i].protoId == (short)DroneMiningBaseConsts.ItemId)
+                {
+                    return i;
+                }
+            }
+            return 0;
+        }
+
+        /// <summary>
+        /// 〔0.9.1〕把玩家摆到基站侧上方并让角色朝向基站（第三人称镜头会跟着看过去），
+        /// 供 `shot` 截图确认无人机实体是否可见。用法：droneview [eid=首个2714] [up=15] [dist=45]
+        /// </summary>
+        private static void DroneView(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            PlanetFactory factory = planet != null ? planet.factory : null;
+            Player player = GameMain.mainPlayer;
+            if (planet == null || factory == null || player == null)
+            {
+                output.AppendLine("  droneview：不在星球/没有玩家");
+                return;
+            }
+            int eid = parts.Length > 1 ? int.Parse(parts[1]) : 0;
+            if (eid <= 0)
+            {
+                eid = FindFirstDroneBase(factory);
+            }
+            float up = parts.Length > 2 ? float.Parse(parts[2]) : 15f;
+            float dist = parts.Length > 3 ? float.Parse(parts[3]) : 45f;
+            if (eid <= 0 || eid >= factory.entityPool.Length || factory.entityPool[eid].id != eid)
+            {
+                output.AppendLine("  droneview：找不到基站 eid=" + eid);
+                return;
+            }
+            Vector3 basePos = factory.entityPool[eid].pos;
+            Vector3 normal = basePos.normalized;
+            Vector3 tangent = Vector3.Cross(normal, Vector3.up);
+            if (tangent.sqrMagnitude < 0.01f)
+            {
+                tangent = Vector3.Cross(normal, Vector3.right);
+            }
+            tangent = tangent.normalized;
+            Vector3 eye = basePos + normal * up + tangent * dist;
+            Vector3 lookDir = (basePos + normal * 2f - eye).normalized;
+            try
+            {
+                player.uPosition = planet.uPosition + Maths.QRotateLF(planet.runtimeRotation,
+                    new VectorLF3(eye.x, eye.y, eye.z));
+                player.transform.localPosition = eye;
+                player.uVelocity = VectorLF3.zero;
+                player.uRotation = Quaternion.LookRotation(lookDir, normal);
+                player.movementState = EMovementState.Walk;
+                player.warpState = 0f;
+                player.warpCommand = false;
+                output.AppendLine(string.Format(
+                    "  droneview：eid={0} eye=({1:0.0},{2:0.0},{3:0.0}) 看向基站，up={4:0.0}m dist={5:0.0}m",
+                    eid, eye.x, eye.y, eye.z, up, dist));
+                Plugin.Log.LogInfo("[DroneView] eid=" + eid + " eye=" + eye.ToString());
+            }
+            catch (Exception e)
+            {
+                output.AppendLine("  droneview 异常：" + e.Message);
+            }
+        }
+
+        /// <summary>〔0.8.6〕把玩家传送到指定实体正上方（本地坐标），并同步 uPosition / 运动状态。</summary>
+        private static void TeleportToEntity(string[] parts, StringBuilder output)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                output.AppendLine("  不在星球/没有玩家，无法传送。");
+                return;
+            }
+            int eid = parts.Length > 1 ? int.Parse(parts[1]) : 0;
+            float up = parts.Length > 2 ? float.Parse(parts[2]) : 1.5f;
+            output.AppendLine("  " + TeleportPlayerNearEntity(planet.factory, eid, up));
+        }
+
+        /// <summary>传送玩家到实体上方（供 tpbase / slingautotest 共用），返回结果文案。</summary>
+        private static string TeleportPlayerNearEntity(PlanetFactory factory, int eid, float up, float horizontal = 0f)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            Player player = GameMain.mainPlayer;
+            if (planet == null || factory == null || player == null)
+            {
+                return "无法传送（缺星球/工厂/玩家）";
+            }
+            if (eid <= 0 || eid >= factory.entityPool.Length || factory.entityPool[eid].id != eid)
+            {
+                return "实体不存在：" + eid;
+            }
+            Vector3 basePos = factory.entityPool[eid].pos;
+            Vector3 normal = basePos.normalized;
+            Vector3 targetPos = basePos + normal * up;
+            if (Mathf.Abs(horizontal) > 0.01f)
+            {
+                Vector3 tangent = Vector3.Cross(normal, Vector3.up);
+                if (tangent.sqrMagnitude < 0.01f)
+                {
+                    tangent = Vector3.Cross(normal, Vector3.right);
+                }
+                targetPos += tangent.normalized * horizontal;
+                targetPos = targetPos.normalized * (basePos.magnitude + up);
+            }
+            try
+            {
+                player.uPosition = planet.uPosition + Maths.QRotateLF(planet.runtimeRotation,
+                    new VectorLF3(targetPos.x, targetPos.y, targetPos.z));
+                player.transform.localPosition = targetPos;
+                player.uVelocity = VectorLF3.zero;
+                player.uRotation = Quaternion.LookRotation(Vector3.forward, targetPos.normalized);
+                player.movementState = EMovementState.Walk;
+                player.warpState = 0f;
+                player.warpCommand = false;
+                string msg = string.Format(
+                    "已传送到 eid={0} 上方 {1:0.0}m：localPos=({2:0.00},{3:0.00},{4:0.00}) uPos=({5:0.0},{6:0.0},{7:0.0})",
+                    eid, up, targetPos.x, targetPos.y, targetPos.z,
+                    player.uPosition.x, player.uPosition.y, player.uPosition.z);
+                Plugin.Log.LogInfo("[SlingTest] " + msg);
+                return msg;
+            }
+            catch (Exception e)
+            {
+                return "传送异常：" + e;
+            }
+        }
+
+        private static bool slingAutoActive;
+        private static int slingAutoFrames;
+        private static int slingAutoLogCountdown;
+
+        /// <summary>〔0.8.6〕自驱动验收：传送 → 设目标 → 发射，之后每 0.5s 把航行阶段写入 LogOutput。</summary>
+        private static string StartSlingshotAutoTest(string[] parts)
+        {
+            PlanetData planet = GameMain.localPlanet;
+            if (planet == null || planet.factory == null)
+            {
+                return "slingautotest：不在星球上";
+            }
+            PlanetFactory factory = planet.factory;
+            int eid = 0;
+            for (int i = 1; i < factory.entityCursor; i++)
+            {
+                EntityData e = factory.entityPool[i];
+                if (e.id == i && e.protoId == 2715)
+                {
+                    eid = i;
+                    break;
+                }
+            }
+            if (eid <= 0)
+            {
+                return "slingautotest：本星球没有 2715（先 build 2715）";
+            }
+            int targetPlanet = parts.Length > 1 ? int.Parse(parts[1]) : 201;
+            string tele = TeleportPlayerNearEntity(factory, eid, 1.0f, 3.0f);
+            string set = Features.Slingshot.SlingshotDiag.SetTarget(targetPlanet);
+            string launch = Features.Slingshot.SlingshotDiag.Launch(targetPlanet);
+            slingAutoActive = true;
+            slingAutoFrames = 0;
+            slingAutoLogCountdown = 0;
+            Plugin.Log.LogInfo("[SlingTest] 启动：eid=" + eid + " target=" + targetPlanet
+                + "\n  teleport: " + tele + "\n  setTarget: " + set + "\n  launch: " + launch);
+            return "slingautotest 已启动：eid=" + eid + " target=" + targetPlanet
+                + "\n  " + tele + "\n  " + set + "\n  " + launch;
+        }
+
+        private static void TickAutoTests()
+        {
+            if (!slingAutoActive)
+            {
+                return;
+            }
+            slingAutoFrames++;
+            if (slingAutoFrames > 60 * 240)
+            {
+                slingAutoActive = false;
+                Plugin.Log.LogInfo("[SlingTest] 超时 240s，自动结束");
+                return;
+            }
+            slingAutoLogCountdown--;
+            if (slingAutoLogCountdown > 0)
+            {
+                return;
+            }
+            slingAutoLogCountdown = 30; // 约 0.5 s
+            try
+            {
+                Plugin.Log.LogInfo("[SlingTest] t=" + (slingAutoFrames / 60f).ToString("0.0") + "s\n"
+                    + Features.Slingshot.SlingshotDiag.DumpVoyage()
+                    + Features.Slingshot.SlingshotDiag.DumpStatus());
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning("[SlingTest] 采样异常：" + e.Message);
             }
         }
 
@@ -2455,11 +3836,31 @@ namespace DSPMechDawn
                     output.AppendLine("  2706 eid=" + i + " 状态尚未注册。");
                     continue;
                 }
+                bool fired = false;
+                float animTime = 0f;
+                uint signType = 0u;
+                int ejectorId = factory.entityPool[i].ejectorId;
+                if (factory.entitySignPool != null && i < factory.entitySignPool.Length)
+                {
+                    signType = factory.entitySignPool[i].signType;
+                }
+                if (ejectorId > 0 && factory.factorySystem != null
+                    && factory.factorySystem.ejectorPool != null
+                    && ejectorId < factory.factorySystem.ejectorPool.Length
+                    && factory.factorySystem.ejectorPool[ejectorId].id == ejectorId)
+                {
+                    fired = factory.factorySystem.ejectorPool[ejectorId].fired;
+                    if (factory.entityAnimPool != null && i < factory.entityAnimPool.Length)
+                    {
+                        animTime = factory.entityAnimPool[i].time;
+                    }
+                }
                 output.AppendLine(string.Format(
-                    "  2706 eid={0} 货物={1} x{2} 手选目标=station {3}@planet {4} 上次解析=station {5}@planet {6} 状态={7} 已发射={8}",
+                    "  2706 eid={0} 货物={1} x{2} 手选目标=station {3}@planet {4} 上次解析=station {5}@planet {6} 状态={7} 已发射={8} fired={9} anim.time={10:0.00} signType={11}",
                     i, MassDriverConsts.ItemName(st.CargoItemId), st.CargoCount,
                     st.TargetStationId, st.TargetPlanetId,
-                    st.LastResolvedStationId, st.LastResolvedPlanetId, st.Status, st.LaunchCount));
+                    st.LastResolvedStationId, st.LastResolvedPlanetId, st.Status, st.LaunchCount,
+                    fired, animTime, signType));
             }
             output.AppendLine("  本星球 2706 数量=" + found);
         }

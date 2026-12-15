@@ -35,6 +35,20 @@ $icons = Get-ChildItem $srcIcons -Filter *.png
 if ($icons.Count -eq 0) { throw "图标目录为空：$srcIcons" }
 $icons | Copy-Item -Destination (Join-Path $stage 'Resources\icons')
 
+# 内置可视化编辑器 + 用户说明（存在则打包；与 0.8.5 包一致）
+$editorSrc = Join-Path (Split-Path $mod -Parent) 'DSP-RecipeEditor\dist\DSP-RecipeEditor-v1.0.2\editor\DspRecipeEditor.exe'
+if (-not (Test-Path $editorSrc)) { $editorSrc = Join-Path (Split-Path $mod -Parent) 'DSP-RecipeEditor\_pub\fd\DspRecipeEditor.exe' }
+if (Test-Path $editorSrc) {
+    New-Item -ItemType Directory -Force (Join-Path $stage 'editor') | Out-Null
+    Copy-Item $editorSrc (Join-Path $stage 'editor\DspRecipeEditor.exe') -Force
+    Write-Host '  内置编辑器已加入'
+} else {
+    Write-Warning '未找到编辑器发布产物（跳过内置编辑器）'
+}
+$manualSrc = Join-Path (Split-Path $mod -Parent) '开发文档\机械黎明-可视化编辑器-用户使用说明-v1.0.md'
+if (Test-Path $manualSrc) {
+    Copy-Item $manualSrc (Join-Path $stage '可视化编辑器-用户使用说明.md') -Force
+}
 Write-Host "[3/4] 打包（正斜杠条目）..."
 New-Item -ItemType Directory -Force (Split-Path $zip) | Out-Null
 if (Test-Path $zip) { Remove-Item $zip -Force }

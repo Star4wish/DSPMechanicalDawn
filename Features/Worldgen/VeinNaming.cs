@@ -44,11 +44,25 @@ namespace DSPMechDawn.Features.Worldgen
             internal string Cn;
             internal string En;
 
+            /// <summary>
+            /// 〔issue#3〕可选的矿脉描述（tooltip 正文）。为 null 时不动 `VeinProto.description`（保持原版）。
+            /// 新增原型（单质铜脉）如果照抄 Copper 的描述，tooltip 会继续写「黄铜矿脉」，属注册不完整。
+            /// </summary>
+            internal string DescCn;
+            internal string DescEn;
+
             internal VeinNameRule(EVeinType type, string cn, string en)
             {
                 Type = type;
                 Cn = cn;
                 En = en;
+            }
+
+            internal VeinNameRule(EVeinType type, string cn, string en, string descCn, string descEn)
+                : this(type, cn, en)
+            {
+                DescCn = descCn;
+                DescEn = descEn;
             }
         }
 
@@ -67,7 +81,9 @@ namespace DSPMechDawn.Features.Worldgen
             new VeinNameRule(EVeinType.Coal,     "烟煤矿脉", "Bituminous Coal Veins"),
             // 新增独立矿脉原型「单质铜脉」（type=15，非原版枚举值，见 NativeCopperVein.cs）。
             // 出生星地中海铜矿用它，避免与黄铜矿（Copper 类型，月球等普通矿星）共用显示名。
-            new VeinNameRule((EVeinType)NativeCopperVein.TypeId, NativeCopperVein.NameCn, NativeCopperVein.NameEn),
+            // 〔issue#3〕描述也必须是单质铜脉自己的（照抄 Copper 会让 tooltip 正文继续说「黄铜矿脉」）。
+            new VeinNameRule((EVeinType)NativeCopperVein.TypeId, NativeCopperVein.NameCn, NativeCopperVein.NameEn,
+                NativeCopperVein.DescCn, NativeCopperVein.DescEn),
         };
 
         // ---- 配置 ----
@@ -263,6 +279,23 @@ namespace DSPMechDawn.Features.Worldgen
             }
             bool chinese = IsChinese();
             string text = chinese ? rule.Cn : rule.En;
+            // 〔issue#3〕描述直写（`VeinProto.description` 是普通属性；RefreshTranslation 会用
+            // `Description.Translate()` 覆盖，所以这里在每次 Apply/Refresh 后重新落地，中英切换同步）。
+            if (!string.IsNullOrEmpty(rule.DescCn) && !string.IsNullOrEmpty(rule.DescEn))
+            {
+                string description = chinese ? rule.DescCn : rule.DescEn;
+                if (vein.description != description)
+                {
+                    try
+                    {
+                        vein.description = description;
+                    }
+                    catch (Exception ex)
+                    {
+                        Plugin.Log.LogWarning(Tag + " 写入矿脉描述失败（不影响矿名）：" + ex.Message);
+                    }
+                }
+            }
             string key = vein.Name;
             if (registerTranslation && LocalizationReady() && !string.IsNullOrEmpty(key)
                 && !_registeredKeys.Contains(key) && !_notInTableKeys.Contains(key))

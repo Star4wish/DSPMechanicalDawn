@@ -381,6 +381,132 @@ namespace DSPMechDawn.Features.RecipeTabs
         }
 
         /// <summary>
+        /// 页号（GridIndex 千位）→ 页签类别：1 物品 / 2 建筑 / 3 熔炼 / 4 化工。
+        /// 〔task-17〕机器选择器页签完全按 GridIndex 页建，标签/图标由本方法映射。
+        /// </summary>
+        internal static RecipeCategory CategoryOfPage(int page)
+        {
+            switch (page)
+            {
+                case 1: return RecipeCategory.Items;
+                case 2: return RecipeCategory.Buildings;
+                case 3: return RecipeCategory.Smelt;
+                case 4: return RecipeCategory.Chemical;
+                default: return RecipeCategory.All;
+            }
+        }
+
+        // ==================================================================
+        // 〔task-17〕机器配方选择器：页签 = GridIndex 千位，单页严格落格（无页内分页）
+        // ==================================================================
+
+        /// <summary>机器选择器的一个 GridIndex 页：槽位数组 + 统计（供 UI 渲染与诊断命令）。</summary>
+        internal sealed class PickerPage
+        {
+            /// <summary>GridIndex 千位（1..4）。</summary>
+            internal int PageNo;
+            /// <summary>14×8 槽位；null = 空格。</summary>
+            internal List<RecipeProto> Slots;
+            /// <summary>该页「机器可接受且已解锁」的配方数（落格前）。</summary>
+            internal int Accepted;
+            /// <summary>实际落格数（碰撞/越界 fallback 后）。</summary>
+            internal int Placed;
+        }
+
+        /// <summary>
+        /// 机器选择器单页构建：收集 GridIndex 千位 == <paramref name="pageNo"/> 且机器可接受的配方，
+        /// 严格按 `gridIndex%1000` 的 row=(rem/100)-1、col=(rem%100)-1 落 14×8；
+        /// 碰撞/越界 fallback 到同页第一个空格（与合成器 <see cref="BuildGridPages"/> 规则一致）。
+        ///
+        /// <paramref name="types"/> == null 表示通用机（filter=None）：接受全部可显示配方
+        /// （<see cref="Classify"/> != null，即排除 Exchange/PhotonStore/Research）。
+        /// </summary>
+        internal static PickerPage BuildPickerPage(int pageNo, byte[] types, bool instantItem)
+        {
+            PickerPage page = new PickerPage
+            {
+                PageNo = pageNo,
+                Slots = NewPage(),
+            };
+            RecipeProto[] all = LDB.recipes != null ? LDB.recipes.dataArray : null;
+            if (all == null || pageNo <= 0)
+            {
+                return page;
+            }
+            GameHistoryData history = GameMain.history;
+            for (int i = 0; i < all.Length; i++)
+            {
+                RecipeProto recipe = all[i];
+                if (recipe == null || recipe.GridIndex < 1101 || recipe.GridIndex / 1000 != pageNo)
+                {
+                    continue;
+                }
+                if (!PickerAccepts(recipe, types))
+                {
+                    continue;
+                }
+                if (!instantItem && history != null && !history.RecipeUnlocked(recipe.ID))
+                {
+                    continue;
+                }
+                page.Accepted++;
+                int rem = recipe.GridIndex % 1000;
+                int row = rem / 100 - 1;
+                int col = rem % 100 - 1;
+                if (row < 0 || row >= Rows || col < 0 || col >= Cols)
+                {
+                    int fallback = FindFreeSlot(page.Slots);
+                    if (fallback >= 0)
+                    {
+                        page.Slots[fallback] = recipe;
+                        page.Placed++;
+                        Plugin.Log.LogWarning("[RecipePicker] 配方 " + recipe.ID + " GridIndex=" + recipe.GridIndex
+                            + " 越界，改落同页 slot=" + fallback);
+                    }
+                    else
+                    {
+                        Plugin.Log.LogWarning("[RecipePicker] 配方 " + recipe.ID + " GridIndex=" + recipe.GridIndex + " 越界且同页无空格，跳过");
+                    }
+                    continue;
+                }
+                int slot = row * Cols + col;
+                if (page.Slots[slot] != null)
+                {
+                    int fallback = FindFreeSlot(page.Slots);
+                    if (fallback >= 0)
+                    {
+                        page.Slots[fallback] = recipe;
+                        page.Placed++;
+                        Plugin.Log.LogWarning("[RecipePicker] 配方 " + recipe.ID + " GridIndex=" + recipe.GridIndex
+                            + " 与 " + page.Slots[slot].ID + " 撞格，改落同页 slot=" + fallback);
+                    }
+                    else
+                    {
+                        Plugin.Log.LogWarning("[RecipePicker] 配方 " + recipe.ID + " GridIndex=" + recipe.GridIndex + " 撞格且同页无空格，跳过");
+                    }
+                    continue;
+                }
+                page.Slots[slot] = recipe;
+                page.Placed++;
+            }
+            return page;
+        }
+
+        /// <summary>机器是否接受该配方：types==null → 全部可显示配方；否则 Type ∈ types。</summary>
+        internal static bool PickerAccepts(RecipeProto recipe, byte[] types)
+        {
+            if (recipe == null)
+            {
+                return false;
+            }
+            if (types == null)
+            {
+                return Classify(recipe) != null;
+            }
+            return Array.IndexOf(types, (byte)recipe.Type) >= 0;
+        }
+
+        /// <summary>
         /// 〔0.8.5 严格 GridIndex 落格〕每个页签只看 `GridIndex/1000`：
         /// 页 1/2/3/4 = 所有 GridIndex 千位为该数字的配方，不再按物品/建筑/冶炼/化工分类过滤。
         /// row/col 由 GridIndex 精确决定（row=(g%1000)/100-1, col=g%100-1，14×8），不排序、不重排。
@@ -421,8 +547,21 @@ namespace DSPMechDawn.Features.RecipeTabs
                 int slot = row * Cols + col;
                 if (pageData[slot] != null)
                 {
-                    Plugin.Log.LogWarning("[RecipeTabs] 配方 " + r.ID + " 与 " + pageData[slot].ID
-                        + " 在 GridIndex " + r.GridIndex + " 撞格，后者保留");
+                    // CSV 文档里存在重复 GridIndex（1305/1509/2501 等）：不丢配方，
+                    // 后到的一条改落同页空格；原槽位保留先到者。
+                    int fallback = FindFreeSlot(pageData);
+                    if (fallback >= 0)
+                    {
+                        pageData[fallback] = r;
+                        placed++;
+                        Plugin.Log.LogWarning("[RecipeTabs] 配方 " + r.ID + " GridIndex=" + r.GridIndex
+                            + " 撞格，改落同页 slot=" + fallback);
+                    }
+                    else
+                    {
+                        Plugin.Log.LogWarning("[RecipeTabs] 配方 " + r.ID + " 与 " + pageData[slot].ID
+                            + " 在 GridIndex " + r.GridIndex + " 撞格且同页无空格，跳过");
+                    }
                     continue;
                 }
                 pageData[slot] = r;

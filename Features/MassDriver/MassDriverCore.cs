@@ -618,13 +618,16 @@ namespace DSPMechDawn.Features.MassDriver
                 {
                     continue;
                 }
-                // 有有效目标时才隐藏原版「未指定轨道」待命齿轮；
-                // 没有满足条件的目标时必须保留 signType=5，让原版显示闪烁白色齿轮。
-                if (!HasUsableTarget(factory, st))
+                // 手选锁定物流塔时给一个 UI 假锁定：即使货舱空/目标槽满，也隐藏原版
+                // “未指定轨道”的白色闪烁齿轮；目标塔失效或解除锁定后自动恢复。
+                bool manualLocked = st.TargetStationId > 0
+                    && FindStationById(st.TargetPlanetId, st.TargetStationId) != null;
+                if (!manualLocked && !HasUsableTarget(factory, st))
                 {
                     continue;
                 }
-                if (factory.entitySignPool[st.EntityId].signType != 0)
+                // 只清原版待命齿轮 signType=5，保留电力/堵塞等其它状态图标。
+                if (factory.entitySignPool[st.EntityId].signType == 5u)
                 {
                     factory.entitySignPool[st.EntityId].signType = 0;
                 }
@@ -848,10 +851,15 @@ namespace DSPMechDawn.Features.MassDriver
             st.LaunchPending = false;
             st.Status = st.CargoCount > 0 ? MassDriverStatus.WaitWindow : MassDriverStatus.Idle;
 
-            // 每次发射只借用原版炮口动画一次；动画时长完全交给原版 EjectorComponent
-            // 的默认 11 秒逻辑（不再设置 AnimationUntilTick，也不随货物到达时间延长）。
+            // 每次发射只借用原版炮口动画一次；先对齐到原版真实发射的动画时间 10f，
+            // 再置 fired，这样原版只播放 10→11 的约 1 秒默认尾段，而不是从 0 播满 11 秒。
             try
             {
+                if (factory.entityAnimPool != null && st.EntityId > 0
+                    && st.EntityId < factory.entityAnimPool.Length)
+                {
+                    factory.entityAnimPool[st.EntityId].time = 10f;
+                }
                 ej.fired = true;
                 ej.direction = 0;
                 ej.time = 0;

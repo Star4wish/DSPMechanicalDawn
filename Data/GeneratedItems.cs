@@ -20,6 +20,15 @@ namespace DSPMechDawn.Data
         public int PreTech;
 
         /// <summary>
+        /// 〔引力弹弓〕共享原版模型：&gt;0 时 Injector **不注册新模型**，
+        /// 直接把既有模型（如 2311 电磁轨道弹射器的模型 72）挂到本物品上（item.ModelIndex = ReuseModelId）。
+        /// 好处：不消耗模型 ID、外观/炮口/动画与源建筑完全一致；
+        /// 代价：prefabDesc 是同一个对象实例，**不能**改能耗/血量/放置规则/尺寸（会同时改掉源建筑）。
+        /// 依据：原版 2206/2207 蓄电器共用 ModelIndex=46 的先例；ItemProto.Preload 只读取模型引用。
+        /// </summary>
+        public int ReuseModelId;
+
+        /// <summary>
         /// 〔0.4.0〕旧档兼容壳：建筑物品/模型仍然注册（旧存档实体池里有 protoId，读档不能查不到），
         /// 但建造配方已删除、BuildIndex 置 0（引擎建造菜单 StaticLoad 只收 BuildIndex&gt;0），
         /// 玩家无法再新建；旧档已建实体由 Features/LegacyCleanup 在工厂加载后删除（不返还）。
@@ -116,6 +125,10 @@ namespace DSPMechDawn.Data
             new ItemDef { DocId = 2711, Id = 2711, NameKey = "MechDawn_Item_2711_Name", DescKey = "MechDawn_Item_2711_Desc", Stack = 1, Fluid = false, Icon = "Icons/ItemRecipe/fusion-power-station", GridIndex = 9514, IsEntity = true, ModelId = 707, BuildIndex = 0, SrcModelId = 118, SrcItemId = 2210, PreTech = 1966 },
             new ItemDef { DocId = 2713, Id = 2713, NameKey = "MechDawn_Item_2713_Name", DescKey = "MechDawn_Item_2713_Desc", Stack = 10, Fluid = false, Icon = "Icons/ItemRecipe/smelter-2", GridIndex = 9601, IsEntity = true, ModelId = 708, BuildIndex = 0, SrcModelId = 194, SrcItemId = 2315, PreTech = 1976 },
             new ItemDef { DocId = 2714, Id = 2714, NameKey = "MechDawn_Item_2714_Name", DescKey = "MechDawn_Item_2714_Desc", Stack = 20, Fluid = false, Icon = "Icons/ItemRecipe/fusion-reactor", GridIndex = 4110, IsEntity = true, ModelId = 709, BuildIndex = 0, SrcModelId = 0, SrcItemId = 3009, PreTech = 1983 },
+            // 〔引力弹弓〕2715：共享原版电磁轨道弹射器 2311 的模型 72（ReuseModelId=72，不注册新模型、不消耗模型 ID）。
+            // 外观/炮口/充能动画与 2311 逐像素一致；prefabDesc 同实例，因此功率/血量/放置规则继承 2311（1.8MW / 60kW）。
+            // 弹射行为（选中目标星系 → 2 m 内点「弹射」→ 伊卡洛斯跨星系航行）由 Features/Slingshot 接管。
+            new ItemDef { DocId = 2715, Id = 2715, NameKey = "MechDawn_Item_2715_Name", DescKey = "MechDawn_Item_2715_Desc", Stack = 10, Fluid = false, Icon = "Icons/ItemRecipe/em-rail-ejector", GridIndex = 9515, IsEntity = true, ModelId = 0, BuildIndex = 0, SrcModelId = 72, SrcItemId = 2311, PreTech = 1984, ReuseModelId = 72 },
         };
     }
 }

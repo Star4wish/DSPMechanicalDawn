@@ -72,6 +72,9 @@ namespace DSPMechDawn.Features.DroneMiningBase
             // 200 格仓储（10 列 × 20 行；UIStorageGrid 硬上限 400，数据层安全）
             desc.storageCol = 10;
             desc.storageRow = 20;
+            // 飞行采矿视觉复用原版建造无人机 craft：设定本建筑自带建造无人机数量（默认 24，
+            // 视觉模块最多驱动 VisualDroneCount=20 架，其余留给自动建造/修理）。
+            desc.constructionDroneCount = DroneMiningBaseConfig.ConstructionDroneCount;
             // 100 m 采矿/拾取半径；建造范围沿用基站 60 m
             desc.battleBasePickRange = DroneMiningBaseCore.ConfigRange;
             desc.constructionRange = 60f;
@@ -98,12 +101,13 @@ namespace DSPMechDawn.Features.DroneMiningBase
                     src.prefabDesc.battleBasePickRange, src.prefabDesc.constructionRange));
             }
             Plugin.Log.LogInfo(string.Format(
-                "[DroneMining] 参数：半径={0}m 最大架数={1} 每点并发={2} 单架={3}/min 单架功耗={4:0.00}MW 待机={5:0.00}MW",
+                "[DroneMining] 参数：半径={0}m 最大架数={1} 每点并发={2} 单架={3}/min 单架功耗={4:0.00}MW 待机={5:0.00}MW 建造无人机={6}架",
                 DroneMiningBaseCore.ConfigRange, DroneMiningBaseConsts.MaxDrones,
                 DroneMiningBaseCore.ConfigDronesPerVein,
                 DroneMiningBaseCore.ConfigOrePerDronePerTick * 3600.0,
                 DroneMiningBaseCore.ConfigEnergyPerDronePerTick * 60.0 / 1000000.0,
-                DroneMiningBaseConsts.BaseIdleEnergyPerTick * 60.0 / 1000000.0));
+                DroneMiningBaseConsts.BaseIdleEnergyPerTick * 60.0 / 1000000.0,
+                desc.constructionDroneCount));
         }
     }
 
@@ -111,6 +115,9 @@ namespace DSPMechDawn.Features.DroneMiningBase
     internal static class DroneMiningBaseConfig
     {
         internal static bool Enabled = true;
+
+        /// <summary>本建筑自带的建造无人机数量（飞行采矿视觉复用这批 craft；24 可覆盖默认视觉 20 架）。</summary>
+        internal static int ConstructionDroneCount = 24;
 
         internal static void Init(BepInEx.Configuration.ConfigFile config)
         {
@@ -130,6 +137,9 @@ namespace DSPMechDawn.Features.DroneMiningBase
                     "单架无人机功耗（MW）；默认 1.26 = 300% 大矿机能效等价，保守档 2.2。").Value;
                 DroneMiningBaseCore.ConfigOrePerDronePerTick = config.Bind("DroneMiningBase", "OrePerDronePerMinute", 180.0,
                     "单架采矿速率（矿/分钟）；需求 180。").Value / 60.0 / 60.0;
+                DroneMiningBaseConfig.ConstructionDroneCount = config.Bind("DroneMiningBase", "ConstructionDroneCount", 24,
+                    "本建筑自带的建造无人机数量（飞行采矿视觉复用它，默认 24；12–64）。").Value;
+                DroneMiningBaseConfig.ConstructionDroneCount = Math.Max(12, Math.Min(64, DroneMiningBaseConfig.ConstructionDroneCount));
                 DroneMiningBaseCore.ConfigEnergyPerDronePerTick = (long)(mw * 1000000.0 / 60.0);
                 DroneMiningBaseCore.ConfigDronesPerVein = Math.Max(1, Math.Min(6, DroneMiningBaseCore.ConfigDronesPerVein));
                 if (DroneMiningBaseCore.ConfigRange < 10f || DroneMiningBaseCore.ConfigRange > 300f)

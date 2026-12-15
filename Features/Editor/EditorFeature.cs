@@ -34,8 +34,39 @@ namespace DSPMechDawn.Features.Editor
                 + "；快照=" + EditorConfig.ResolveSnapshotPath());
         }
 
+        private const string BridgePluginGuid = "org.xcm.dsp.editor.runtime";
+        private static bool loggedBridge;
+
+        /// <summary>安装独立运行时桥时，由桥统一应用配置，避免双重应用。</summary>
+        private static bool BridgePluginPresent()
+        {
+            try
+            {
+                foreach (string guid in BepInEx.Bootstrap.Chainloader.PluginInfos.Keys)
+                {
+                    if (string.Equals(guid, BridgePluginGuid, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return false;
+        }
+
         internal static void Tick()
         {
+            if (BridgePluginPresent())
+            {
+                if (!loggedBridge)
+                {
+                    loggedBridge = true;
+                    Plugin.Log.LogInfo("[Editor] 检测到独立运行时桥（DSP Editor Runtime），本 MOD 覆盖层让出，由桥统一应用配置。");
+                }
+                return;
+            }
             if (!Injector.PostEditsApplied)
             {
                 return;
@@ -54,6 +85,11 @@ namespace DSPMechDawn.Features.Editor
 
         internal static void Reapply()
         {
+            if (BridgePluginPresent())
+            {
+                Plugin.Log.LogWarning("[Editor] 已安装独立运行时桥，eapply 请由桥处理（本 MOD 覆盖层已让出）。");
+                return;
+            }
             if (!Injector.PostEditsApplied)
             {
                 Plugin.Log.LogWarning("[Editor] LDB 后置编辑尚未完成，无法重放配置。");
@@ -82,9 +118,9 @@ namespace DSPMechDawn.Features.Editor
             try
             {
                 EditorApply.Apply(dto);
-                // 用户要求 recipes.csv 是 GridIndex 的唯一权威：编辑器覆盖层之后再应用一次，
-                // 避免 editor-config.json 里的旧 GridIndex 把文档值改回去。
-                Injector.ApplyRecipeGridIndexDocument();
+                // 〔0.14.0〕原先这里会在编辑器覆盖层之后再调一次 Injector.ApplyRecipeGridIndexDocument()，
+                // 用 recipes.csv 固化表把编辑器的 GridIndex 改回去。固化表已整体迁入
+                // EditorCarrier/GeneratedEditorOverrides.cs（由 CarrierLoader 收尾后落格），此处不再回写。
                 applied = true;
                 // UI 可能早于本覆盖层创建；配置生效后对已存在的三套 UI 做一次幂等重刷。
                 EditorTabs.ReapplyToUi();

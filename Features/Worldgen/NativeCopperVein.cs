@@ -49,10 +49,27 @@ namespace DSPMechDawn.Features.Worldgen
 
         internal const string NameEn = "Native Copper Veins";
 
+        /// <summary>
+        /// 矿脉描述（悬停 tooltip 正文；VeinProto.Description 是本地化键，这个键不在游戏本地化表里，
+        /// `Translate()` 会原样返回，所以先用中文文本兜底；VeinNaming 会在刷新时按当前语言直写
+        /// `VeinProto.description`，中英双语都由它负责）。
+        /// </summary>
+        internal const string DescCn = "铜的单质天然形态，可直接开采；只出现在地中海类型星球。";
+
+        internal const string DescEn = "Native copper in its natural form, directly minable. Found only on Mediterranean-type planets.";
+
         private static bool _registered;
         private static bool _failed;
         private static bool _patched;
         private static bool _animWarned;
+
+        /// <summary>原版 `LDB.veins` 条数（类型 1..14；`EVeinType.Max`=15 是哨兵，不是真实类型）。</summary>
+        private const int VanillaVeinProtoCount = (int)EVeinType.Max - 1;
+
+        // ---- 沙盒矿脉面板防御（见 InstallSandboxGuard）----
+        private static FieldInfo _sandboxTableField;
+        private static FieldInfo _sandboxLoadedField;
+        private static bool _sandboxWarned;
 
         internal static bool Registered
         {
@@ -77,6 +94,9 @@ namespace DSPMechDawn.Features.Worldgen
             {
                 return;
             }
+            // 〔issue#3 注册完整性〕先把「追加第 15 个原型」带来的沙盒面板越界风险挡住（与本方法的
+            // PrepareWorks 注册无关，注册成功后才真正出现 15 条，但补丁要先挂上）。
+            InstallSandboxGuard(harmony);
             try
             {
                 MethodInfo prepare = AccessTools.Method(typeof(PlanetModelingManager), "PrepareWorks", new Type[0]);
@@ -135,7 +155,21 @@ namespace DSPMechDawn.Features.Worldgen
         {
             if (_registered)
             {
-                return true;
+                // 〔issue#3〕LDB 若被其它插件/重载重建过，dataIndices 可能丢掉我们这条；
+                // 用一次查询自检（失败按已注册处理，避免反复重建）。
+                try
+                {
+                    if (LDB.veins != null && LDB.veins.Select(TypeId) != null)
+                    {
+                        return true;
+                    }
+                    _registered = false;
+                    Plugin.Log.LogWarning(Tag + " LDB.veins 里已查不到 type=" + TypeId + "（LDB 被重建？），重新登记。");
+                }
+                catch
+                {
+                    return true;
+                }
             }
             if (_failed)
             {
@@ -151,6 +185,20 @@ namespace DSPMechDawn.Features.Worldgen
                 {
                     _registered = true;
                     return true;
+                }
+
+                // 〔issue#3〕重建/自检路径：dataArray 里可能已经有我们的原型（只是索引丢了），
+                // 此时只补索引，绝不能再追加一条同 ID 的原型（否则会出现两个 ID=15）。
+                VeinProto[] before = LDB.veins.dataArray;
+                for (int i = 0; i < before.Length; i++)
+                {
+                    if (before[i] != null && before[i].ID == TypeId)
+                    {
+                        RegisterIndexes(before[i]);
+                        _registered = true;
+                        Plugin.Log.LogInfo(Tag + " dataArray 里已有 type=" + TypeId + " 原型，只补登记索引（不重复追加）。");
+                        return true;
+                    }
                 }
 
                 VeinProto copper = LDB.veins.Select((int)EVeinType.Copper);
@@ -170,7 +218,9 @@ namespace DSPMechDawn.Features.Worldgen
                 // 本地化键直接用中文名；VeinNaming 会把该键登记为 CN「单质铜脉」/ EN「Native Copper Veins」。
                 proto.Name = NameCn;
                 proto.SID = "MechDawn_NativeCopperVein";
-                proto.Description = copper.Description;
+                // 〔issue#3〕描述不能照抄 Copper（那会让 tooltip 正文说「黄铜矿脉」）：用单质铜脉自己的文案。
+                // 该键不在游戏本地化表里 → Translate() 原样返回中文；VeinNaming 负责按语言直写 description。
+                proto.Description = DescCn;
                 proto.IconPath = copper.IconPath;
                 proto.IconTag = copper.IconTag;
                 proto.ModelIndex = copper.ModelIndex;
@@ -432,6 +482,122 @@ namespace DSPMechDawn.Features.Worldgen
                     _animWarned = true;
                     Plugin.Log.LogWarning(Tag + " 修正矿脉动画 state 失败（不影响产物/名称）：" + ex.Message);
                 }
+            }
+        }
+
+        /// <summary>
+        /// 〔issue#3 注册完整性〕原版 `UISandboxMenu.StaticLoad()`（dump:391397-391417）把
+        /// `LDB.veins.dataArray` 按**数组下标**塞进固定二维表 `private static VeinProto[,] veinProtos
+        /// = new VeinProto[3, 9]`（dump:391337）：
+        ///   * `proto.ID &lt; 7` →  `veinProtos[1, i + 1]`
+        ///   * 否则            →  `veinProtos[2, i - 7 + 2]`
+        /// 原版 dataArray 是 14 条（ID 1..14 占下标 0..13）→ 第二维 1..8 刚好放下。
+        /// 本 MOD 追加第 15 条（ID=15，下标 14）后，`i - 7 + 2 = 9` → **IndexOutOfRangeException**。
+        /// 实测时序上 `UIRoot._OnCreate`（dump:466118-466121）→ `uiGame._Create()` →
+        /// `UISandboxMenu._OnCreate` → `StaticLoad()` 发生在 `PlanetModelingManager.PrepareWorks` 注册之前
+        /// （注册在 `GameMain.Start` → `UniverseGen.Start` → `PrepareWorks`），所以当前不会真的抛；
+        /// 但这属于「新增第 15 个矿脉原型」带来的隐性越界，任何加载顺序变化都会变成建造/沙盒菜单初始化失败，
+        /// 因此这里做一个防御性前缀：一旦 dataArray 超过原版 14 条，就用带边界检查的等价实现，
+        /// 把超出原版槽位的类型（本 MOD 的 15）跳过（沙盒手动放置面板本就不该出现单质铜脉）。
+        /// </summary>
+        private static void InstallSandboxGuard(Harmony harmony)
+        {
+            try
+            {
+                MethodInfo load = AccessTools.Method(typeof(UISandboxMenu), "StaticLoad", new Type[0]);
+                if (load == null)
+                {
+                    Plugin.Log.LogWarning(Tag + " 找不到 UISandboxMenu.StaticLoad（沙盒面板越界防御未安装；正常游戏流程不受影响）。");
+                    return;
+                }
+                MethodInfo prefix = typeof(NativeCopperVein).GetMethod(nameof(SandboxStaticLoadPrefix),
+                    BindingFlags.Static | BindingFlags.NonPublic);
+                if (prefix == null)
+                {
+                    return;
+                }
+                harmony.Patch(load, prefix: new HarmonyMethod(prefix));
+                Plugin.Log.LogInfo(Tag + " 沙盒矿脉面板防御已装：UISandboxMenu.StaticLoad Prefix（dataArray>14 时带边界检查，跳过 type>14）。");
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning(Tag + " 安装沙盒面板越界防御失败（不影响正常游戏）：" + ex.Message);
+            }
+        }
+
+        private static bool SandboxStaticLoadPrefix()
+        {
+            try
+            {
+                if (_sandboxTableField == null)
+                {
+                    _sandboxTableField = typeof(UISandboxMenu).GetField("veinProtos",
+                        BindingFlags.Static | BindingFlags.NonPublic);
+                    _sandboxLoadedField = typeof(UISandboxMenu).GetField("staticLoaded",
+                        BindingFlags.Static | BindingFlags.NonPublic);
+                }
+                if (_sandboxLoadedField != null && (bool)_sandboxLoadedField.GetValue(null))
+                {
+                    return false; // 已装载过：等价原版的 staticLoaded 提前返回
+                }
+                VeinProto[] data = LDB.veins != null ? LDB.veins.dataArray : null;
+                if (data == null || data.Length <= VanillaVeinProtoCount)
+                {
+                    return true; // 原版长度（≤14 条）：完全交给原版实现
+                }
+                Array table = _sandboxTableField != null ? _sandboxTableField.GetValue(null) as Array : null;
+                if (table == null)
+                {
+                    return true; // 反射拿不到表：保持原版行为（不改变既有风险）
+                }
+                int categoryCount = table.GetLength(0);
+                int childCount = table.GetLength(1);
+                int placed = 0;
+                int skipped = 0;
+                for (int i = 0; i < data.Length; i++)
+                {
+                    VeinProto proto = data[i];
+                    if (proto == null)
+                    {
+                        continue;
+                    }
+                    int category;
+                    int child;
+                    if (proto.ID < 7)
+                    {
+                        category = 1;
+                        child = i + 1;
+                    }
+                    else
+                    {
+                        category = 2;
+                        child = i - 7 + 2;
+                    }
+                    if (category < 0 || category >= categoryCount || child < 0 || child >= childCount)
+                    {
+                        skipped++; // type>14 的槽位（本 MOD 单质铜脉 15）不进沙盒面板
+                        continue;
+                    }
+                    table.SetValue(proto, category, child);
+                    placed++;
+                }
+                if (_sandboxLoadedField != null)
+                {
+                    _sandboxLoadedField.SetValue(null, true);
+                }
+                Plugin.Log.LogInfo(string.Format(
+                    "{0} 沙盒矿脉面板已用带边界检查的实现装载：{1} 条入表、{2} 条跳过（跳过的是超出原版 14 槽的新类型）。",
+                    Tag, placed, skipped));
+                return false;
+            }
+            catch (Exception ex)
+            {
+                if (!_sandboxWarned)
+                {
+                    _sandboxWarned = true;
+                    Plugin.Log.LogWarning(Tag + " 沙盒面板防御性装载失败，回退原版实现：" + ex.Message);
+                }
+                return true;
             }
         }
 

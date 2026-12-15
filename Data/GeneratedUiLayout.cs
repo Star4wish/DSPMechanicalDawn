@@ -4,10 +4,6 @@ using System;
 
 namespace DSPMechDawn.Data
 {
-    /// <summary>
-    /// 页签布局默认数据（v1.1 P3）。编辑器「源码写回」会重写本文件；
-    /// 运行期 `editor-config.json` 的 tabs 覆盖优先于这里。
-    /// </summary>
     internal struct UiTabDef
     {
         public string Name;
@@ -28,8 +24,8 @@ namespace DSPMechDawn.Data
         {
             new UiTabDef { Name = "物品", Icon = "", PageIndex = 1, Visible = 1 },
             new UiTabDef { Name = "建筑", Icon = "", PageIndex = 2, Visible = 1 },
-            new UiTabDef { Name = "熔炼", Icon = "", PageIndex = 3, Visible = 1 },
-            new UiTabDef { Name = "化工", Icon = "", PageIndex = 4, Visible = 1 },
+            new UiTabDef { Name = "熔炼", Icon = "smelter", PageIndex = 3, Visible = 1 },
+            new UiTabDef { Name = "化工", Icon = "chemical-plant", PageIndex = 4, Visible = 1 },
         };
 
         internal static readonly UiTabDef[] ItemPickerTabs = new UiTabDef[]

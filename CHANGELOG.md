@@ -5,7 +5,56 @@
 
 ---
 
+## 0.9.0（2026-12-10）〔引力弹弓 + 无人机采矿基站修复〕
+
+### 新增：引力弹弓（建筑 2715 / 配方 8219 / 科技 1984）
+
+- **建筑 2715「引力弹弓」**：复用原版电磁轨道弹射器 2311 的模型 **72**（`ItemDef.ReuseModelId`，不注册新模型、不消耗模型 ID；PrefabDesc 与 2311 同一实例，血量/功率继承 2311）。
+- **配方 8219**：钢材×100 + 钛合金×40 + 处理器×40 + 超级磁场环×10 + 框架材料×20 + 太阳帆×100 → 2715×1，20 s，GridIndex=4407（页 4 / 行 3 / 列 6）。
+- **科技 1984「引力弹弓」**：**紫糖阶段**；前置 1604 行星物流系统 + 2102 机甲核心Ⅱ；消耗 6001–6004（信息矩阵等）各×10，Hash 240,000；科技树坐标 (61,-55)。
+- **航行链路**：站在建筑 2 m 内 → 窗口选目标（只列**其他恒星系**行星）→ 点「弹射」→ 1.5 s 蓄能 → 弹射离地 → **4 AU/s = 160,000 u/s** 确定性巡航（每帧位置覆写；`warpSpeedControl=1`、`warpCommand=false`、曲速快捷键屏蔽、每 tick 注资 2.56×10⁸/s、巡航无敌）→ 距目标表面 8,000 u 复刻原版退出动作（`uVelocity=前进×50`、`warp-end` 音效、`warpState` 4.0/s 衰减 ≈0.25 s）→ 原版接管进场。
+- **UI**：改写 `UIEjectorWindow`——行1 星系下拉（只列其他恒星系 + ly 距离）、行2 行星下拉（类型 + AU + 预计航时）、行3「弹射」按钮；原版轨道/自动轨道/加速/货舱/信息列/太阳帆总数全部隐藏，切回原版 2311 窗口精确还原。
+- **永不发射太阳帆**：`EjectorComponent.InternalUpdate` 前缀按 protoId=2715 清空弹射状态（实机 `bulletCount=0`、`consumeRegister[1501]` 不增长）。
+- **配置**（`[Features]` 节）：`EnableSlingshot` / `SlingshotSpeedAU=4` / `SlingshotChargeSeconds=1.5` / `SlingshotTriggerMeters=2` / `SlingshotEnergyInjection=true` / `SlingshotCruiseInvincible=true` / `SlingshotArriveThreshold=8000`。
+- **已知 MVP 限制**：航行状态不做玩家级存档（工厂私有段 `SLNG` 只持久化每座弹弓的目标行星）；航行中读档会把残留高速削到 50 u/s；到达后需玩家手动飞入大气/落地（自动进场属打磨项）。
+
+### 无人机采矿基站（2714）修复（用户 0.8.5 反馈 #1–#5）
+
+1. **shift 复制落地崩溃**（`IndexOutOfRangeException @ BuildingParameters.ApplyPrebuildParametersToEntity`）：
+   - 根因：原版战场分析基站的参数数组布局**硬编码假设 60 格仓储**。过滤模式下，复制把设置块写在 `parameters[70..]`；落地时过滤格循环 `j < storage.size && j < 70` 在 200 格时会读 `parameters[70..79]` 的能耗配置值（如 3,500,000）并当作 `StorageComponent.itemStackCount`（`int[12000]`）下标 → 越界。原版 3009 是 10×6=60 格，恰好永远读不到 70+，所以只有 2714 崩。
+   - 修复：`ApplyPrebuildParametersToEntity` Prefix 只对 2714 过滤模式生效——备份前 60 格过滤、把设置块从 `[70..]` 平移到 `[10..]`、置 `parameters[1]=0` 让原版走 Default 分支（不读 `itemStackCount`），Postfix 再用带边界校验的 `SetFilter` 回填过滤。
+   - 同族缺陷一并修复：`PasteToFactoryObject`（Ctrl+V / 面板粘贴到已存在的 2714）原版按 `l < storage.size` 读过滤、按 `10+size` 取设置块，200 格同样越界；已对 2714 接管粘贴实现（返回 true）。
+   - 另加 Finalizer 兜底：仅对 2714 捕获 apply 异常并打印完整现场，避免未来版本漂移再次整局崩溃。
+2. **200 格仓储面板显示**：改为**居中显示 + 竖向滚动条**（视口 504×304 = 原版 6 行；内容 504×1004 = 20 行；stencil 裁剪视口外行；滚轮/拖拽滚动条可用）；删除旧版「0.30 缩放 + 左上角锚点」方案。兜底配置 `StorageUiMode=scroll|scroll-noclip|fit`、`StorageUiDebugMask`。
+3. **自动化输入限制（bans）自动恢复 200**：根因是 MOD 每帧强制 `storage.SetBans(0)`；已删除该强制逻辑，bans 完全交给玩家（默认 10；采矿产出入库改为 `AddItem(..., useBan:true)`，尊重玩家的「输入输出分区」设置）。
+4. **只采集第一种矿物**：改为**范围内所有矿种同时采集**——每种矿先分配 1 个最近矿点、再在各矿种之间轮转补足到 100 架（每矿点最多 4 架）；每个目标各自记录矿点/矿种；仓储按矿种分别入库；诊断与状态栏显示矿种数。
+5. **可见无人机飞行采矿渲染**：按可行性报告 §3.6 路线 A 复用原版建造无人机 craft——每基站 `constructionDroneCount` 默认 **24**（配置 `ConstructionDroneCount`），视觉层最多驱动 **20** 架（`VisualDroneCount`）执行 Idle→去程→采矿（1.5 s 悬停+浮动）→返航循环；球面插值 + 弧线抬升防穿地形 + 相位/速度抖动；不破坏原版自动建造（有建造/修理目标时返航让位，`stage!=0` 立即释放）；读档/拆建/切星球自动清理。
+- **诊断命令**：`dronebase`（含可见无人机各状态架数）、`dronestorage`、`dronebans`、`dronefilter`、`dronecopy`、`dronepaste`、`prebdump` / `prebbuildall`（200 格复制/粘贴崩溃复现与验证）。
+
+### 构建与验收（0.9.0）
+
+- 最终构建：**DLL 897,536 B / 0 错 0 警**（FileVersion 0.9.0.0），SHA256 `B860D2C901901DBE4203BB0BF8BC9005CC3695D21FBCF40951D61881C3FF6C04`。
+- 发布包：`dist/DSP_MechDawn-0.9.0.zip`（扁平包，131 条目/126 图标）与 `dist/DSP_MechDawn-0.9.0-r2modman.zip`（R2/Thunderstore，133 条目，含内置编辑器 1.0.2）；SHA256 见 `dist/*.sha256` 与《当前开发基线 0.9.0》。
+- 实机验收：200 格仓储 shift 复制崩溃在 `_autosave_errored` 上复现并由探针捕获（参数 110/type=Filtered/parameters[70]=3,500,000）；修复后过滤复制/粘贴均通过；200 格面板居中+滚动条截图确认；bans 持久、多矿种（3 种）同时采、可见无人机状态机运行；引力弹弓实机 174 AU / 43 s（4 AU/s），到达段 6,972 u 触发降速并正常结束。证据目录：`_analysis/drone-fix/run1–run13`、`_analysis/slingshot-impl/NOTES.md`。
+### 计数
+
+- 物品 **81 注册 / 77 可获取**（材料 70 + 建筑 11，其中 2715 为新增）；配方 **147+12=159**；科技 **44**；文案 **612** 键；图标资源保持 **126** 张（2715 直接使用原版电磁轨道弹射器图标/模型）。
+
+---
+
 ## 0.8.5（2026-12-05）〔可视化编辑器支持 + 质量驱动器修复〕
+
+### 2026-12-09 补丁：GridIndex 唯一标准 / 质量驱动器动画 / UI 假锁定
+
+- **配方位置**：所有配方位置只认 `recipes.csv`（最新 `export-20261206-124016`，300 条启用）的 GridIndex；删除“Type=2/4 必须 4xxx”的文档硬限制；重复槽 1305/1509/2501 与越界槽 8218 在同页空格落位并保留显示。
+- **配方页**：页 1/2/3/4 全部按 GridIndex 千位显示，不再按物品/建筑/冶炼/化工分类过滤；页分布 101/76/86/37（文档 300 条）。
+- **质量驱动器投递**：不再生成 TrashObject 货物实体；星球内瞬时 `AddItem`，跨星球按中心距 10 秒/AU 预约到货；到货拒收退回货舱。
+- **发射动画**：先 `entityAnimPool[entityId].time = 10f`，再 `ej.fired = true`，只播放原版 10→11 的约 1 秒尾段，不再从 0 播满 11 秒。
+- **UI 假锁定**：手动锁定物流塔（`TargetStationId>0` 且塔存在）时清 `entitySignPool[entityId].signType=5`，即使货舱空/槽满也不显示白色闪烁齿轮；目标失效或解除锁定后恢复。
+- **单质铜**：资源面板中排在最后一条珍奇矿之后，`highlightLabel=true` 亮黄。
+- **构建**：DLL 780,800 B / 0 错 0 警；包 `dist/DSP_MechDawn-0.8.5-grid.zip`，SHA256 `A9D95438A608C1119105F88000F7812A100A4F3509220046E120211D9D47F9EA`。
+- **验收限制**：测试存档 `_lastexit_` 不存在（Save 目录为空），游戏启动进入主菜单 demo，未能完成动画/齿轮实机截图；构建与代码验证通过。
+
 
 > 本版新增可选外部编辑器；同时修复用户反馈的质量驱动器待命/目标塔/频率/动画/弹道问题。
 > 计数不变：ItemProto **80 注册 / 76 可获取**、配方 **146+12=158**、科技 **43**、文案 **605 键**、图标 **126**；最终构建 **DLL 773,120 B（0 错 0 警）**。
@@ -23,7 +72,7 @@
 - `BepInEx/plugins/DSP-MechDawn/editor/DspRecipeEditor.exe`：WPF 编辑器（.NET 10 框架依赖单文件，约 245 KB；需 .NET 10 桌面运行时）。
 - 另提供自包含版 zip（无需安装运行时，约 65 MB）。
 - 包内新增 `可视化编辑器-用户使用说明.md`（安装/配置/五页签操作/排错/卸载）。
-- **编辑器 0.3.0**：新增「配方布局」拖拽网格（按页 14×8 拖动改 GridIndex/交换）；科技树按研发(page 0)/升级(page 1)分页显示，节点框按文字自适应宽度、列距 8px（不遮名、视距紧凑）+ 整体缩放滑块 + 节点坐标行；页签从游戏 UI 回读实际名称/图标，支持添加/删除（合成器 4 槽、筛选器 3 槽、建筑页签可隐藏）；快照新增 `replicatorLayout` / `itemPickerLayout`（三套 UI 实际布局）；源码写回改为白名单+宽容跳过（原版/其它 MOD 配方与科技仅运行期生效、不再整批失败），配方表加“可写回”列与统计，写回页加“严格模式”开关；导出改为按编辑器当前状态生成 JSON+CSV（含 `recipes/techs/build-bar/itemgrid/meta`）；编辑器新增「游戏实际布局（只读）」与筛选器第9页实际顺序视图；源码写回增加工程目录选择（`editor-settings.json`）；源码写回日志统一 UTF-8（修复中文乱码）；筛选器第9页支持拖拽虚影动画；源码写回新增 `GeneratedBuildBar.cs`（快捷栏分配固化进源码，启动时写入 UIBuildMenu.protos），科技位置/物品格位/页签写回保持。
+- **编辑器 0.3.0**：新增「配方布局」拖拽网格（按页 14×8 拖动改 GridIndex/交换）；科技树按研发(page 0)/升级(page 1)分页显示，节点框按文字自适应宽度、列距 8px（不遮名、视距紧凑）+ 整体缩放滑块 + 节点坐标行；页签从游戏 UI 回读实际名称/图标，支持添加/删除（合成器 4 槽、筛选器 3 槽、建筑页签可隐藏）；快照新增 `replicatorLayout` / `itemPickerLayout`（三套 UI 实际布局）；**v0.4 通用化**：新增独立 BepInEx 运行时桥 `DSP_EditorRuntime`（通用快照/配置应用/原生页签克隆，快照带 `provider=generic` 与 `itemPickerPages`）；机械黎明检测到桥时自动让出编辑覆盖层；源码写回支持“指定任意源码工程 + `editor-source-map.json` 适配清单”（通用写回器），无源码 MOD 仅运行期生效；编辑器页签容量 1–16、可写回列按目标工程扫描；离线自检移除已废除的范围限制（Type2/4、Type1/20）与 6 条纯计数断言（80/146/12/43/14/6）；合成器 4 页与生产建筑选择器全部改为 GridIndex 千位选页、行/列落格（不再按分类排序）；源码写回改为白名单+宽容跳过（原版/其它 MOD 配方与科技仅运行期生效、不再整批失败），配方表加“可写回”列与统计，写回页加“严格模式”开关；导出改为按编辑器当前状态生成 JSON+CSV（含 `recipes/techs/build-bar/itemgrid/meta`）；编辑器新增「游戏实际布局（只读）」与筛选器第9页实际顺序视图；源码写回增加工程目录选择（`editor-settings.json`）；源码写回日志统一 UTF-8（修复中文乱码）；筛选器第9页支持拖拽虚影动画；源码写回新增 `GeneratedBuildBar.cs`（快捷栏分配固化进源码，启动时写入 UIBuildMenu.protos），科技位置/物品格位/页签写回保持。
 - 计数：DLL **765,952 B**（新增编辑器回读与快捷栏默认层，0 错 0 警）。
 
 ### 修复
@@ -111,6 +160,7 @@
 ### 改名
 
 - 原版 `2308 原油精炼厂` → **精炼厂 / Refinery**（`GeneratedVanilla.Renames` + `LocalizationModule.EditTranslation`）；本 MOD 的 8218 描述/配方树机器名同步。
+
 
 ### 计数
 
@@ -294,6 +344,7 @@
 1. **彻底删除**：物品 `6102/6102 烧结矿` + 配方 `8003/8003 烧结`（不是停用）；`RetiredModRecipes` 移除 8003（5→4：`8002/8035/8037/8042`）；删除 4 条本地化 key（598→594）；`RecipeTextOverrides` 154→153；xlsx 同步 17 处（备份 `_recovery/xlsx-backup/…before-0.5.1.xlsx`）；**清理孤儿图标 `Resources/icons/item_6102.png`（图标 126→125）**。
 2. **maincraft 修复**（`Core/Injector.cs` 新增 `RepairModItemMaincraft()`，`OnLoadingFinished` + `TryApplyPostEdits` 两处调用、幂等）：maincraft 属于停用集或 `GridIndex<1101` → 重指到第一条有效配方（非停用、GridIndex≥1101、Results 含该物品）并重算 preTech；无有效配方（6180 天然铜=矿脉来源）→ `maincraft=null; missingTech=false; preTech=null`。实机日志：`[幽灵清理] maincraft 重指 3 条：6101→8209，6141→8044，6142→8044`。
 3. **幽灵审计**（`_analysis/v051/ghost-items.md`）：删除后唯一「无有效产出」材料 = `6180 天然铜`（矿脉来源，设计有意保留）；真幽灵只有 6102，已清。
+
 
 ### 计数
 

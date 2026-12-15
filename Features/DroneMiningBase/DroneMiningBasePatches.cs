@@ -13,6 +13,46 @@ namespace DSPMechDawn.Features.DroneMiningBase
             TryPatch(harmony, typeof(BattleBaseComponent), "SetPCState", null, nameof(SetPCStatePostfix));
             TryPatch(harmony, typeof(BattleBaseComponent), "InternalUpdate", null, nameof(InternalUpdatePostfix));
             TryPatchWindow(harmony);
+
+            // 200 格仓储 UI（中心 + 滚动条）：独立文件，由 storage-ui-dev 维护
+            try
+            {
+                DroneMiningBaseUi.Install(harmony);
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning("[DroneMining] UI 模块安装失败（仓储滚动条不可用，逻辑不受影响）：" + e);
+            }
+
+            // 可见无人机飞行采矿渲染：独立文件，由 drone-visual-dev 维护
+            try
+            {
+                DroneMiningBaseVisual.Install(harmony);
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning("[DroneMining] 视觉模块安装失败（无飞行动画，逻辑不受影响）：" + e);
+            }
+
+            // shift 复制落地崩溃探针/守卫（Lead 维护）
+            try
+            {
+                DroneMiningBaseCrashProbe.Install(harmony);
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning("[DroneMining] 崩溃探针安装失败：" + e);
+            }
+
+            // 200 格仓储 + 过滤模式 shift 复制的参数布局修复（Lead 维护）
+            try
+            {
+                DroneMiningBaseCopyFix.Install(harmony);
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning("[DroneMining] 复制参数修复安装失败：" + e);
+            }
         }
 
         /// <summary>
