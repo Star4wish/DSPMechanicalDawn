@@ -51,7 +51,6 @@
 
   <ItemGroup>
     <PackageReference Include="BepInEx.Analyzers" Version="1.0.8" PrivateAssets="all" />
-    <PackageReference Include="BepInEx.Core" Version="5.4.21" />
     <PackageReference Include="BepInEx.PluginInfoProps" Version="1.1.0" PrivateAssets="all" />
     <PackageReference Include="DysonSphereProgram.GameLibs" Version="0.10.35.29088-r.0" PrivateAssets="all" ExcludeAssets="runtime" />
     <PackageReference Include="DysonSphereProgram.Modding.CommonAPI" Version="1.6.5" ExcludeAssets="runtime" />
@@ -61,6 +60,16 @@
 
   <ItemGroup Condition="Exists('$(DSPManagedDir)')">
     <Reference Include="$(DSPManagedDir)\UnityEngine*.dll" Exclude="$(DSPManagedDir)\UnityEngine.UI.dll" Private="false" />
+  </ItemGroup>
+
+  <!-- BepInEx 版本固定为 R2 基线 5.4.17：直接引用游戏目录实际加载的 core\BepInEx.dll。
+       原先的 BepInEx.Core 5.4.21 包会编译出 BepInEx 5.4.20.0 的 AssemblyRef，加载时
+       BepInEx 5.4.17 会报 "targets a wrong version of BepInEx (5.4.20.0)"。 -->
+  <ItemGroup>
+    <Reference Include="BepInEx">
+      <HintPath>$(DSPGameDir)\BepInEx\core\BepInEx.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
   </ItemGroup>
 
 </Project>

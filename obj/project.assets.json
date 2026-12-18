@@ -5,31 +5,6 @@
       "BepInEx.Analyzers/1.0.8": {
         "type": "package"
       },
-      "BepInEx.BaseLib/5.4.20": {
-        "type": "package",
-        "compile": {
-          "lib/net35/BepInEx.dll": {}
-        },
-        "runtime": {
-          "lib/net35/BepInEx.dll": {}
-        }
-      },
-      "BepInEx.Core/5.4.21": {
-        "type": "package",
-        "dependencies": {
-          "BepInEx.BaseLib": "5.4.20",
-          "HarmonyX": "2.7.0"
-        },
-        "compile": {
-          "lib/net35/_._": {}
-        },
-        "runtime": {
-          "lib/net35/_._": {}
-        },
-        "build": {
-          "build/BepInEx.Core.targets": {}
-        }
-      },
       "BepInEx.PluginInfoProps/1.1.0": {
         "type": "package",
         "build": {
@@ -150,35 +125,6 @@
         "bepinex.analyzers.nuspec",
         "tools/install.ps1",
         "tools/uninstall.ps1"
-      ]
-    },
-    "BepInEx.BaseLib/5.4.20": {
-      "sha512": "0bXgYxbCEN2Ixp3kiFEhyw+RASeFQeg/ww+lbMt7if6XMeVS60eg6epNsMA8Jbx57dmNOzNevkKKw8mP8SUMqw==",
-      "type": "package",
-      "path": "bepinex.baselib/5.4.20",
-      "files": [
-        ".nupkg.metadata",
-        "bepinex.baselib.5.4.20.nupkg.sha512",
-        "bepinex.baselib.nuspec",
-        "images/icon.png",
-        "lib/net35/BepInEx.dll",
-        "lib/netstandard2.0/BepInEx.dll"
-      ]
-    },
-    "BepInEx.Core/5.4.21": {
-      "sha512": "NMUPlbHTTfJ+qIQCI90uIvjuUQ4wnwt4cpRsK3ItBh1DhsWFzAHXNiZjBxZkPysljEKQ2iu89sxMTga4bxBXVQ==",
-      "type": "package",
-      "path": "bepinex.core/5.4.21",
-      "hasTools": true,
-      "files": [
-        ".nupkg.metadata",
-        "bepinex.core.5.4.21.nupkg.sha512",
-        "bepinex.core.nuspec",
-        "build/BepInEx.Core.targets",
-        "images/icon.png",
-        "lib/net35/_._",
-        "lib/netstandard2.0/_._",
-        "tools/Install.ps1"
       ]
     },
     "BepInEx.PluginInfoProps/1.1.0": {
@@ -671,7 +617,6 @@
   "projectFileDependencyGroups": {
     "net472": [
       "BepInEx.Analyzers >= 1.0.8",
-      "BepInEx.Core >= 5.4.21",
       "BepInEx.PluginInfoProps >= 1.1.0",
       "HarmonyX >= 2.7.0",
       "Microsoft.NETFramework.ReferenceAssemblies >= 1.0.2"
@@ -726,10 +671,6 @@
             "suppressParent": "All",
             "target": "Package",
             "version": "[1.0.8, )"
-          },
-          "BepInEx.Core": {
-            "target": "Package",
-            "version": "[5.4.21, )"
           },
           "BepInEx.PluginInfoProps": {
             "suppressParent": "All",

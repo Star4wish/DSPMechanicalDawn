@@ -142,6 +142,17 @@ namespace DSPMechDawn
             }
 
             FeatureRegistry.OnLoadingFinished();
+
+            // 科技的最终字段（含本 MOD 的解锁迁移、停用清理及特性补丁）到此已定型。
+            // 统一重建由字段派生的运行期缓存，修复过期解锁配方、陈旧旧父边与重复后继项。
+            try
+            {
+                TechCacheSync.NormalizeAfterLoad();
+            }
+            catch (Exception ex)
+            {
+                Log.LogError("[科技缓存] 最终一致性校验失败（已隔离）：" + ex);
+            }
         }
 
         private bool prereqReported;

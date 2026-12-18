@@ -51,10 +51,6 @@
               "target": "Package",
               "version": "[1.0.8, )"
             },
-            "BepInEx.Core": {
-              "target": "Package",
-              "version": "[5.4.21, )"
-            },
             "BepInEx.PluginInfoProps": {
               "suppressParent": "All",
               "target": "Package",

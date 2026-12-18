@@ -809,7 +809,7 @@ namespace DSPMechDawn
                 }
                 if (changed)
                 {
-                    tech.UnlockRecipes = kept.ToArray();
+                    TechCacheSync.SetUnlockRecipes(tech, kept.ToArray());
                     if (verbose)
                     {
                         Plugin.Log.LogInfo("[原版改造] 科技 " + tech.ID + "（" + tech.Name + "）移除磁线圈系配方解锁");
@@ -832,7 +832,7 @@ namespace DSPMechDawn
                 }
                 if (added > 0)
                 {
-                    home.UnlockRecipes = merged.ToArray();
+                    TechCacheSync.SetUnlockRecipes(home, merged.ToArray());
                 }
                 for (int i = 0; i < CoilIndustryRecipes.Length; i++)
                 {
@@ -886,7 +886,7 @@ namespace DSPMechDawn
                     }
                     if (kept.Count != tech.UnlockRecipes.Length)
                     {
-                        tech.UnlockRecipes = kept.ToArray();
+                        TechCacheSync.SetUnlockRecipes(tech, kept.ToArray());
                     }
                 }
             }
@@ -914,7 +914,7 @@ namespace DSPMechDawn
                     continue;
                 }
                 merged.Add(def.Id);
-                tech.UnlockRecipes = merged.ToArray();
+                TechCacheSync.SetUnlockRecipes(tech, merged.ToArray());
                 added++;
                 touchedTechs++;
             }
@@ -1104,5 +1104,4 @@ namespace DSPMechDawn
         }
     }
 }
-
 
