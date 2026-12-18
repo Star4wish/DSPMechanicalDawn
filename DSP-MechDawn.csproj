@@ -13,7 +13,7 @@
     <Company>DSP-MechDawn</Company>
     <Product>DSP-MechDawn</Product>
     <AssemblyTitle>DSP-MechDawn</AssemblyTitle>
-    <Description>机械黎明 — 从矿石到终极电站的全产业科技树扩展（135 配方 / 65 物品 / 41 科技 / 9 建筑）</Description>
+    <Description>机械黎明 — 从矿石到终极电站的全产业科技树扩展（DSPCore 0.2.0 原生重构版）</Description>
 
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
@@ -53,8 +53,6 @@
     <PackageReference Include="BepInEx.Analyzers" Version="1.0.8" PrivateAssets="all" />
     <PackageReference Include="BepInEx.PluginInfoProps" Version="1.1.0" PrivateAssets="all" />
     <PackageReference Include="DysonSphereProgram.GameLibs" Version="0.10.35.29088-r.0" PrivateAssets="all" ExcludeAssets="runtime" />
-    <PackageReference Include="DysonSphereProgram.Modding.CommonAPI" Version="1.6.5" ExcludeAssets="runtime" />
-    <PackageReference Include="HarmonyX" Version="2.7.0" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.2" PrivateAssets="all" />
   </ItemGroup>
 
@@ -68,6 +66,16 @@
   <ItemGroup>
     <Reference Include="BepInEx">
       <HintPath>$(DSPGameDir)\BepInEx\core\BepInEx.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!-- DSPCore 0.2.0 是唯一的内容/数据/UI 底层；随附的二进制固定在 lib 下便于离线可复现构建。 -->
+    <Reference Include="DSPCore">
+      <HintPath>$(MSBuildProjectDirectory)\lib\DSPCore.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!-- 与 DSPCore 0.2.0 的运行时一致：Harmony 由 BepInEx 5.4.17 自带。 -->
+    <Reference Include="0Harmony">
+      <HintPath>$(DSPGameDir)\BepInEx\core\0Harmony.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>

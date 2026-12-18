@@ -132,11 +132,3 @@ C:\WorkWork\DSP MOD\DSPMechanicalDawn\obj\Release\DSP-MechDawn.AssemblyInfoInput
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\obj\Release\DSP-MechDawn.AssemblyInfo.cs
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\obj\Release\DSP-MechDawn.csproj.CoreCompileInputs.cache
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\obj\Release\DSP-MechDawn.dll
-C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\0Harmony.dll
-C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Mono.Cecil.Mdb.dll
-C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Mono.Cecil.Pdb.dll
-C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Mono.Cecil.Rocks.dll
-C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Mono.Cecil.dll
-C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\MonoMod.RuntimeDetour.dll
-C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\MonoMod.Utils.dll
-C:\WorkWork\DSP MOD\DSPMechanicalDawn\obj\Release\DSP-Mech.2476C55D.Up2Date

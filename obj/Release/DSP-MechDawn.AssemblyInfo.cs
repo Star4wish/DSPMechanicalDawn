@@ -12,9 +12,9 @@ using System.Reflection;
 
 [assembly: System.Reflection.AssemblyCompanyAttribute("DSP-MechDawn")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
-[assembly: System.Reflection.AssemblyDescriptionAttribute("机械黎明 — 从矿石到终极电站的全产业科技树扩展（135 配方 / 65 物品 / 41 科技 / 9 建筑）")]
+[assembly: System.Reflection.AssemblyDescriptionAttribute("机械黎明 — 从矿石到终极电站的全产业科技树扩展（DSPCore 0.2.0 原生重构版）")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("0.14.1.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("0.14.1+46d00d59e5a763eb42734d9aa74499299525a4d9")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("0.14.1+3f64f16179a9d5d981b6c1b2cac94d18f97c9437")]
 [assembly: System.Reflection.AssemblyProductAttribute("DSP-MechDawn")]
 [assembly: System.Reflection.AssemblyTitleAttribute("DSP-MechDawn")]
 [assembly: System.Reflection.AssemblyVersionAttribute("0.14.1.0")]

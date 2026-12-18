@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using CommonAPI.Systems.ModLocalization;
 using DSPMechDawn.Data;
 
 namespace DSPMechDawn
@@ -314,7 +313,7 @@ namespace DSPMechDawn
             }
             try
             {
-                LocalizationModule.EditTranslation(key, en, cn, string.Empty);
+                DspCoreLocalization.Register(key, en, cn);
             }
             catch (Exception ex)
             {

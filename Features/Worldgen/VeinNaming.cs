@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using CommonAPI.Systems.ModLocalization;
 using HarmonyLib;
 using UnityEngine;
 
@@ -344,7 +343,7 @@ namespace DSPMechDawn.Features.Worldgen
             }
             try
             {
-                LocalizationModule.EditTranslation(key, en, cn, string.Empty);
+                DspCoreLocalization.Register(key, en, cn);
             }
             catch (Exception ex)
             {

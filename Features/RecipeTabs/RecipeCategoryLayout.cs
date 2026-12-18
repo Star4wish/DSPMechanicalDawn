@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using CommonAPI.Systems.ModLocalization;
 using UnityEngine;
 
 namespace DSPMechDawn.Features.RecipeTabs
@@ -1016,7 +1015,7 @@ namespace DSPMechDawn.Features.RecipeTabs
                 map["1041"] = ja;   // jaJP
                 map["1042"] = ko;   // koKR
                 map["1049"] = ru;   // ruRU
-                LocalizationModule.RegisterTranslation(key, map);
+                DspCoreLocalization.Register(key, map);
                 return true;
             }
             catch (Exception ex)
@@ -1027,4 +1026,3 @@ namespace DSPMechDawn.Features.RecipeTabs
         }
     }
 }
-

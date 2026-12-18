@@ -1,102 +1,161 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
-using CommonAPI.Systems;
-using CommonAPI.Systems.ModLocalization;
+using System.IO;
+using DSPCore;
 using DSPMechDawn.Data;
 using UnityEngine;
 
 namespace DSPMechDawn
 {
     /// <summary>
-    /// 全量 Proto 注入：材料 → 建筑（模型+物品）→ 配方（新增+原版编辑）→ 科技 → 本地化。
-    /// 顺序有讲究：RegisterRecipe 在 name/icon 为空时会读 output[0] 的物品，所以方法必须先注册完物品。
+    /// DSPCore 0.2.0 原生内容注入层。
+    ///
+    /// 数据流：
+    ///   Awake: DspCore.Bind(this) → 注册本地化/图标目录 → mod.Data(...) / mod.DataFinalFixes(...) / mod.DataPostLoad(...)
+    ///   VFPreload Prefix: DSPCore 按阶段调用 Data → 构建器注册物品/建筑/配方/科技（使用 preferredId 保持玩法代码使用的运行期 ID）
+    ///   VFPreload Postfix: DSPCore 执行 DataFinalFixes → 本类完成原版编辑、停用、解锁闭环与各特性收尾 → DSPCore 统一重建派生缓存
+    ///   DataPostLoad: DSPCore 重建完成后应用自定义图标、修复 maincraft 并启用无人值守自动读档。
+    ///
+    /// 不再使用 CommonAPI / LDBTool / DSP-RecipeSlots；所有新原型均通过 DSPCore 的 ProtoPhaseContext 注册。
     /// </summary>
     internal static class Injector
     {
+        private const string IconPrefix = "mechdawn/";
+        private const string Tag = "[DSPCore/Injector]";
+
         private static readonly List<RecipeDef> newRecipeList = new List<RecipeDef>();
         private static readonly List<RecipeEditDef> editRecipeList = new List<RecipeEditDef>();
-        private static readonly List<TechDef> techList = new List<TechDef>();
+        private static readonly List<ItemDef> materialDefs = new List<ItemDef>();
         private static readonly List<ItemProto> buildingItems = new List<ItemProto>();
         private static readonly List<int> registeredItemIds = new List<int>();
 
-        internal static void RegisterAll()
+        internal const int DisabledVanillaRecipeCount = 5;
+        private static readonly int[] DisabledVanillaRecipes = new int[] { 32, 29, 35, 69, 100 };
+        private static readonly int[] RetiredModRecipes = new int[] { 8002, 8035, 8037, 8042 };
+        private static readonly int[] CoilIndustryRecipes = new int[] { 7, 8, 10, 12, 48, 56, 64, 105, 125 };
+
+        private static bool finalFixesApplied;
+        private static bool postLoadApplied;
+
+        internal static bool PostEditsApplied { get { return postLoadApplied; } }
+
+        private static string StableKey(string kind, int id)
         {
-            RegisterMaterials();
-            RegisterBuildings();
-            RegisterRecipes();
-            RegisterTechs();
-            RegisterLocalization();
-            RefreshRecipeTranslations();
-            RenameVanillaItems();
-            ClearIconDescs();
+            return kind + "." + id;
         }
 
-        /// <summary>
-        /// CommonAPI 会给每个注册物品塞一条 IconDesc，而它的 IconSetPatch 会按图标索引写 itemDescArr（长度 25000）。
-        /// 原版高编号图标（索引 ≥625）会越界抛 IndexOutOfRange，导致 IconSet.Create 中断、物品图标描述全丢。
-        /// 这里把我们注册的物品从 itemIconDescs 里摘掉：只影响皮带图标配色，不影响物品本身。
-        /// </summary>
-        private static void ClearIconDescs()
+        private static string IconPath(string fileStem)
         {
-            try
-            {
-                FieldInfo field = typeof(ProtoRegistry).GetField(
-                    "itemIconDescs", BindingFlags.NonPublic | BindingFlags.Static);
-                if (field == null)
-                {
-                    Plugin.Log.LogWarning("找不到 ProtoRegistry.itemIconDescs，跳过图标描述清理。");
-                    return;
-                }
-                object dict = field.GetValue(null);
-                MethodInfo remove = dict.GetType().GetMethod("Remove", new Type[] { typeof(int) });
-                if (remove == null)
-                {
-                    Plugin.Log.LogWarning("itemIconDescs 没有 Remove(int)，跳过清理。");
-                    return;
-                }
-                int removed = 0;
-                foreach (int id in registeredItemIds)
-                {
-                    if ((bool)remove.Invoke(dict, new object[] { id }))
-                    {
-                        removed++;
-                    }
-                }
-                Plugin.Log.LogInfo(string.Format("图标描述清理：移除 {0}/{1} 条（避免 IconSet 越界）。", removed, registeredItemIds.Count));
-            }
-            catch (Exception ex)
-            {
-                Plugin.Log.LogWarning("图标描述清理失败（不影响注入）：" + ex.Message);
-            }
+            return IconPrefix + fileStem;
         }
 
-        // ------------------------------------------------------------------ items
-        private static void RegisterMaterials()
+        private static bool HasOwnIcon(string fileStem)
+        {
+            if (string.IsNullOrEmpty(Plugin.ResourcesRoot))
+            {
+                return false;
+            }
+            return File.Exists(Path.Combine(Plugin.ResourcesRoot, "Resources", "icons", fileStem + ".png"));
+        }
+
+        // ================================================================== Awake: 本地化
+        internal static void RegisterLocalization(ModContext mod)
         {
             int ok = 0;
-            foreach (ItemDef def in GeneratedItems.Materials)
+            foreach (TextDef def in GeneratedText.All)
             {
                 try
                 {
-                    ItemProto proto = ProtoRegistry.RegisterItem(
-                        def.Id, def.NameKey, def.DescKey, def.Icon, def.GridIndex, def.Stack, EItemType.Material);
-                    if (proto != null && def.Fluid)
-                    {
-                        proto.IsFluid = true;
-                    }
-                    registeredItemIds.Add(def.Id);
+                    mod.Resources.Text(def.Key, "zh-CN", def.Cn ?? string.Empty);
+                    mod.Resources.Text(def.Key, "en-US", def.En ?? string.Empty);
                     ok++;
                 }
                 catch (Exception ex)
                 {
-                    Plugin.Log.LogError(string.Format("注册材料 {0} 失败：{1}", def.Id, ex));
+                    Plugin.Log.LogError(string.Format("{0} 注册文案 {1} 失败：{2}", Tag, def.Key, ex));
                 }
             }
-            Plugin.Log.LogInfo(string.Format("材料注册完成：{0}/{1}", ok, GeneratedItems.Materials.Length));
+            Plugin.Log.LogInfo(string.Format("{0} DSPCore 本地化注册完成：{1}/{2} 键（zh-CN / en-US；默认回退 zh-CN）", Tag, ok, GeneratedText.All.Length));
+
+            int renamed = 0;
+            foreach (RenameDef def in GeneratedVanilla.Renames)
+            {
+                if (def.Cn == def.OldKey)
+                {
+                    continue;
+                }
+                try
+                {
+                    mod.Resources.Text(def.OldKey, "en-US", def.En);
+                    mod.Resources.Text(def.OldKey, "zh-CN", def.Cn);
+                    renamed++;
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning(string.Format("{0} 原版改名登记失败 {1}：{2}", Tag, def.OldKey, ex.Message));
+                }
+            }
+            Plugin.Log.LogInfo(string.Format("{0} 原版名词条已登记 DSPCore 本地化：{1} 条", Tag, renamed));
         }
 
-        private static void RegisterBuildings()
+        // ================================================================== Data: 新原型
+        internal static void RegisterAll(ProtoPhaseContext ctx)
+        {
+            materialDefs.Clear();
+            materialDefs.AddRange(GeneratedItems.Materials);
+            registeredItemIds.Clear();
+            newRecipeList.Clear();
+            newRecipeList.AddRange(GeneratedRecipes.NewRecipes);
+            editRecipeList.Clear();
+            editRecipeList.AddRange(GeneratedRecipes.Edits);
+            buildingItems.Clear();
+
+            RegisterMaterials(ctx);
+            RegisterBuildings(ctx);
+            RegisterRecipes(ctx);
+            RegisterTechs(ctx);
+        }
+
+        private static void RegisterMaterials(ProtoPhaseContext ctx)
+        {
+            int ok = 0;
+            foreach (ItemDef def in materialDefs)
+            {
+                try
+                {
+                    ItemProtoBuilder b = ctx.CreateItem(StableKey("item", def.Id), def.NameKey, def.Id)
+                        .Description(def.DescKey)
+                        .StackSize(def.Stack)
+                        .Type(EItemType.Material);
+                    b.Proto.IconPath = def.Icon ?? string.Empty;
+                    if (HasOwnIcon("item_" + def.Id))
+                    {
+                        b.Icon(IconPath("item_" + def.Id), def.Icon);
+                    }
+                    b.Configure(delegate(ItemProto p)
+                    {
+                        p.GridIndex = def.GridIndex;
+                        if (def.Fluid)
+                        {
+                            p.IsFluid = true;
+                        }
+                    });
+                    if (b.Id != def.Id)
+                    {
+                        throw new InvalidOperationException("preferred item id " + def.Id + " unavailable, got " + b.Id);
+                    }
+                    registeredItemIds.Add(b.Id);
+                    ok++;
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogError(string.Format("{0} 注册材料 {1} 失败：{2}", Tag, def.Id, ex));
+                }
+            }
+            Plugin.Log.LogInfo(string.Format("{0} 材料注册完成：{1}/{2}", Tag, ok, materialDefs.Count));
+        }
+
+        private static void RegisterBuildings(ProtoPhaseContext ctx)
         {
             int ok = 0;
             foreach (ItemDef def in GeneratedItems.Buildings)
@@ -106,596 +165,460 @@ namespace DSPMechDawn
                     ItemProto srcItem = LDB.items.Select(def.SrcItemId);
                     if (srcItem == null)
                     {
-                        Plugin.Log.LogError(string.Format("建筑 {0} 的克隆源物品 {1} 不存在，跳过。", def.Id, def.SrcItemId));
+                        Plugin.Log.LogError(string.Format("{0} 建筑 {1} 的克隆源物品 {2} 不存在，跳过。", Tag, def.Id, def.SrcItemId));
                         continue;
                     }
-                    ModelProto srcModel = LDB.models.Select(srcItem.ModelIndex);
-                    if (srcModel == null)
+                    ItemProto item;
+                    if (def.ReuseModelId > 0)
                     {
-                        Plugin.Log.LogError(string.Format("建筑 {0} 的克隆源模型 {1} 不存在，跳过。", def.Id, srcItem.ModelIndex));
-                        continue;
-                    }
-
-                    ModelProto model;
-                    bool reuseModel = def.ReuseModelId > 0;
-                    if (reuseModel)
-                    {
-                        // 〔引力弹弓〕共享既有模型（如 2715 → 2311 的模型 72）：不注册新模型、不消耗模型 ID。
-                        // item.ModelIndex 直接指向该模型；prefabDesc 与源建筑是**同一个对象实例**，
-                        // 因此该建筑与源建筑共享能耗/血量/放置规则/尺寸（不能按建筑单独改 desc）。
-                        // 机制依据：原版 2206/2207 蓄电器共用 ModelIndex=46；ItemProto.Preload 只读取模型引用。
-                        model = LDB.models.Select(def.ReuseModelId);
-                        if (model == null)
+                        ModelProto shared = LDB.models.Select(def.ReuseModelId);
+                        if (shared == null)
                         {
-                            Plugin.Log.LogError(string.Format(
-                                "建筑 {0} 要共享的模型 {1} 不存在，跳过。", def.Id, def.ReuseModelId));
+                            Plugin.Log.LogError(string.Format("{0} 建筑 {1} 要共享的模型 {2} 不存在，跳过。", Tag, def.Id, def.ReuseModelId));
                             continue;
                         }
+                        // 共享原版模型的物品：克隆原版 ItemProto 的字段，但不 CloneModel，避免消耗/覆盖原版模型。
+                        ItemProtoBuilder sb = ctx.CloneItem(StableKey("item", def.Id), def.SrcItemId, def.NameKey, def.Id)
+                            .Description(def.DescKey)
+                            .StackSize(def.Stack)
+                            .Type(EItemType.Production);
+                        sb.Proto.IconPath = def.Icon ?? string.Empty;
+                        if (HasOwnIcon("item_" + def.Id))
+                        {
+                            sb.Icon(IconPath("item_" + def.Id), def.Icon);
+                        }
+                        sb.Configure(delegate(ItemProto p)
+                        {
+                            p.ModelIndex = def.ReuseModelId;
+                            p.ModelCount = srcItem.ModelCount;
+                            p.HpMax = srcItem.HpMax;
+                            p.BuildIndex = def.BuildIndex;
+                            p.GridIndex = def.GridIndex;
+                            p.PreTechOverride = def.PreTech;
+                        });
+                        item = sb.Build();
+                        if (sb.Id != def.Id)
+                        {
+                            throw new InvalidOperationException("preferred item id " + def.Id + " unavailable, got " + sb.Id);
+                        }
+                        Plugin.Log.LogInfo(string.Format("{0} 建筑 {1} 共享原版模型 {2}（源物品 {3}；DSPCore CloneItem，无新模型 ID）", Tag, def.Id, def.ReuseModelId, def.SrcItemId));
                     }
                     else
                     {
-                        model = ProtoRegistry.RegisterModel(def.ModelId, srcModel.PrefabPath);
-                        if (model != null)
+                        ItemProtoBuilder bb = ctx.CloneBuilding(StableKey("building", def.Id), def.SrcItemId, def.NameKey, def.Id, def.ModelId)
+                            .Description(def.DescKey)
+                            .StackSize(def.Stack);
+                        bb.Proto.IconPath = def.Icon ?? string.Empty;
+                        if (HasOwnIcon("item_" + def.Id))
                         {
-                            model.HpMax = srcModel.HpMax;
-                            model.HpUpgrade = srcModel.HpUpgrade;
-                            model.HpRecover = srcModel.HpRecover;
-                            model.ObjectType = srcModel.ObjectType;
-                            model.RendererType = srcModel.RendererType;
-                            model.RotSymmetry = srcModel.RotSymmetry;
-                            model.Order = srcModel.Order;
+                            bb.Icon(IconPath("item_" + def.Id), def.Icon);
+                        }
+                        bb.Configure(delegate(ItemProto p)
+                        {
+                            p.BuildIndex = def.BuildIndex;
+                            p.GridIndex = def.GridIndex;
+                            p.PreTechOverride = def.PreTech;
+                        });
+                        item = bb.Build();
+                        if (bb.Id != def.Id || item.ModelIndex != def.ModelId)
+                        {
+                            throw new InvalidOperationException("preferred building/model id unavailable: item=" + bb.Id + " model=" + item.ModelIndex + " expected " + def.Id + "/" + def.ModelId);
                         }
                     }
-
-                    ItemProto item = ProtoRegistry.RegisterItem(
-                        def.Id, def.NameKey, def.DescKey, def.Icon, def.GridIndex, def.Stack, EItemType.Production);
-                    if (model != null && item != null)
-                    {
-                        ProtoRegistry.AddModelToItemProto(model, item, new int[1] { 1 }, def.BuildIndex);
-                        item.PreTechOverride = def.PreTech;
-                        if (reuseModel)
-                        {
-                            // 共享模型时模型级 HP 已随模型继承；ItemProto.HpMax 补一份与源物品一致，避免 UI/tip 读到 0。
-                            item.HpMax = srcItem.HpMax;
-                            Plugin.Log.LogInfo(string.Format(
-                                "建筑 {0} 共享模型 {1}（源物品 {2}，ModelIndex={3}，BuildIndex={4}，prefabDesc 与源建筑同实例）",
-                                def.Id, def.ReuseModelId, def.SrcItemId, item.ModelIndex, def.BuildIndex));
-                        }
-                        buildingItems.Add(item);
-                        registeredItemIds.Add(item.ID);
-                        ok++;
-                    }
+                    buildingItems.Add(item);
+                    registeredItemIds.Add(item.ID);
+                    ok++;
                 }
                 catch (Exception ex)
                 {
-                    Plugin.Log.LogError(string.Format("注册建筑 {0} 失败：{1}", def.Id, ex));
+                    Plugin.Log.LogError(string.Format("{0} 注册建筑 {1} 失败：{2}", Tag, def.Id, ex));
                 }
             }
-            Plugin.Log.LogInfo(string.Format("建筑注册完成：{0}/{1}（新建模型 700–709；2715 引力弹弓共享原版模型 72，不占模型 ID；其中 {2} 个为〔0.4.0〕旧档兼容壳 BuildIndex=0）", ok, GeneratedItems.Buildings.Length, ShellCount()));
+            int shells = 0;
+            foreach (ItemDef def in GeneratedItems.Buildings)
+            {
+                if (def.LegacyShell) shells++;
+            }
+            Plugin.Log.LogInfo(string.Format("{0} 建筑注册完成：{1}/{2}（DSPCore CloneBuilding 深克隆模型；2715 共享原版模型 72；旧档兼容壳 {3} 个）", Tag, ok, GeneratedItems.Buildings.Length, shells));
         }
 
-        // ------------------------------------------------------------------ recipes
-        private static void RegisterRecipes()
+        private static void RegisterRecipes(ProtoPhaseContext ctx)
         {
-            int okNew = 0;
-            int mappedCount = 0;
-            Plugin.Log.LogInfo("配方 ID：数据文件直接使用 8001–8213（<12000 满足 IconSet，<32767 满足存档/蓝图 short；0.4.1 起取消运行期映射）");
-            foreach (RecipeDef def in GeneratedRecipes.NewRecipes)
+            int ok = 0;
+            foreach (RecipeDef def in newRecipeList)
             {
                 try
                 {
                     ERecipeType type = (ERecipeType)(byte)def.Type;
-                    int runtimeId = def.Id;
-                    if (runtimeId != def.Id)
+                    RecipeProtoBuilder rb = ctx.CreateRecipe(StableKey("recipe", def.Id), type, def.Time, def.NameKey, def.Id);
+                    RecipeProto p = rb.Proto;
+                    p.Type = type;
+                    p.TimeSpend = Math.Max(1, def.Time);
+                    p.Items = (int[])def.In.Clone();
+                    p.ItemCounts = (int[])def.InCount.Clone();
+                    p.Results = (int[])def.Out.Clone();
+                    p.ResultCounts = (int[])def.OutCount.Clone();
+                    p.Handcraft = def.Handcraft;
+                    p.Explicit = true;
+                    p.Name = def.NameKey;
+                    p.name = def.NameKey;
+                    p.Description = "MechDawn_Recipe_" + def.Id + "_Desc";
+                    p.GridIndex = def.GridIndex;
+                    p.IconPath = string.Empty;
+                    if (rb.Id != def.Id)
                     {
-                        mappedCount++;
-                        // 只在注册前做一次冲突检查：目标 ID 已被原版/其它 MOD 占用时必须醒目标记（理论不会命中）。
-                        if (LDB.recipes.Select(runtimeId) != null)
-                        {
-                            Plugin.Log.LogError(string.Format(
-                                "[配方ID映射] 运行期 ID {0}（文档 {1}）已被占用，将覆盖注册；请检查其它 MOD 的配方号段。",
-                                runtimeId, def.Id));
-                        }
+                        throw new InvalidOperationException("preferred recipe id " + def.Id + " unavailable, got " + rb.Id);
                     }
-                    RecipeProto proto = ProtoRegistry.RegisterRecipe(
-                        runtimeId, type, def.Time, def.In, def.InCount, def.Out, def.OutCount,
-                        string.Empty, def.Tech, def.GridIndex, def.NameKey, string.Empty);
-                    if (proto != null)
-                    {
-                        proto.Handcraft = def.Handcraft;
-                        proto.Explicit = true;
-                        // 0.8.5：配方选择器/提示统一读取配方自己的名称与描述，而不是产物物品的。
-                        proto.Name = def.NameKey;
-                        proto.Description = "MechDawn_Recipe_" + def.Id + "_Desc";
-                        proto.RefreshTranslation();
-                        okNew++;
-                    }
-                    newRecipeList.Add(def);
+                    ok++;
                 }
                 catch (Exception ex)
                 {
-                    Plugin.Log.LogError(string.Format("注册配方 {0} 失败：{1}", def.Id, ex));
+                    Plugin.Log.LogError(string.Format("{0} 注册配方 {1} 失败：{2}", Tag, def.Id, ex));
                 }
             }
-            Plugin.Log.LogInfo(string.Format("[配方ID映射] 已映射 {0} 条配方（文档 ID → 运行期 ID）", mappedCount));
-
-            int okEdit = 0;
-            foreach (RecipeEditDef def in GeneratedRecipes.Edits)
-            {
-                try
-                {
-                    ERecipeType type = (ERecipeType)(byte)def.Type;
-                    ProtoRegistry.EditRecipe(
-                        def.Id, type, def.Time, def.In, def.InCount, def.Out, def.OutCount, string.Empty);
-                    RecipeProto edited = LDB.recipes != null ? LDB.recipes.Select(def.Id) : null;
-                    if (edited != null)
-                    {
-                        edited.Explicit = true;
-                        edited.Name = "MechDawn_Recipe_Edit_" + def.Id + "_Name";
-                        edited.Description = "MechDawn_Recipe_Edit_" + def.Id + "_Desc";
-                        edited.RefreshTranslation();
-                    }
-                    editRecipeList.Add(def);
-                    okEdit++;
-                }
-                catch (Exception ex)
-                {
-                    Plugin.Log.LogError(string.Format("编辑原版配方 {0} 失败：{1}", def.Id, ex));
-                }
-            }
-
-            Plugin.Log.LogInfo(string.Format("配方注册完成：新增 {0}/{1}，原版编辑 {2}/{3}",
-                okNew, GeneratedRecipes.NewRecipes.Length, okEdit, GeneratedRecipes.Edits.Length));
+            Plugin.Log.LogInfo(string.Format("{0} 配方注册完成：新增 {1}/{2}（DSPCore 原生多产物/宽输入投影；本 MOD 不再依赖 DSP-RecipeSlots）", Tag, ok, newRecipeList.Count));
         }
 
-
-        /// <summary>本地化键注册完成后重新翻译配方名称/描述（否则先 Refresh 会拿到空串）。</summary>
-        private static void RefreshRecipeTranslations()
-        {
-            try
-            {
-                if (LDB.recipes == null || LDB.recipes.dataArray == null)
-                {
-                    return;
-                }
-                int n = 0;
-                for (int i = 0; i < LDB.recipes.dataArray.Length; i++)
-                {
-                    RecipeProto proto = LDB.recipes.dataArray[i];
-                    if (proto == null || string.IsNullOrEmpty(proto.Name) && string.IsNullOrEmpty(proto.Description))
-                    {
-                        continue;
-                    }
-                    proto.RefreshTranslation();
-                    n++;
-                }
-                Plugin.Log.LogInfo("[配方文案] 已重新翻译 " + n + " 条配方名称/描述。");
-            }
-            catch (Exception ex)
-            {
-                Plugin.Log.LogWarning("[配方文案] 重新翻译失败（不影响注册）：" + ex.Message);
-            }
-        }
-
-        // ------------------------------------------------------------------ techs
-        private static void RegisterTechs()
+        private static void RegisterTechs(ProtoPhaseContext ctx)
         {
             int ok = 0;
             foreach (TechDef def in GeneratedTechs.All)
             {
                 try
                 {
-                    TechProto proto = ProtoRegistry.RegisterTech(
-                        def.Id, def.NameKey, def.DescKey, def.ConclusionKey, def.Icon,
-                        def.Pre, def.Items, def.ItemPoints, def.HashNeeded, def.Unlock,
-                        new Vector2(def.X, def.Y));
-                    if (proto != null)
+                    TechProtoBuilder tb = ctx.CreateTech(StableKey("tech", def.Id), def.NameKey, def.HashNeeded, def.Id);
+                    tb.Description(def.DescKey, def.ConclusionKey);
+                    tb.Proto.IconPath = def.Icon ?? string.Empty;
+                    if (HasOwnIcon("tech_" + def.Id))
                     {
-                        proto.IsHiddenTech = def.Hidden;
-                        proto.IsLabTech = def.LabTech;
-                        if (def.Pre != null)
-                        {
-                            proto.PreTechs = def.Pre;
-                            proto.PreTechsImplicit = new int[0];
-                        }
-                        ok++;
+                        tb.Icon(IconPath("tech_" + def.Id), def.Icon);
                     }
-                    techList.Add(def);
-                }
-                catch (Exception ex)
-                {
-                    Plugin.Log.LogError(string.Format("注册科技 {0} 失败：{1}", def.Id, ex));
-                }
-            }
-            Plugin.Log.LogInfo(string.Format("科技注册完成：{0}/{1}", ok, GeneratedTechs.All.Length));
-        }
-
-        // ------------------------------------------------------------------ localization
-        private static void RegisterLocalization()
-        {
-            int ok = 0;
-            foreach (TextDef def in GeneratedText.All)
-            {
-                try
-                {
-                    LocalizationModule.RegisterTranslation(def.Key, def.En, def.Cn, string.Empty);
+                    TechProto p = tb.Proto;
+                    p.PreTechs = def.Pre != null ? (int[])def.Pre.Clone() : new int[0];
+                    p.PreTechsImplicit = new int[0];
+                    p.Items = def.Items != null ? (int[])def.Items.Clone() : new int[0];
+                    p.ItemPoints = def.ItemPoints != null ? (int[])def.ItemPoints.Clone() : new int[0];
+                    p.UnlockRecipes = def.Unlock != null ? (int[])def.Unlock.Clone() : new int[0];
+                    p.HashNeeded = def.HashNeeded;
+                    p.Position = new Vector2(def.X, def.Y);
+                    p.IsHiddenTech = def.Hidden;
+                    p.IsLabTech = def.LabTech;
+                    p.Published = true;
+                    if (tb.Id != def.Id)
+                    {
+                        throw new InvalidOperationException("preferred tech id " + def.Id + " unavailable, got " + tb.Id);
+                    }
                     ok++;
                 }
                 catch (Exception ex)
                 {
-                    Plugin.Log.LogError(string.Format("注册文案 {0} 失败：{1}", def.Key, ex));
+                    Plugin.Log.LogError(string.Format("{0} 注册科技 {1} 失败：{2}", Tag, def.Id, ex));
                 }
             }
-            Plugin.Log.LogInfo(string.Format("文案注册完成：{0}/{1}", ok, GeneratedText.All.Length));
+            Plugin.Log.LogInfo(string.Format("{0} 科技注册完成：{1}/{2}", Tag, ok, GeneratedTechs.All.Length));
         }
 
-        private static void RenameVanillaItems()
+        // ================================================================== DataFinalFixes: 旧数据改造与收尾
+        internal static void FinalizeData(ProtoPhaseContext ctx)
         {
-            int ok = 0;
-            foreach (RenameDef def in GeneratedVanilla.Renames)
+            if (finalFixesApplied)
             {
-                if (def.Cn == def.OldKey)
-                {
-                    continue;
-                }
-                try
-                {
-                    LocalizationModule.EditTranslation(def.OldKey, def.En, def.Cn, string.Empty);
-                    ok++;
-                }
-                catch (Exception ex)
-                {
-                    Plugin.Log.LogError(string.Format("改名 {0}→{1} 失败：{2}", def.OldKey, def.Cn, ex));
-                }
+                return;
             }
-            Plugin.Log.LogInfo(string.Format("原版物品改名完成：{0}/{2}（{1}）", ok, RenameSummary(), GeneratedVanilla.Renames.Length));
+            try { ApplyRecipeEdits(); }
+            catch (Exception ex) { Plugin.Log.LogError(Tag + " 原版配方编辑失败：" + ex); }
+            try { ApplyRecipeFlags(); }
+            catch (Exception ex) { Plugin.Log.LogError(Tag + " 回填配方标志失败：" + ex); }
+            try { DisableVanillaRecipes(); }
+            catch (Exception ex) { Plugin.Log.LogError(Tag + " 停用原版配方失败：" + ex); }
+            try { DisableRetiredModRecipes(); }
+            catch (Exception ex) { Plugin.Log.LogError(Tag + " 停用被取代的 MOD 配方失败：" + ex); }
+            try { RewireCoilIndustryRecipes(); }
+            catch (Exception ex) { Plugin.Log.LogError(Tag + " 磁线圈工业解锁迁移失败：" + ex); }
+            try { AppendRecipeUnlocksToTechs(); }
+            catch (Exception ex) { Plugin.Log.LogError(Tag + " 科技解锁清单闭环失败：" + ex); }
+            try { VanillaItemCompat.Apply(); }
+            catch (Exception ex) { Plugin.Log.LogError(Tag + " 陨铁/原版物品语义补全失败：" + ex); }
+            try { RepairModItemMaincraft(false); }
+            catch (Exception ex) { Plugin.Log.LogError(Tag + " maincraft 重指失败：" + ex); }
+
+            // 编辑器写回的数据最后由 DSPCore 适配器落格，保持编辑器为最高权威。
+            try { ApplyEditorOverrides(); }
+            catch (Exception ex) { Plugin.Log.LogError(Tag + " 应用 GeneratedEditorOverrides 失败：" + ex); }
+
+            try { ReportCounts(); }
+            catch (Exception ex) { Plugin.Log.LogWarning(Tag + " 统计输出失败：" + ex.Message); }
+
+            finalFixesApplied = true;
+            Plugin.Log.LogInfo(Tag + " DSPCore DataFinalFixes 完成；随后由 DSPCore 重建派生缓存，再进入 DataPostLoad 执行依赖 prefabDesc 的玩法收尾。");
         }
 
-        private static string RenameSummary()
+        /// <summary>DSPCore.DataPostLoad：缓存已重建完成，做图标/主配方落地并启动开发用自动读档。</summary>
+        internal static void PostLoad(ProtoPhaseContext ctx)
         {
-            string s = string.Empty;
-            foreach (RenameDef def in GeneratedVanilla.Renames)
+            if (postLoadApplied)
             {
-                if (def.Cn != def.OldKey)
-                {
-                    s += (s.Length == 0 ? string.Empty : "，") + def.OldKey + "→" + def.Cn;
-                }
+                return;
             }
-            return s;
+            // DSPCore 此时已重建派生缓存：ItemProto.prefabDesc / PrefabDescByModelIndex 均已就绪。
+            // 各玩法的数据收尾（元素熔炉、物质重组炉、质量驱动器、无人机采矿基站、电力设施等）必须在此时执行。
+            try { ApplyBuildingRecipeTypes(); }
+            catch (Exception ex) { Plugin.Log.LogError(Tag + " 写入建筑配方类型失败：" + ex); }
+            FeatureRegistry.OnLoadingFinished();
+            try
+            {
+                RepairModItemMaincraft(true);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning(Tag + " PostLoad maincraft 修正失败：" + ex.Message);
+            }
+            try
+            {
+                // DSPCore 已处理挂载图标；此调用补齐原版复用项（1011 陨铁等）、矿脉及特殊图标并统一覆盖最终实例。
+                CustomIcons.ApplyAll();
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError(Tag + " 自定义图标落地失败：" + ex);
+            }
+            try { TechCacheSync.NormalizeAfterLoad(); }
+            catch (Exception ex) { Plugin.Log.LogWarning(Tag + " PostLoad 科技缓存核对失败：" + ex.Message); }
+            postLoadApplied = true;
+            Plugin.Log.LogInfo(Tag + " DSPCore DataPostLoad 完成：特性收尾、科技关系、图标与 maincraft 已全部落地。");
+            try { DevAutoLoad.Arm(); }
+            catch (Exception ex) { Plugin.Log.LogWarning(Tag + " DevAutoLoad.Arm 失败：" + ex.Message); }
         }
 
-        // ------------------------------------------------------------------ post-load fixes
-        private static bool postEditsApplied;
-        private static bool postLoadReached;
-
-        /// <summary>LDB 是否已完成「EditProto 之后」的收尾（此时前置 MOD 的 proto 也才真正可用）。</summary>
-        internal static bool PostEditsApplied
-        {
-            get { return postEditsApplied; }
-        }
-
-        /// <summary>§9.1 停用的原版配方 ID（可燃冰→石墨烯；〔0.6.0〕#14 追加 4 条稀有矿高效配方 29/35/69/100）。</summary>
-        private static readonly int[] DisabledVanillaRecipes = new int[] { 32, 29, 35, 69, 100 };
-
-        /// <summary>
-        /// v1.12 P1/P2 被新链取代、需要停用的本 MOD 配方（GridIndex=0 + Handcraft=false，原型保留以兼容旧档）。
-        /// 〔0.5.1〕8003（烧结矿）连同物品 45003/6102 已彻底删除，故从清单移除。
-        /// </summary>
-        private static readonly int[] RetiredModRecipes = new int[] { 8002, 8035, 8037, 8042 };
-
-        /// <summary>§16.1/§17.1：改由 1981 磁线圈工业解锁的 9 条原版配方（7/8/10/12/48/56/64/105/125；9 仍在蓝糖）。</summary>
-        private static readonly int[] CoilIndustryRecipes = new int[] { 7, 8, 10, 12, 48, 56, 64, 105, 125 };
-
-        /// <summary>
-        /// LDBTool 的 VFPreloadPostPatch 顺序是：PostAddDataAction（我们在这里收到 onLoadingFinished）
-        /// → AddProtos(PostToAdd) → EditDataAction（CommonAPI 的 EditProto 用 CopyPropsTo 覆盖原版配方）。
-        /// 所以 onLoadingFinished 里写原版配方的标志会被 EditProto 覆盖回去，必须在 EditProto 之后再写一次。
-        /// Plugin.Update 每帧调用本方法，直到成功为止（此时 prefabDesc 也已就绪）。
-        /// </summary>
+        // 兼容旧 Plugin.Update/EditorFeature.Tick 的只读状态入口。
         internal static void TryApplyPostEdits()
         {
-            if (postEditsApplied)
-            {
-                return;
-            }
-            if (LDB.recipes == null || LDB.recipes.dataArray.Length == 0 || LDB.items == null || LDB.items.dataArray.Length == 0)
-            {
-                return;
-            }
-
-            // 主菜单阶段 LDB 可能只是半初始化的空壳（Select 返回 null 且大量刷警告），
-            // 只有 onLoadingFinished（LDBTool Post Loading 时）之后才是真正可用的数据。
-            // 用"能否查到自己的第一条配方"作为就绪探针，不满足就静默等待下一帧。
-            if (!postLoadReached || newRecipeList.Count == 0 || LDB.recipes.Select(newRecipeList[0].Id) == null)
-            {
-                return;
-            }
-
-            try
-            {
-                ApplyRecipeFlags(false);
-            }
-            catch (Exception ex)
-            {
-                Plugin.Log.LogError("EditProto 之后回填配方标志失败：" + ex);
-                return;
-            }
-
-            int buildingApplied = 0;
-            try
-            {
-                buildingApplied = ApplyBuildingRecipeTypes(false);
-            }
-            catch (Exception ex3)
-            {
-                Plugin.Log.LogError("EditProto 之后回填建筑配方类型失败：" + ex3);
-            }
-
-            try
-            {
-                DisableVanillaRecipes(false);
-            }
-            catch (Exception ex4)
-            {
-                Plugin.Log.LogError("停用原版配方失败：" + ex4);
-            }
-
-            try
-            {
-                RewireCoilIndustryRecipes(false);
-            }
-            catch (Exception ex5)
-            {
-                Plugin.Log.LogError("磁线圈工业改到 1981 失败：" + ex5);
-            }
-
-            // 〔0.14.0〕这里原先在 EditProto 之后再写一次 ApplyVanillaGridMoves / ApplyVanillaGridFixups
-            // （防 CommonAPI 把 57/63 等的 GridIndex 冲掉）。配方 GridIndex 固化已整体迁入
-            // EditorCarrier/GeneratedEditorOverrides.cs，由 CarrierLoader 在 LDBTool 收尾后统一落格，
-            // 不再保留任何 MOD 侧的 GridIndex 固化代码。
-
-            // v1.12：1011 改名陨铁后，燃料/矿簇/图标等原版语义必须一起改造（EditProto 之后才稳定）。
-            try
-            {
-                VanillaItemCompat.Apply();
-            }
-            catch (Exception ex6)
-            {
-                Plugin.Log.LogError("原版物品语义补全（陨铁改造）失败：" + ex6);
-            }
-
-            // 〔0.4.1〕文案落地：CommonAPI/LDBTool 注入的 proto 不会走引擎的 Preload，
-            // 因此 `name/desc` 一直停在本地化键上（0.4.0 实机：物品/科技名全是 MechDawn_*_Name，矿名停在原版）。
-            // 必须在 VanillaItemCompat 之后（它先把新译文写进当前语言串表）。
-            try
-            {
-                ProtoLocalization.Apply();
-            }
-            catch (Exception ex9)
-            {
-                Plugin.Log.LogError("文案落地失败：" + ex9);
-            }
-
-            // 〔0.5.1〕幽灵物品：maincraft 重指到有效配方（幂等；只处理本 MOD 材料）。
-            try
-            {
-                RepairModItemMaincraft(false);
-            }
-            catch (Exception ex13)
-            {
-                Plugin.Log.LogError("[0.5.1] maincraft 重指失败：" + ex13);
-            }
-
-            // prefabDesc 还没加载出来时留到下一帧再试（正常在 PostAdd 内就已加载）。
-            // 〔0.4.0〕4 座建筑删除后只剩 2705 一处会写类型（applied 由 &gt;=5 改为 &gt;=1），
-            // 否则收尾阶段永远不会置 postEditsApplied，前置检查与 DevAutoLoad 都会卡住。
-            if (buildingApplied < 1)
-            {
-                return;
-            }
-            postEditsApplied = true;
         }
 
-        internal static void OnLoadingFinished()
+        private static void ApplyRecipeEdits()
         {
-            postLoadReached = true;
-            try
+            int ok = 0;
+            foreach (RecipeEditDef def in editRecipeList)
             {
-                ApplyRecipeFlags();
+                RecipeProto p = LDB.recipes != null ? LDB.recipes.Select(def.Id) : null;
+                if (p == null)
+                {
+                    Plugin.Log.LogWarning(string.Format("{0} 找不到要编辑的原版配方 {1}", Tag, def.Id));
+                    continue;
+                }
+                p.Type = (ERecipeType)(byte)def.Type;
+                p.TimeSpend = Math.Max(1, def.Time);
+                p.Items = (int[])def.In.Clone();
+                p.ItemCounts = (int[])def.InCount.Clone();
+                p.Results = (int[])def.Out.Clone();
+                p.ResultCounts = (int[])def.OutCount.Clone();
+                p.Handcraft = def.Handcraft;
+                p.Explicit = true;
+                p.Name = "MechDawn_Recipe_Edit_" + def.Id + "_Name";
+                p.Description = "MechDawn_Recipe_Edit_" + def.Id + "_Desc";
+                if (def.GridIndex > 0)
+                {
+                    p.GridIndex = def.GridIndex;
+                }
+                try { p.RefreshTranslation(); }
+                catch { }
+                ok++;
             }
-            catch (Exception ex)
-            {
-                Plugin.Log.LogError("收尾阶段修正配方标志失败：" + ex);
-            }
-
-            try
-            {
-                ApplyBuildingRecipeTypes();
-            }
-            catch (Exception ex3)
-            {
-                Plugin.Log.LogError("收尾阶段修正建筑配方类型失败：" + ex3);
-            }
-
-            try
-            {
-                DisableVanillaRecipes();
-            }
-            catch (Exception ex4)
-            {
-                Plugin.Log.LogError("收尾阶段停用原版配方失败：" + ex4);
-            }
-
-            // v1.12：被新链取代的 4 条本 MOD 配方（8002/8035/8037/8042）同样要在收尾阶段停用。
-            try
-            {
-                DisableRetiredModRecipes();
-            }
-            catch (Exception ex5)
-            {
-                Plugin.Log.LogError("收尾阶段停用被取代的本 MOD 配方失败：" + ex5);
-            }
-
-            try
-            {
-                RewireCoilIndustryRecipes();
-            }
-            catch (Exception ex6)
-            {
-                Plugin.Log.LogError("收尾阶段磁线圈工业改到 1981 失败：" + ex6);
-            }
-
-            // 〔0.14.0〕配方 GridIndex 固化（原 0.4.0 冶炼移页 / 0.4.1 撞格还原 / 0.8.5 recipes.csv 文档）
-            // 已全部迁入 EditorCarrier/GeneratedEditorOverrides.cs，本方法不再写任何配方格位。
-            // 权威顺序：编辑器（editor-config.json）> 固化表；最终由 CarrierLoader 统一应用到 LDB。
-
-            // M1/M2/M3：配方行写了 Tech，但科技行的 UnlockRecipes 必须同步收进该配方，
-            // 否则新档研发完科技后配方仍锁定（运行期只认 TechProto.UnlockRecipes）。
-            try
-            {
-                AppendRecipeUnlocksToTechs();
-            }
-            catch (Exception ex7)
-            {
-                Plugin.Log.LogError("收尾阶段补全科技解锁清单失败：" + ex7);
-            }
-
-            // 〔0.5.1〕幽灵物品清理：停用配方会留下来 maincraft，导致 UI「该版本尚未加入」。
-            // 必须在 AppendRecipeUnlocksToTechs 之后（FindPreTech 依赖科技 UnlockRecipes 已收尾）。
-            try
-            {
-                RepairModItemMaincraft();
-            }
-            catch (Exception ex13)
-            {
-                Plugin.Log.LogError("[0.5.1] 收尾阶段 maincraft 重指失败：" + ex13);
-            }
-
-            // 〔0.4.1〕收尾阶段再兜底一次文案落地：此时 EditProto / 格位还原都已定型，
-            // 名字键一定能翻出当前语言文本（`.Applied` 幂等，重复调用无成本）。
-            try
-            {
-                ProtoLocalization.Apply();
-            }
-            catch (Exception ex10)
-            {
-                Plugin.Log.LogError("收尾阶段文案落地失败：" + ex10);
-            }
-
-            try
-            {
-                ReportCounts();
-            }
-            catch (Exception ex2)
-            {
-                Plugin.Log.LogWarning("统计输出失败（不影响功能）：" + ex2.Message);
-            }
-
-            DevAutoLoad.Arm();
+            Plugin.Log.LogInfo(string.Format("{0} 原版配方编辑完成：{1}/{2}", Tag, ok, editRecipeList.Count));
         }
 
-        /// <summary>
-        /// 建筑克隆的是原版同尺寸机器，克隆源只决定外观/接口/耗电基准，
-        /// 具体"能装哪类配方"由 prefabDesc.assemblerRecipeType 决定。
-        /// 〔0.4.0〕2701–2704 已删除（仅保留旧档兼容壳，BuildIndex=0、不再返回类型），
-        /// 原专属类型 22/23/24/25 一并撤销，配方改回原版类型（制造/冶炼/化工）；
-        /// 2705 物质重组炉仍走 21；元素熔炉(2713) 的 20 只在装了 furnace 特性时才写，不在这里写。
-        /// </summary>
-        /// <summary>
-        /// §9.1：1011 可燃冰改名为「陨铁」并作为新矿脉产物，原版「可燃冰→石墨烯」配方必须停用，
-        /// 否则玩家会拿陨铁炼石墨烯。停用不断链：原版 31（高能石墨→石墨烯）保底。
-        /// 做法：GridIndex 置 0（配方选择器跳过 GridIndex &lt; 1101 的配方）、Handcraft=false。
-        /// </summary>
-        private static void DisableVanillaRecipes(bool verbose = true)
+        private static void ApplyRecipeFlags()
         {
+            foreach (RecipeDef def in newRecipeList)
+            {
+                RecipeProto p = LDB.recipes != null ? LDB.recipes.Select(def.Id) : null;
+                if (p == null)
+                {
+                    Plugin.Log.LogWarning(string.Format("{0} 最终回填找不到新配方 {1}", Tag, def.Id));
+                    continue;
+                }
+                p.Handcraft = def.Handcraft;
+                p.Type = (ERecipeType)(byte)def.Type;
+            }
+        }
+
+        private static void ApplyBuildingRecipeTypes()
+        {
+            // 2705 物质重组炉为自定义类型 21；2713 元素熔炉由 ElementFurnace 特性写入 20。
+            foreach (ItemDef def in GeneratedItems.Buildings)
+            {
+                int recipeType = def.DocId == 2705 ? 21 : 0;
+                if (recipeType <= 0)
+                {
+                    continue;
+                }
+                ERecipeType type = (ERecipeType)(byte)recipeType;
+                ItemProto item = LDB.items.Select(def.Id);
+                if (item != null && item.prefabDesc != null)
+                {
+                    item.prefabDesc.assemblerRecipeType = type;
+                }
+                int modelId = def.ReuseModelId > 0 ? def.ReuseModelId : def.ModelId;
+                ModelProto model = LDB.models.Select(modelId);
+                if (model != null && model.prefabDesc != null)
+                {
+                    model.prefabDesc.assemblerRecipeType = type;
+                }
+            }
+            ItemProto p2705 = LDB.items.Select(2705);
+            Plugin.Log.LogInfo(string.Format("{0} 建筑配方类型（DSPCore 重建后）：2705={1}（2701–2704 兼容壳不分配；2713 由元素熔炉特性接管）", Tag, p2705 != null && p2705.prefabDesc != null ? p2705.prefabDesc.assemblerRecipeType.ToString() : "missing"));
+        }
+
+        private static void DisableVanillaRecipes()
+        {
+            int n = 0;
             foreach (int id in DisabledVanillaRecipes)
             {
-                RecipeProto proto = LDB.recipes.Select(id);
+                RecipeProto proto = LDB.recipes != null ? LDB.recipes.Select(id) : null;
                 if (proto == null)
                 {
-                    if (verbose)
-                    {
-                        Plugin.Log.LogWarning("[原版改造] 找不到要停用的配方 " + id);
-                    }
-                    continue;
-                }
-                if (proto.GridIndex == 0 && !proto.Handcraft)
-                {
+                    Plugin.Log.LogWarning(Tag + " 找不到要停用的原版配方 " + id);
                     continue;
                 }
                 proto.GridIndex = 0;
                 proto.Handcraft = false;
                 proto.Explicit = false;
-                if (verbose)
-                {
-                    Plugin.Log.LogInfo("[原版改造] 停用配方 " + id + "（" + proto.Name + "）：GridIndex=0、Handcraft=false");
-                }
+                n++;
             }
-            if (verbose)
-            {
-                Plugin.Log.LogInfo("[原版改造] 停用原版配方完成：" + DisabledVanillaRecipes.Length + " 条");
-            }
+            Plugin.Log.LogInfo(string.Format("{0} 原版高效配方停用完成：{1}/{2}", Tag, n, DisabledVanillaRecipes.Length));
         }
 
-        /// <summary>
-        /// §16.1 / §17.1：9 条原版「磁线圈/电路板」系配方从原版科技搬到 1981 磁线圈工业。
-        /// 原版科技（实测 1001/1002/1101/1401/1412/1801/1805）的 UnlockRecipes 里必须移除它们，
-        /// 否则老科技仍会解锁 →「只在 1981」的验收不成立。
-        /// （配方 9 电磁矩阵按 v1.11 总表备注仍由蓝糖解锁，不在本清单，见 DEVLOG 口径说明。）
-        /// </summary>
-        /// <summary>
-        /// v1.12：被新链取代的 4 条本 MOD 配方（8002/8035/8037/8042）停用通道。
-        /// 〔0.5.1〕8003 与物品 6102 已彻底删除，不再在本清单里。
-        /// 与停用原版配方同口径：GridIndex=0 + Handcraft=false + Explicit=false，原型保留（旧档引用的配方 ID 不会炸）。
-        /// </summary>
         private static void DisableRetiredModRecipes()
         {
-            int retired = 0;
-            foreach (int docId in RetiredModRecipes)
+            int n = 0;
+            foreach (int id in RetiredModRecipes)
             {
-                int runtimeId;
-                try
-                {
-                    runtimeId = docId;
-                }
-                catch (Exception ex)
-                {
-                    Plugin.Log.LogWarning("[v1.12] 停用配方 " + docId + " 映射失败：" + ex.Message);
-                    continue;
-                }
-                RecipeProto proto = LDB.recipes.Select(runtimeId);
+                RecipeProto proto = LDB.recipes != null ? LDB.recipes.Select(id) : null;
                 if (proto == null)
                 {
-                    Plugin.Log.LogWarning("[v1.12] 找不到要停用的配方 " + docId + "（运行期 " + runtimeId + "）");
+                    Plugin.Log.LogWarning(Tag + " 找不到要停用的 MOD 旧配方 " + id);
                     continue;
                 }
                 proto.GridIndex = 0;
                 proto.Handcraft = false;
                 proto.Explicit = false;
-                retired++;
-                Plugin.Log.LogInfo(string.Format("[v1.12] 停用配方 {0}（{1}，运行期 {2}）：被新链取代，GridIndex=0、Handcraft=false", docId, proto.Name, runtimeId));
+                n++;
             }
-            Plugin.Log.LogInfo(string.Format("[v1.12] 停用被取代配方完成：{0}/{1}", retired, RetiredModRecipes.Length));
+            Plugin.Log.LogInfo(string.Format("{0} 被取代的 MOD 配方停用完成：{1}/{2}", Tag, n, RetiredModRecipes.Length));
         }
 
-        /// <summary>
-        /// 〔0.5.1〕幽灵物品清理：把本 MOD 材料物品的 `maincraft` 从「停用 / 无有效格位」配方重指到有效配方。
-        ///
-        /// 根因：引擎 `ItemProto.FindRecipes()` 只按产出顺序挑 maincraft，配方被停用（GridIndex=0）后
-        /// maincraft 仍指向旧配方；`FindPreTech()` 在科技 UnlockRecipes 里找不到它 ⇒ `missingTech=true`，
-        /// UI 显示「制造于 冶炼设备 / 该版本尚未加入」。
-        ///
-        /// 规则（Lead 0.5.1 口径）：
-        ///  - maincraft 属于 `RetiredModRecipes` 或 `GridIndex&lt;1101` → 从 `LDB.recipes.dataArray` 里找
-        ///    **第一条有效**配方（非停用、GridIndex≥1101、Results 含该物品），设 maincraft/maincraftProductCount
-        ///    后调用 public `FindPreTech()`；
-        ///  - 找不到有效配方（如 1002 单质铜 / 6180 黄铜矿 = 矿脉来源）→ `maincraft=null; missingTech=false; preTech=null`
-        ///    （避免拼出「该版本尚未加入」）；
-        ///  - 幂等；只处理本 MOD 材料（`GeneratedItems.Materials`）。
-        /// 注：`FindRecipes()` 缓存的 `item.recipes` 列表可能仍含停用配方，但物品详情/制造于用的是 maincraft，
-        /// 本修复足够；若后续发现引擎别处用 recipes 列表展示，再单独立项。
-        /// </summary>
-        private static void RepairModItemMaincraft(bool verbose = true)
+        private static void RewireCoilIndustryRecipes()
+        {
+            int removed = 0;
+            for (int i = 0; i < LDB.techs.dataArray.Length; i++)
+            {
+                TechProto tech = LDB.techs.dataArray[i];
+                if (tech == null || tech.UnlockRecipes == null || tech.UnlockRecipes.Length == 0 || tech.ID == 1981)
+                {
+                    continue;
+                }
+                List<int> kept = new List<int>(tech.UnlockRecipes.Length);
+                bool changed = false;
+                foreach (int rid in tech.UnlockRecipes)
+                {
+                    if (Array.IndexOf(CoilIndustryRecipes, rid) >= 0)
+                    {
+                        changed = true;
+                        removed++;
+                    }
+                    else
+                    {
+                        kept.Add(rid);
+                    }
+                }
+                if (changed)
+                {
+                    TechCacheSync.SetUnlockRecipes(tech, kept.ToArray());
+                }
+            }
+            int added = 0;
+            TechProto home = LDB.techs.Select(1981);
+            if (home != null)
+            {
+                List<int> merged = new List<int>(home.UnlockRecipes ?? new int[0]);
+                foreach (int rid in CoilIndustryRecipes)
+                {
+                    if (!merged.Contains(rid))
+                    {
+                        merged.Add(rid);
+                        added++;
+                    }
+                }
+                if (added > 0)
+                {
+                    TechCacheSync.SetUnlockRecipes(home, merged.ToArray());
+                }
+                foreach (int rid in CoilIndustryRecipes)
+                {
+                    RecipeProto rp = LDB.recipes.Select(rid);
+                    if (rp != null)
+                    {
+                        rp.preTech = home;
+                    }
+                }
+            }
+            Plugin.Log.LogInfo(string.Format("{0} 磁线圈工业改到 1981 完成：从原版科技移除 {1} 条、向 1981 补 {2} 条", Tag, removed, added));
+        }
+
+        private static void AppendRecipeUnlocksToTechs()
+        {
+            int stripped = 0;
+            foreach (TechProto tech in LDB.techs.dataArray)
+            {
+                if (tech == null || tech.UnlockRecipes == null || tech.UnlockRecipes.Length == 0)
+                {
+                    continue;
+                }
+                List<int> kept = new List<int>(tech.UnlockRecipes.Length);
+                foreach (int rid in tech.UnlockRecipes)
+                {
+                    if (Array.IndexOf(RetiredModRecipes, rid) >= 0 || Array.IndexOf(DisabledVanillaRecipes, rid) >= 0)
+                    {
+                        stripped++;
+                        continue;
+                    }
+                    kept.Add(rid);
+                }
+                if (kept.Count != tech.UnlockRecipes.Length)
+                {
+                    TechCacheSync.SetUnlockRecipes(tech, kept.ToArray());
+                }
+            }
+            if (stripped > 0)
+            {
+                Plugin.Log.LogInfo(string.Format("{0} [解锁闭环] 从科技解锁列表移除已停用配方 {1} 处", Tag, stripped));
+            }
+
+            int added = 0;
+            foreach (RecipeDef def in newRecipeList)
+            {
+                if (def.Tech <= 0 || Array.IndexOf(RetiredModRecipes, def.Id) >= 0)
+                {
+                    continue;
+                }
+                TechProto tech = LDB.techs.Select(def.Tech);
+                if (tech == null)
+                {
+                    continue;
+                }
+                List<int> merged = new List<int>(tech.UnlockRecipes ?? new int[0]);
+                if (merged.Contains(def.Id))
+                {
+                    continue;
+                }
+                merged.Add(def.Id);
+                TechCacheSync.SetUnlockRecipes(tech, merged.ToArray());
+                added++;
+            }
+            Plugin.Log.LogInfo(string.Format("{0} [解锁闭环] 配方→科技 UnlockRecipes 补入 {1} 条", Tag, added));
+        }
+
+        private static void RepairModItemMaincraft(bool verbose)
         {
             if (LDB.items == null || LDB.recipes == null || LDB.recipes.dataArray == null)
             {
@@ -703,8 +626,7 @@ namespace DSPMechDawn
             }
             int repaired = 0;
             int cleared = 0;
-            List<string> details = verbose ? new List<string>() : null;
-            foreach (ItemDef def in GeneratedItems.Materials)
+            foreach (ItemDef def in materialDefs)
             {
                 ItemProto item = LDB.items.Select(def.Id);
                 if (item == null)
@@ -723,9 +645,7 @@ namespace DSPMechDawn
                 for (int i = 0; i < LDB.recipes.dataArray.Length; i++)
                 {
                     RecipeProto r = LDB.recipes.dataArray[i];
-                    if (r == null || r.Results == null
-                        || Array.IndexOf(RetiredModRecipes, r.ID) >= 0
-                        || r.GridIndex < 1101)
+                    if (r == null || r.Results == null || Array.IndexOf(RetiredModRecipes, r.ID) >= 0 || r.GridIndex < 1101)
                     {
                         continue;
                     }
@@ -738,10 +658,7 @@ namespace DSPMechDawn
                             break;
                         }
                     }
-                    if (alt != null)
-                    {
-                        break;
-                    }
+                    if (alt != null) break;
                 }
                 try
                 {
@@ -751,10 +668,6 @@ namespace DSPMechDawn
                         item.maincraftProductCount = altCount;
                         item.FindPreTech();
                         repaired++;
-                        if (details != null)
-                        {
-                            details.Add(def.Id + "→" + alt.ID);
-                        }
                     }
                     else
                     {
@@ -763,345 +676,143 @@ namespace DSPMechDawn
                         item.missingTech = false;
                         item.preTech = null;
                         cleared++;
-                        if (details != null)
-                        {
-                            details.Add(def.Id + "→(无有效配方，置空)");
-                        }
                     }
                 }
                 catch (Exception ex)
                 {
-                    Plugin.Log.LogWarning("[幽灵清理] 物品 " + def.Id + " maincraft 重指失败：" + ex.Message);
+                    if (verbose) Plugin.Log.LogWarning(Tag + " maincraft 重指失败 " + def.Id + "：" + ex.Message);
                 }
             }
-            if (verbose)
+            if (verbose && (repaired > 0 || cleared > 0))
             {
-                Plugin.Log.LogInfo(string.Format("[幽灵清理] maincraft 重指 {0} 条、置空 {1} 条{2}",
-                    repaired, cleared,
-                    details != null && details.Count > 0 ? "：" + string.Join("，", details.ToArray()) : string.Empty));
+                Plugin.Log.LogInfo(string.Format("{0} [幽灵清理] maincraft 重指 {1} 条、置空 {2} 条", Tag, repaired, cleared));
             }
         }
 
-        private static void RewireCoilIndustryRecipes(bool verbose = true)
+        // ================================================================== 编辑器写回：DSPCore 适配器
+        private static void ApplyEditorOverrides()
         {
-            int removed = 0;
-            for (int i = 0; i < LDB.techs.dataArray.Length; i++)
+            DSPRecipeEditor.Data.GeneratedEditorOverrides.RecipeRow[] rows = DSPRecipeEditor.Data.GeneratedEditorOverrides.Recipes;
+            int ok = 0;
+            int skip = 0;
+            if (rows != null)
             {
-                TechProto tech = LDB.techs.dataArray[i];
-                if (tech == null || tech.UnlockRecipes == null || tech.UnlockRecipes.Length == 0 || tech.ID == 1981)
+                for (int i = 0; i < rows.Length; i++)
                 {
-                    continue;
-                }
-                List<int> kept = new List<int>(tech.UnlockRecipes.Length);
-                bool changed = false;
-                for (int j = 0; j < tech.UnlockRecipes.Length; j++)
-                {
-                    int rid = tech.UnlockRecipes[j];
-                    if (Array.IndexOf(CoilIndustryRecipes, rid) >= 0)
+                    DSPRecipeEditor.Data.GeneratedEditorOverrides.RecipeRow row = rows[i];
+                    if (row == null || row.Id <= 0)
                     {
-                        changed = true;
-                        removed++;
-                    }
-                    else
-                    {
-                        kept.Add(rid);
-                    }
-                }
-                if (changed)
-                {
-                    TechCacheSync.SetUnlockRecipes(tech, kept.ToArray());
-                    if (verbose)
-                    {
-                        Plugin.Log.LogInfo("[原版改造] 科技 " + tech.ID + "（" + tech.Name + "）移除磁线圈系配方解锁");
-                    }
-                }
-            }
-
-            TechProto home = LDB.techs.Select(1981);
-            int added = 0;
-            if (home != null)
-            {
-                List<int> merged = new List<int>(home.UnlockRecipes ?? new int[0]);
-                for (int i = 0; i < CoilIndustryRecipes.Length; i++)
-                {
-                    if (!merged.Contains(CoilIndustryRecipes[i]))
-                    {
-                        merged.Add(CoilIndustryRecipes[i]);
-                        added++;
-                    }
-                }
-                if (added > 0)
-                {
-                    TechCacheSync.SetUnlockRecipes(home, merged.ToArray());
-                }
-                for (int i = 0; i < CoilIndustryRecipes.Length; i++)
-                {
-                    RecipeProto rp = LDB.recipes.Select(CoilIndustryRecipes[i]);
-                    if (rp != null)
-                    {
-                        rp.preTech = home;
-                    }
-                }
-            }
-            if (verbose)
-            {
-                Plugin.Log.LogInfo(string.Format("[原版改造] 磁线圈工业改到 1981 完成：从原版科技移除 {0} 条、向 1981 补 {1} 条", removed, added));
-            }
-        }
-
-        /// <summary>
-        /// M1/M2/M3（数据审计 2026-11-10）：把「配方行写的解锁科技」同步进科技对象的 UnlockRecipes。
-        /// 运行期解锁只走 TechProto.UnlockRecipes（RecipeProto.preTech 只被 LDBTool 的读档补丁使用），
-        /// 所以单极替代配方 8189–8198 若不显式追加进原版科技，新档永远拿不到；
-        /// 8122–8124（科技 1967）、8030（1921）、8057（1914）同理由此闭环。
-        /// 已有的跳过，不制造重复项；Tech=0 的开局配方不处理（初始即解锁）。
-        /// </summary>
-        private static void AppendRecipeUnlocksToTechs(bool verbose = true)
-        {
-            // v1.12：被新链取代的 5 条配方虽然原型保留（旧档兼容），但不能再出现在科技解锁列表里，
-            // 否则玩家研发科技后会看到「已停用配方」。先做一次清理，再做正常追加。
-            int stripped = 0;
-            List<int> retiredRuntime = new List<int>(RetiredModRecipes.Length);
-            foreach (int docId in RetiredModRecipes)
-            {
-                retiredRuntime.Add(docId);
-            }
-            if (LDB.techs != null && LDB.techs.dataArray != null)
-            {
-                foreach (TechProto tech in LDB.techs.dataArray)
-                {
-                    if (tech == null || tech.UnlockRecipes == null || tech.UnlockRecipes.Length == 0)
-                    {
+                        skip++;
                         continue;
                     }
-                    List<int> kept = new List<int>(tech.UnlockRecipes.Length);
-                    foreach (int rid in tech.UnlockRecipes)
+                    try
                     {
-                        if (retiredRuntime.Contains(rid) || System.Array.IndexOf(DisabledVanillaRecipes, rid) >= 0)
+                        RecipeProto recipe = LDB.recipes != null ? LDB.recipes.Select(row.Id) : null;
+                        if (recipe == null)
                         {
-                            stripped++;
+                            skip++;
+                            Plugin.Log.LogWarning(Tag + " [Editor] 配方 " + row.Id + " 不存在，跳过。");
                             continue;
                         }
-                        kept.Add(rid);
+                        if (row.TimeSpend > 0)
+                        {
+                            recipe.TimeSpend = Math.Max(1, Math.Min(36000, row.TimeSpend));
+                        }
+                        if (row.ItemCounts != null)
+                        {
+                            if (recipe.ItemCounts != null && recipe.ItemCounts.Length == row.ItemCounts.Length)
+                            {
+                                Array.Copy(row.ItemCounts, recipe.ItemCounts, row.ItemCounts.Length);
+                            }
+                            else
+                            {
+                                skip++;
+                                Plugin.Log.LogWarning(Tag + " [Editor] 配方 " + row.Id + " 原料数量长度不符，跳过该字段。");
+                            }
+                        }
+                        if (row.ResultCounts != null)
+                        {
+                            if (recipe.ResultCounts != null && recipe.ResultCounts.Length == row.ResultCounts.Length)
+                            {
+                                Array.Copy(row.ResultCounts, recipe.ResultCounts, row.ResultCounts.Length);
+                            }
+                            else
+                            {
+                                skip++;
+                                Plugin.Log.LogWarning(Tag + " [Editor] 配方 " + row.Id + " 产物数量长度不符，跳过该字段。");
+                            }
+                        }
+                        if (row.GridIndex > 0)
+                        {
+                            recipe.GridIndex = row.GridIndex;
+                        }
+                        if (row.ApplyHandcraft == 1)
+                        {
+                            recipe.Handcraft = row.Handcraft != 0;
+                        }
+                        if (row.Enabled == 2)
+                        {
+                            recipe.GridIndex = 0;
+                            recipe.Handcraft = false;
+                        }
+                        ok++;
                     }
-                    if (kept.Count != tech.UnlockRecipes.Length)
+                    catch (Exception ex)
                     {
-                        TechCacheSync.SetUnlockRecipes(tech, kept.ToArray());
+                        skip++;
+                        Plugin.Log.LogWarning(Tag + " [Editor] 配方 " + row.Id + " 应用失败：" + ex.Message);
                     }
                 }
             }
-            if (verbose && stripped > 0)
-            {
-                Plugin.Log.LogInfo(string.Format("[解锁闭环] 从科技解锁列表移除已停用配方 {0} 处", stripped));
-            }
+            Plugin.Log.LogInfo(string.Format("{0} [Editor/DSPCore] GeneratedEditorOverrides 应用：recipes={1} skip={2}（GeneratedAt={3}）",
+                Tag, ok, skip, DSPRecipeEditor.Data.GeneratedEditorOverrides.GeneratedAt));
 
-            int added = 0;
-            int touchedTechs = 0;
-            foreach (RecipeDef def in GeneratedRecipes.NewRecipes)
+            DSPRecipeEditor.Data.GeneratedEditorOverrides.TechRow[] techs = DSPRecipeEditor.Data.GeneratedEditorOverrides.Techs;
+            if (techs != null && techs.Length > 0)
             {
-                if (def.Tech <= 0 || RetiredModRecipes != null && System.Array.IndexOf(RetiredModRecipes, def.Id) >= 0)
+                foreach (var row in techs)
                 {
-                    continue;
-                }
-                TechProto tech = LDB.techs.Select(def.Tech);
-                if (tech == null)
-                {
-                    continue;
-                }
-                List<int> merged = new List<int>(tech.UnlockRecipes ?? new int[0]);
-                if (merged.Contains(def.Id))
-                {
-                    continue;
-                }
-                merged.Add(def.Id);
-                TechCacheSync.SetUnlockRecipes(tech, merged.ToArray());
-                added++;
-                touchedTechs++;
-            }
-            if (verbose)
-            {
-                Plugin.Log.LogInfo(string.Format("[解锁闭环] 配方→科技 UnlockRecipes 补入 {0} 条（涉及 {1} 个科技）", added, touchedTechs));
-            }
-        }
-
-        private static int ApplyBuildingRecipeTypes(bool verbose = true)
-        {
-            int applied = 0;
-            foreach (ItemDef def in GeneratedItems.Buildings)
-            {
-                int recipeType = RecipeTypeForBuilding(def.DocId);
-                if (recipeType <= 0)
-                {
-                    continue;
-                }
-                ERecipeType type = (ERecipeType)(byte)recipeType;
-                ItemProto itemProto = LDB.items.Select(def.Id);
-                if (itemProto != null && itemProto.prefabDesc != null)
-                {
-                    itemProto.prefabDesc.assemblerRecipeType = type;
-                    applied++;
-                }
-                ModelProto modelProto = LDB.models.Select(def.ModelId);
-                if (modelProto != null && modelProto.prefabDesc != null)
-                {
-                    modelProto.prefabDesc.assemblerRecipeType = type;
+                    TechProto tech = row != null && row.Id > 0 ? LDB.techs.Select(row.Id) : null;
+                    if (tech != null) tech.Position = new Vector2(Mathf.Round(row.X), Mathf.Round(row.Y));
                 }
             }
-            if (verbose || applied >= 1)
+            DSPRecipeEditor.Data.GeneratedEditorOverrides.ItemRow[] items = DSPRecipeEditor.Data.GeneratedEditorOverrides.Items;
+            if (items != null && items.Length > 0)
             {
-                Plugin.Log.LogInfo(string.Format(
-                    "建筑配方类型已写入 {0} 处（2705→21 物质重组炉；2701–2704 旧档兼容壳不再分配类型；2713 由 ElementFurnace 特性写 20），旧档兼容壳 {1} 个（BuildIndex=0，不进建造菜单）",
-                    applied, ShellCount()));
-            }
-            return applied;
-        }
-
-        private static int RecipeTypeForBuilding(int docId)
-        {
-            // 〔0.4.0〕4 座自建建筑（2701–2704）已删除，专属类型 22/23/24/25 撤销；
-            // 它们的 ItemProto 仅作旧档兼容壳保留，不再分配 assemblerRecipeType（返回 0 即跳过）。
-            // 2705 物质重组炉仍走 21；2713 由 ElementFurnace 特性负责。
-            if (docId == 2705)
-            {
-                return 21;
-            }
-            return 0;
-        }
-
-        /// <summary>〔0.4.0〕旧档兼容壳（ItemProto 保留但已不可建造）数量，只用于日志/自检。</summary>
-        private static int ShellCount()
-        {
-            int n = 0;
-            foreach (ItemDef def in GeneratedItems.Buildings)
-            {
-                if (def.LegacyShell)
+                foreach (var row in items)
                 {
-                    n++;
+                    ItemProto item = row != null && row.Id > 0 ? LDB.items.Select(row.Id) : null;
+                    if (item != null && row.GridIndex > 0) item.GridIndex = row.GridIndex;
                 }
             }
-            return n;
-        }
-
-        private static void ApplyRecipeFlags(bool verbose = true)
-        {
-            foreach (RecipeDef def in newRecipeList)
+            DSPRecipeEditor.Data.GeneratedEditorOverrides.BuildBarRow[] barRows = DSPRecipeEditor.Data.GeneratedEditorOverrides.BuildBar;
+            if (barRows != null && barRows.Length > 0)
             {
-                RecipeProto proto = LDB.recipes.Select(def.Id);
-                if (proto == null)
-                {
-                    Plugin.Log.LogWarning(string.Format("收尾时找不到新配方 {0}", def.Id));
-                    continue;
-                }
-                proto.Handcraft = def.Handcraft;
-                proto.Type = (ERecipeType)(byte)def.Type;
-            }
-
-            foreach (RecipeEditDef def in editRecipeList)
-            {
-                RecipeProto proto = LDB.recipes.Select(def.Id);
-                if (proto == null)
-                {
-                    Plugin.Log.LogWarning(string.Format("收尾时找不到原版配方 {0}", def.Id));
-                    continue;
-                }
-                proto.Handcraft = def.Handcraft;
-                proto.Type = (ERecipeType)(byte)def.Type;
-                // §10.6 两页 UI：页号 = GridIndex/1000。专属配方统一放第 2 页（21xx），
-                // 第 1 页留给「全部 Smelt 配方」，由 ElementFurnacePickerLayer 补位。
-                if (def.GridIndex > 0)
-                {
-                    proto.GridIndex = def.GridIndex;
-                }
-                if (!string.IsNullOrEmpty(def.OrigName))
-                {
-                    proto.Name = def.OrigName;
-                }
-            }
-            if (verbose)
-            {
-                Plugin.Log.LogInfo(string.Format("配方标志已回填：新增 {0} 条 / 原版 {1} 条", newRecipeList.Count, editRecipeList.Count));
+                Plugin.Log.LogWarning(Tag + " [Editor] 检测到 BuildBar 行；本迁移版本由 DSPCore BuildBar API/编辑器运行期覆盖层处理，载体 BuildBar 行数=" + barRows.Length);
             }
         }
 
         private static void ReportCounts()
         {
-            Plugin.Log.LogInfo(string.Format(
-                "加载完成自检：物品 dataArray={0} / 配方 dataArray={1} / 科技 dataArray={2} / 模型 dataArray={3}",
-                LDB.items.dataArray.Length, LDB.recipes.dataArray.Length, LDB.techs.dataArray.Length, LDB.models.dataArray.Length));
-
             int missingItems = 0;
-            foreach (ItemDef def in GeneratedItems.Materials)
-            {
-                if (LDB.items.Select(def.Id) == null)
-                {
-                    missingItems++;
-                }
-            }
-            foreach (ItemDef def in GeneratedItems.Buildings)
-            {
-                if (LDB.items.Select(def.Id) == null)
-                {
-                    missingItems++;
-                }
-            }
-
+            foreach (ItemDef def in GeneratedItems.Materials) if (LDB.items.Select(def.Id) == null) missingItems++;
+            foreach (ItemDef def in GeneratedItems.Buildings) if (LDB.items.Select(def.Id) == null) missingItems++;
             int missingRecipes = 0;
-            foreach (RecipeDef def in GeneratedRecipes.NewRecipes)
-            {
-                if (LDB.recipes.Select(def.Id) == null)
-                {
-                    missingRecipes++;
-                }
-            }
-
+            foreach (RecipeDef def in GeneratedRecipes.NewRecipes) if (LDB.recipes.Select(def.Id) == null) missingRecipes++;
             int missingTechs = 0;
-            foreach (TechDef def in GeneratedTechs.All)
-            {
-                if (LDB.techs.Select(def.Id) == null)
-                {
-                    missingTechs++;
-                }
-            }
-
-            // 〔0.4.0〕旧档兼容壳自检：ItemProto 必须还在（旧档 protoId 能查到）、BuildIndex 必须为 0（不进建造菜单）、
-            // 且不应再有 22–25 型配方残留（4 座建筑的专属类型已撤销）。
-            int shells = 0;
-            int shellBuildable = 0;
+            foreach (TechDef def in GeneratedTechs.All) if (LDB.techs.Select(def.Id) == null) missingTechs++;
+            int shells = 0, shellBuildable = 0;
             foreach (ItemDef def in GeneratedItems.Buildings)
             {
-                if (!def.LegacyShell)
-                {
-                    continue;
-                }
+                if (!def.LegacyShell) continue;
                 shells++;
-                ItemProto shellProto = LDB.items.Select(def.Id);
-                if (shellProto != null && shellProto.BuildIndex > 0)
-                {
-                    shellBuildable++;
-                }
+                ItemProto p = LDB.items.Select(def.Id);
+                if (p != null && p.BuildIndex > 0) shellBuildable++;
             }
-            int legacyTypes = 0;
-            foreach (RecipeDef def in GeneratedRecipes.NewRecipes)
-            {
-                if (def.Type >= 22 && def.Type <= 25)
-                {
-                    legacyTypes++;
-                }
-            }
-
             Plugin.Log.LogInfo(string.Format(
-                "机械黎明自检结果：缺失物品 {0} / 缺失配方 {1} / 缺失科技 {2}（建筑注册 {3}：可建造 {4} + 旧档兼容壳 {5}；兼容壳 BuildIndex>0 的 {6} 个；配方类型 22–25 残留 {7} 条）",
-                missingItems, missingRecipes, missingTechs, buildingItems.Count,
-                buildingItems.Count - shells, shells, shellBuildable, legacyTypes));
-            if (shellBuildable > 0)
-            {
-                Plugin.Log.LogWarning(string.Format("[0.4.0] {0} 个旧档兼容壳的 BuildIndex 不是 0，仍会出现在建造菜单！", shellBuildable));
-            }
-            if (legacyTypes > 0)
-            {
-                Plugin.Log.LogWarning(string.Format("[0.4.0] 仍有 {0} 条 Type=22–25 配方，类型合并未完成！", legacyTypes));
-            }
+                "{0} 加载完成自检：LDB items={1} recipes={2} techs={3} models={4}；缺失物品 {5} / 缺失配方 {6} / 缺失科技 {7}；建筑 {8}（兼容壳 {9}，兼容壳可建造 {10}）",
+                Tag, LDB.items.dataArray.Length, LDB.recipes.dataArray.Length, LDB.techs.dataArray.Length, LDB.models.dataArray.Length,
+                missingItems, missingRecipes, missingTechs, buildingItems.Count, shells, shellBuildable));
         }
     }
 }
-
