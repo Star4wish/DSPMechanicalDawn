@@ -2,46 +2,56 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
+using DSPCore;
+using DSPMechDawn.Features.Slingshot.Ui;
 using HarmonyLib;
 using UnityEngine;
 
 namespace DSPMechDawn.Features.MassDriver
 {
     /// <summary>
-    /// 〔0.5.0〕2706 质量驱动器窗口（#10 重构）。
+    /// 2706 质量驱动器窗口控制器（DSPCore 0.3.0 通用 UI 重制）。
     ///
-    /// 用户反馈（第 3 轮 #10）：
-    ///   - 顶部那行黄色文字发光过亮 → 改成**不发光普通亮色文本**（去掉 Outline/Shadow，非自发光色）；
-    ///   - 新增控件应**左对齐放进三个红框位置**（原版轨道选择控件被隐藏后留下的空位）；
-    ///   - 「切换目标星球 / 切换目标物流塔」两行宽按钮压住了右侧「详细信息」里的
-    ///     「弹射周期 / 太阳帆总数」→ 删除这两行，改为**三级下拉**；
-    ///   - 下拉：星系 → 星球 → 物流塔（物流塔项显示塔名）；未访问过的星系不显示。
+    /// 业务数据流保持不变：MassDriverCore 的 DriverState 仍是唯一事实源；本类只读状态，
+    /// 负责把原版 UIEjectorWindow 的打开/更新/关闭生命周期桥接到 DSPCore <see cref="MassDriverPanel"/>。
     ///
-    /// 实现要点：2706 复用原版 `UIEjectorWindow`，本类只在其上追加/隐藏控件。
-    /// 三个下拉**直接对齐到原版三个被隐藏控件的 RectTransform**（orbitPicker / autoOrbitSwitch /
-    /// applyPlanetBtn），因此天然落在用户圈出的三个红框里，并且随 UI 缩放（含 260%）自动对齐。
-    ///
-    /// 物流塔「塔名」用原版接口 `PlanetFactory.ReadExtraInfoOnEntity(station.entityId)` 读取
-    /// （原版物流塔改名就存在这里；为空则回退「物流塔#编号」）。
+    /// 与旧实现的关键差异：
+    /// - 不再隐藏几个原版控件后叠加三行自绘灰下拉；打开 2706 时隐藏整个原版 UIEjectorWindow，
+    ///   显示独立 DSPCore UiWindow「质量驱动器 · 物流调度」；切回 2311 弹射器时恢复原版窗口。
+    /// - 目标行星/物流塔使用 DSPCore UiComboBox；主操作/全部取回使用 UiFlatButton；
+    ///   状态卡/供电按引力弹弓的层级排布，全部进入 DSPCore 窗口管理与语义色板。
+    /// - 货物操作：金色「装填货物」经 DSPCore 0.3.0 的 mod.PickItem() 从玩家背包选择货物并真实转移；
+    ///   「全部取回」把货舱退回玩家背包（背包满按原版掉落在机器旁）。分拣器自动输入路径未改动。
+    /// - 动态文本只在模型签名变化时刷新，不在 Update 重建控件。
     /// </summary>
     internal static class MassDriverWindow
     {
         private const int DriverProtoId = 2706;
+        private const string UiTag = "[MassDriver/UI]";
+        private const string PanelObjectName = "mechdawn-mass-driver-panel";
+        private const string PanelTitle = "质量驱动器 · 物流调度";
 
-        private static UnityEngine.UI.Text _statusText;
-        private static MassDriverDropdown _starDrop;
-        private static MassDriverDropdown _planetDrop;
-        private static MassDriverDropdown _stationDrop;
-        private static goCache _cache;
+        private static MassDriverPanel _panel;
+        private static UIEjectorWindow _boundWindow;
+        private static int _boundEntityId;
+        private static bool _controllerClosing;
         private static bool _building;
+        private static bool _warnedPanel;
         private static FieldInfo _servingStorageField;
-        private static bool _servingWarned;
+        private static string _lastViewKey;
+        private static readonly StringBuilder ViewKeyBuffer = new StringBuilder(192);
+        private static string _lastHint;
+        private static List<PlanetData> _planets = new List<PlanetData>();
+        private static List<StationComponent> _stations = new List<StationComponent>();
+        private static string _lastSignature;
 
         private struct goCache
         {
             public UIEjectorWindow window;
             public int entityId;
         }
+
+        private static goCache _cache;
 
         [HarmonyPatch(typeof(UIEjectorWindow), "_OnUpdate")]
         internal static class OnUpdatePatch
@@ -148,7 +158,19 @@ namespace DSPMechDawn.Features.MassDriver
             }
         }
 
-        // ------------------------------------------------------------------ 主流程
+        /// <summary>原版弹射器窗口无论由谁关闭（游戏 ShutAllFunctionWindow / DevConsole closeui / 切到2311再关），同步收起 DSPCore 面板。</summary>
+        [HarmonyPatch(typeof(UIEjectorWindow), "_OnClose")]
+        internal static class OnClosePatch
+        {
+            [HarmonyPostfix]
+            private static void Postfix(UIEjectorWindow __instance)
+            {
+                try { OnVanillaClosed(__instance); }
+                catch (Exception ex) { Plugin.Log.LogWarning(UiTag + " 窗口关闭同步异常（已隔离）：" + ex.Message); }
+            }
+        }
+
+        // ------------------------------------------------------------------ DSPCore 面板生命周期
 
         private static void Refresh(UIEjectorWindow win)
         {
@@ -156,105 +178,522 @@ namespace DSPMechDawn.Features.MassDriver
             DriverState st;
             if (!Resolve(win, out entityId, out st))
             {
-                Hide();
+                OnNotOurDriver(win);
                 return;
             }
-            if (_statusText == null || _starDrop == null || _planetDrop == null || _stationDrop == null)
+            bool rebind = _boundWindow != win || _boundEntityId != entityId;
+            if (rebind)
             {
-                EnsureWidgets(win);
+                _lastViewKey = null;
+                _lastHint = null;
+                _lastSignature = null;
             }
-            ApplyVanillaVisibility(win, true);
-            ApplyDetailOverrides(win, st);
-            UpdateServingBoxCount(win, st);
-            // 每帧重新对齐（窗口缩放/重开自愈；内部只在位置变化时打日志）
-            AlignDrops(win);
             _cache = new goCache { window = win, entityId = entityId };
-            if (_statusText != null)
+            _boundWindow = win;
+            _boundEntityId = entityId;
+            HideVanillaWindow(win);
+            if (!EnsurePanel(win, entityId))
             {
-                _statusText.gameObject.SetActive(true);
-                _statusText.text = BuildStatusText(st);
-            }
-            if (_starDrop == null || _planetDrop == null || _stationDrop == null)
-            {
+                // 创建失败兜底：把原版窗口还给玩家，不让界面消失且不可操作。
+                RestoreVanillaWindow(win);
                 return;
             }
-            _starDrop.SetVisible(true);
-            _planetDrop.SetVisible(true);
-            _stationDrop.SetVisible(true);
-            _starDrop.Tick();
-            _planetDrop.Tick();
-            _stationDrop.Tick();
-            if (!_building)
+            if (!_building) RebuildLists(st);
+            RefreshView(win, st);
+        }
+
+        private static void HideVanillaWindow(UIEjectorWindow win)
+        {
+            if (win == null || win.gameObject == null) return;
+            if (win.gameObject.activeSelf)
             {
-                RebuildLists(st);
+                win.gameObject.SetActive(false);
+                Plugin.Log.LogInfo(UiTag + " 已隐藏原版 UIEjectorWindow；2706 界面由 DSPCore UiWindow（MassDriverPanel）独立呈现。");
             }
         }
 
-        private static string BuildStatusText(DriverState st)
+        private static void RestoreVanillaWindow(UIEjectorWindow win)
         {
-            string cargo = st.CargoItemId > 0
-                ? MassDriverConsts.ItemName(st.CargoItemId) + " ×" + st.CargoCount
-                : "（空）";
-            int perShot = MassDriverConsts.ShotStackSize(st.CargoItemId);
-            StringBuilder sb = new StringBuilder(160);
-            sb.Append("货物：").Append(cargo);
-            if (st.CargoItemId > 0)
+            if (win == null || win.gameObject == null) return;
+            if (win.active && !win.gameObject.activeSelf)
             {
-                sb.Append("（每发 ").Append(perShot).Append("）");
+                win.gameObject.SetActive(true);
+                Plugin.Log.LogInfo(UiTag + " 已恢复原版 UIEjectorWindow（标准弹射器界面）。");
             }
-            sb.Append("    目标：");
+        }
+
+        private static bool EnsurePanel(UIEjectorWindow win, int entityId)
+        {
+            if (_panel != null && _panel.destroyed) _panel = null;
+            if (_panel == null)
+            {
+                _panel = Plugin.Mod.CreateWindow<MassDriverPanel>(PanelObjectName, PanelTitle);
+                if (_panel == null)
+                {
+                    if (!_warnedPanel)
+                    {
+                        _warnedPanel = true;
+                        Plugin.Log.LogWarning(UiTag + " DSPCore mod.CreateWindow<MassDriverPanel> 返回 null，保留原版窗口兜底。");
+                    }
+                    return false;
+                }
+                _panel.Configure(OnPlanetSelectedFromPanel, OnStationSelectedFromPanel, OnLoadCargoRequested, OnReturnCargoRequested, OnPanelUserClosed);
+                Plugin.Log.LogInfo(UiTag + " 已创建 DSPCore 0.3.0 通用 UI 面板：UiWindow + GridDsl + UiComboBox + UiFlatButton + FeRoundedSprite（580x414）。");
+            }
+            if (_panel.gameObject == null || !_panel.gameObject.activeSelf)
+            {
+                _panel.Open();
+                _panel.AlignToVanilla(win != null ? win.windowTrans : null);
+                _lastViewKey = null;
+                Plugin.Log.LogInfo(UiTag + " 已打开质量驱动器 DSPCore 面板（entity=" + entityId + "）。");
+            }
+            return true;
+        }
+
+        /// <summary>2311 普通弹射器/窗口已关闭/状态失效：收起面板并恢复原版窗口可见性。</summary>
+        private static void OnNotOurDriver(UIEjectorWindow win)
+        {
+            if (_boundWindow != null || _panel != null)
+            {
+                ClosePanelFromController();
+            }
+            _cache = default(goCache);
+            RestoreVanillaWindow(win);
+        }
+
+        private static void ClosePanelFromController()
+        {
+            if (_controllerClosing) return;
+            _controllerClosing = true;
+            try
+            {
+                if (_panel != null && !_panel.destroyed) _panel.CloseFromController();
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning(UiTag + " 收起 DSPCore 面板异常（已隔离）：" + ex.Message);
+            }
+            finally
+            {
+                _controllerClosing = false;
+                _boundWindow = null;
+                _boundEntityId = 0;
+                _lastViewKey = null;
+                _lastHint = null;
+                _lastSignature = null;
+                _cache = default(goCache);
+            }
+        }
+
+        private static void OnVanillaClosed(UIEjectorWindow win)
+        {
+            if (_boundWindow == null) return;
+            if (win != null && _boundWindow != win) return;
+            if (_controllerClosing)
+            {
+                _boundWindow = null;
+                _boundEntityId = 0;
+                _lastViewKey = null;
+                _lastHint = null;
+                _lastSignature = null;
+                _cache = default(goCache);
+                return;
+            }
+            ClosePanelFromController();
+        }
+
+        /// <summary>DSPCore UiWindow 自身关闭（右上角 X / IsWindowFunctional / ShutAllFunctionWindow）→ 同步关原版并清查看状态。</summary>
+        private static void OnPanelUserClosed()
+        {
+            if (_controllerClosing) return;
+            _controllerClosing = true;
+            try
+            {
+                try
+                {
+                    Player player = GameMain.mainPlayer;
+                    if (player != null && player.controller != null && player.controller.actionInspect != null)
+                        player.controller.actionInspect.InspectNothing();
+                }
+                catch (Exception ex) { Plugin.Log.LogWarning(UiTag + " 关闭时清理查看目标失败（已隔离）：" + ex.Message); }
+                UIRoot root = UIRoot.instance;
+                if (root != null && root.uiGame != null && _boundWindow != null && _boundWindow.active)
+                {
+                    root.uiGame.ShutEjectorWindow();
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning(UiTag + " 面板关闭联动原版窗口失败（已隔离）：" + ex.Message);
+            }
+            finally
+            {
+                _controllerClosing = false;
+                _boundWindow = null;
+                _boundEntityId = 0;
+                _lastViewKey = null;
+                _lastHint = null;
+                _lastSignature = null;
+                _cache = default(goCache);
+            }
+        }
+
+        // ------------------------------------------------------------------ 视图模型（只读 DriverState）
+
+        private static void RefreshView(UIEjectorWindow win, DriverState st)
+        {
+            int powerPercent = ReadPowerPercent(win, st);
+            string hint = !string.IsNullOrEmpty(_lastHint) ? _lastHint : BuildDefaultHint(st);
+            ViewKeyBuffer.Length = 0;
+            ViewKeyBuffer.Append((int)st.Status).Append('|').Append(st.CargoItemId).Append('|').Append(st.CargoCount).Append('|').Append(st.CargoInc)
+                .Append('|').Append(st.TargetStationId).Append('|').Append(st.TargetPlanetId)
+                .Append('|').Append(st.LastResolvedStationId).Append('|').Append(st.LastResolvedPlanetId)
+                .Append('|').Append(st.LaunchPending ? 1 : 0).Append('|').Append(powerPercent).Append('|').Append(hint);
+            string key = ViewKeyBuffer.ToString();
+            if (string.Equals(key, _lastViewKey, StringComparison.Ordinal)) return;
+            _lastViewKey = key;
+            if (_panel != null) _panel.Apply(BuildModel(st, powerPercent, hint));
+        }
+
+        private static MassDriverUiModel BuildModel(DriverState st, int powerPercent, string hint)
+        {
+            MassDriverUiModel model = new MassDriverUiModel();
+            switch (st.Status)
+            {
+                case MassDriverStatus.Idle:
+                    model.PhaseText = st.CargoCount > 0 ? "空闲 · 已装填" : "空闲 · 待装填";
+                    model.PhaseTone = st.CargoCount > 0 ? FeTextTone.Accent : FeTextTone.Body;
+                    break;
+                case MassDriverStatus.WaitCargo:
+                    model.PhaseText = st.CargoCount > 0 ? "等待发射窗口" : "空闲 · 待装填";
+                    model.PhaseTone = st.CargoCount > 0 ? FeTextTone.Accent : FeTextTone.Body;
+                    break;
+                case MassDriverStatus.WaitSail:
+                    model.PhaseText = "等待太阳帆";
+                    model.PhaseTone = FeTextTone.Warning;
+                    break;
+                case MassDriverStatus.WaitWindow:
+                    model.PhaseText = "等待发射窗口";
+                    model.PhaseTone = FeTextTone.Accent;
+                    break;
+                case MassDriverStatus.Launching:
+                    model.PhaseText = "发射中…";
+                    model.PhaseTone = FeTextTone.Accent;
+                    break;
+                case MassDriverStatus.TargetMissing:
+                    model.PhaseText = "无可用目标物流塔";
+                    model.PhaseTone = FeTextTone.Warning;
+                    break;
+                case MassDriverStatus.NoSlot:
+                    model.PhaseText = "目标塔槽位不足";
+                    model.PhaseTone = FeTextTone.Warning;
+                    break;
+                case MassDriverStatus.LaunchTimeout:
+                    model.PhaseText = "发射超时取消";
+                    model.PhaseTone = FeTextTone.Warning;
+                    break;
+                case MassDriverStatus.NoNet:
+                    model.PhaseText = "目标塔不接收 / 缺减速网";
+                    model.PhaseTone = FeTextTone.Warning;
+                    break;
+                case MassDriverStatus.LaunchBlocked:
+                    model.PhaseText = "发射受阻 · 等待窗口";
+                    model.PhaseTone = FeTextTone.Warning;
+                    break;
+                default:
+                    model.PhaseText = StatusText(st.Status);
+                    model.PhaseTone = FeTextTone.Body;
+                    break;
+            }
+
             if (st.TargetStationId > 0)
             {
-                sb.Append(StationLabel(st.TargetStationId, st.TargetPlanetId));
-                sb.Append(" @ ").Append(PlanetName(st.TargetPlanetId));
+                model.TargetText = StationLabel(st.TargetStationId, st.TargetPlanetId) + " @ " + PlanetName(st.TargetPlanetId) + "（手选）";
+                model.TargetTone = FeTextTone.Body;
             }
             else if (st.LastResolvedStationId > 0)
             {
-                sb.Append("自动选择 → ").Append(StationLabel(st.LastResolvedStationId, st.LastResolvedPlanetId));
-                sb.Append(" @ ").Append(PlanetName(st.LastResolvedPlanetId));
+                model.TargetText = "自动 → " + StationLabel(st.LastResolvedStationId, st.LastResolvedPlanetId) + " @ " + PlanetName(st.LastResolvedPlanetId);
+                model.TargetTone = FeTextTone.Body;
+            }
+            else if (st.CargoItemId > 0)
+            {
+                model.TargetText = "自动选择 · 暂无可用目标塔";
+                model.TargetTone = FeTextTone.Warning;
             }
             else
             {
-                sb.Append("自动选择（无可用目标）");
+                model.TargetText = "自动选择 · 装填后匹配最近可用物流塔";
+                model.TargetTone = FeTextTone.Muted;
             }
-            sb.Append("    状态：").Append(StatusText(st.Status));
-            return sb.ToString();
+
+            if (st.CargoItemId > 0 && st.CargoCount > 0)
+            {
+                int cap = MassDriverConsts.CargoCapacity(st.CargoItemId);
+                int perShot = MassDriverConsts.ShotStackSize(st.CargoItemId);
+                model.CargoText = MassDriverConsts.ItemName(st.CargoItemId) + " ×" + st.CargoCount + " / " + cap + "（每发 " + perShot + "）";
+                model.CargoTone = st.CargoCount >= cap ? FeTextTone.Gold : FeTextTone.Body;
+                model.CanReturn = !st.LaunchPending;
+                model.CanLoad = !st.LaunchPending && st.CargoCount < cap;
+                model.LoadButtonText = st.LaunchPending ? "发射中…" : (st.CargoCount >= cap ? "货舱已满" : "继续装填");
+            }
+            else
+            {
+                model.CargoText = "（空）· 点击主按钮从背包装填";
+                model.CargoTone = FeTextTone.Muted;
+                model.CanReturn = false;
+                model.CanLoad = !st.LaunchPending;
+                model.LoadButtonText = st.LaunchPending ? "发射中…" : "装填货物";
+            }
+
+            model.HintText = hint;
+            if (powerPercent < 0)
+            {
+                model.PowerText = "无法读取电网";
+                model.PowerTone = FeTextTone.Warning;
+            }
+            else if (powerPercent < 10)
+            {
+                model.PowerText = "未供电";
+                model.PowerTone = FeTextTone.Warning;
+            }
+            else if (powerPercent < 100)
+            {
+                model.PowerText = "供电不足 " + powerPercent + "%";
+                model.PowerTone = FeTextTone.Warning;
+            }
+            else
+            {
+                model.PowerText = (st.LaunchPending || st.Status == MassDriverStatus.Launching) ? "发射供电中 100%" : "供电正常 100%";
+                model.PowerTone = FeTextTone.Positive;
+            }
+            return model;
         }
 
         private static string StatusText(MassDriverStatus status)
         {
             switch (status)
             {
-                case MassDriverStatus.Idle:
-                    return "空闲";
-                case MassDriverStatus.WaitCargo:
-                    return "待料";
-                case MassDriverStatus.Launching:
-                    return "发射中";
-                case MassDriverStatus.TargetMissing:
-                    return "无可用目标塔";
-                case MassDriverStatus.NoSlot:
-                    return "目标塔无空槽";
-                case MassDriverStatus.WaitWindow:
-                    return "待发";
-                case MassDriverStatus.NoNet:
-                    return "缺减速网";
-                case MassDriverStatus.LaunchTimeout:
-                    return "超时取消";
-                case MassDriverStatus.LaunchBlocked:
-                    return "发射受阻";
-                default:
-                    return status.ToString();
+                case MassDriverStatus.Idle: return "空闲";
+                case MassDriverStatus.WaitCargo: return "待料";
+                case MassDriverStatus.WaitSail: return "等待太阳帆";
+                case MassDriverStatus.WaitWindow: return "待发";
+                case MassDriverStatus.Launching: return "发射中";
+                case MassDriverStatus.TargetMissing: return "无可用目标塔";
+                case MassDriverStatus.NoSlot: return "目标塔无空槽";
+                case MassDriverStatus.NoNet: return "缺减速网";
+                case MassDriverStatus.LaunchTimeout: return "超时取消";
+                case MassDriverStatus.LaunchBlocked: return "发射受阻";
+                default: return status.ToString();
             }
         }
 
-        // ------------------------------------------------------------------ 三级列表（#2）
-        //  行1：锁定「本星系」名称（控件存在但禁用，不可选）
-        //  行2：点击循环本星系行星
-        //  行3：「自动选择」+ 本星系所有星际物流塔（自动语义 = 同星系内接收当前货物的最近塔）
-        private static List<PlanetData> _planets = new List<PlanetData>();
-        private static List<StationComponent> _stations = new List<StationComponent>();
-        private static string _lastSignature;
+        private static string BuildDefaultHint(DriverState st)
+        {
+            switch (st.Status)
+            {
+                case MassDriverStatus.Idle:
+                case MassDriverStatus.WaitCargo:
+                    return st.CargoItemId > 0 && st.CargoCount > 0
+                        ? "货舱已有货物：满足发射条件时将自动配送；可继续装填或全部取回。"
+                        : "点击「装填货物」从背包装填；分拣器输入仍会自动进入货舱。";
+                case MassDriverStatus.TargetMissing:
+                    return st.TargetStationId > 0
+                        ? "手选目标塔不可用；可在「目标物流塔」改回自动或改选其它塔。"
+                        : "目标行星暂无可用物流塔；请先建造星际物流塔并保留收取该货物的槽位。";
+                case MassDriverStatus.NoSlot:
+                    return "目标物流塔没有足够空槽；请清空容量，或在「目标物流塔」改选其它塔。";
+                case MassDriverStatus.NoNet:
+                    return "目标塔不收取该货物；可配置货物减速网，或改选自动匹配的塔。";
+                case MassDriverStatus.WaitWindow:
+                case MassDriverStatus.LaunchBlocked:
+                    return "每发蓄能完成后才交付；请保持供电并等待原版发射窗口。";
+                case MassDriverStatus.LaunchTimeout:
+                    return "本次装填等待超时已取消；请检查供电与发射姿态后重试。";
+                case MassDriverStatus.Launching:
+                    return "正在发射并投递到目标物流塔，请稍候。";
+                default:
+                    return "目标选择仅影响后续发射；自动模式每发重新匹配最近可用塔。";
+            }
+        }
+
+        private static int ReadPowerPercent(UIEjectorWindow win, DriverState st)
+        {
+            try
+            {
+                if (win == null || st == null || win.factorySystem == null || win.powerSystem == null) return -1;
+                EjectorComponent[] ejectorPool = win.factorySystem.ejectorPool;
+                if (ejectorPool == null || st.EjectorId <= 0 || st.EjectorId >= ejectorPool.Length) return -1;
+                EjectorComponent ejector = ejectorPool[st.EjectorId];
+                PowerSystem powerSystem = win.powerSystem;
+                PowerConsumerComponent[] consumers = powerSystem.consumerPool;
+                if (consumers == null || ejector.pcId <= 0 || ejector.pcId >= consumers.Length) return -1;
+                int networkId = consumers[ejector.pcId].networkId;
+                PowerNetwork[] networks = powerSystem.netPool;
+                if (networks == null || networkId <= 0 || networkId >= networks.Length || networks[networkId] == null) return 0;
+                return Math.Max(0, Math.Min(100, (int)Math.Round(networks[networkId].consumerRatio * 100.0)));
+            }
+            catch
+            {
+                return -1;
+            }
+        }
+
+        // ------------------------------------------------------------------ DSPCore 控件回调 → 业务状态
+
+        private static void OnPlanetSelectedFromPanel(int index)
+        {
+            OnPlanetChanged(index);
+            if (index >= 0 && index < _planets.Count)
+            {
+                _lastHint = "已切换目标行星：" + PlanetName(_planets[index].id) + "；目标塔已回到自动选择。";
+                _lastViewKey = null;
+            }
+        }
+
+        private static void OnStationSelectedFromPanel(int index)
+        {
+            OnStationChanged(index);
+            if (index <= 0)
+            {
+                _lastHint = "目标物流塔已设为「自动选择」：每发匹配最近可用塔。";
+            }
+            else if (index - 1 < _stations.Count)
+            {
+                StationComponent station = _stations[index - 1];
+                _lastHint = "已手选目标物流塔：" + StationLabel(station.id, station.planetId) + " @ " + PlanetName(station.planetId) + "。";
+            }
+            _lastViewKey = null;
+        }
+
+        private static void OnLoadCargoRequested()
+        {
+            try
+            {
+                DriverState st = CurrentState();
+                if (st == null) { _lastHint = "找不到质量驱动器状态，无法装填。"; _lastViewKey = null; return; }
+                if (st.LaunchPending) { _lastHint = "正在发射，请等待本次完成后再装填。"; _lastViewKey = null; return; }
+                int cap = st.CargoItemId > 0 ? MassDriverConsts.CargoCapacity(st.CargoItemId) : int.MaxValue;
+                if (st.CargoItemId > 0 && st.CargoCount >= cap) { _lastHint = "货舱已满（" + st.CargoCount + "/" + cap + "），可先全部取回。"; _lastViewKey = null; return; }
+            Plugin.Log.LogInfo(UiTag + " 玩家点击「装填货物」：打开 DSPCore mod.PickItem()（仅显示背包中可用货物，当前货舱="
+                + (st.CargoItemId > 0 ? MassDriverConsts.ItemName(st.CargoItemId) + "×" + st.CargoCount : "空") + "）。");
+            Plugin.Mod.PickItem()
+                .Position(new Vector2(-300f, 220f))
+                .Filter(IsCargoSelectable)
+                .OnSelected(OnCargoItemPicked)
+                .Open();
+            }
+            catch (Exception ex)
+            {
+                _lastHint = "打开货物选择器失败：" + ex.Message;
+                _lastViewKey = null;
+                Plugin.Log.LogWarning(UiTag + " 打开货物选择器异常（已隔离）：" + ex);
+            }
+        }
+
+        private static bool IsCargoSelectable(ItemProto item)
+        {
+            try
+            {
+                if (item == null || item.ID <= 0) return false;
+                DriverState st = CurrentState();
+                if (st == null || st.LaunchPending) return false;
+                if (st.CargoItemId > 0 && item.ID != st.CargoItemId) return false;
+                if (st.CargoItemId == item.ID && st.CargoCount >= MassDriverConsts.CargoCapacity(item.ID)) return false;
+                Player player = GameMain.mainPlayer;
+                return player != null && player.package != null && player.package.GetItemCount(item.ID) > 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static void OnCargoItemPicked(ItemProto item)
+        {
+            try
+            {
+                if (item == null) return; // 取消选择
+                DriverState st = CurrentState();
+                PlanetData planet = GameMain.localPlanet;
+                if (st == null || planet == null || planet.factory == null) return;
+                int moved;
+                string message;
+                bool ok = MassDriverCore.TryLoadCargoFromPlayer(planet.factory, _cache.entityId, item.ID, out moved, out message);
+                _lastHint = message;
+                _lastViewKey = null;
+                if (!string.IsNullOrEmpty(message))
+                {
+                    try { UIRealtimeTip.PopupAhead(message); } catch { }
+                }
+                Plugin.Log.LogInfo(UiTag + " 货物选择返回 item=" + item.ID + "(" + item.name + ") ok=" + ok + " moved=" + moved + " message=" + message);
+            }
+            catch (Exception ex)
+            {
+                _lastHint = "装填货物异常：" + ex.Message;
+                _lastViewKey = null;
+                Plugin.Log.LogWarning(UiTag + " 装填货物回调异常（已隔离）：" + ex);
+            }
+        }
+
+        private static void OnReturnCargoRequested()
+        {
+            try
+            {
+                DriverState st = CurrentState();
+                PlanetData planet = GameMain.localPlanet;
+                if (st == null || planet == null || planet.factory == null) { _lastHint = "找不到质量驱动器状态，无法取回货物。"; _lastViewKey = null; return; }
+                int returned;
+                string message;
+                bool ok = MassDriverCore.TryReturnCargoToPlayer(planet.factory, _cache.entityId, out returned, out message);
+                _lastHint = message;
+                _lastViewKey = null;
+                if (!string.IsNullOrEmpty(message))
+                {
+                    try { UIRealtimeTip.PopupAhead(message); } catch { }
+                }
+                Plugin.Log.LogInfo(UiTag + " 「全部取回」ok=" + ok + " returned=" + returned + " message=" + message);
+            }
+            catch (Exception ex)
+            {
+                _lastHint = "取回货物异常：" + ex.Message;
+                _lastViewKey = null;
+                Plugin.Log.LogWarning(UiTag + " 取回货物回调异常（已隔离）：" + ex);
+            }
+        }
+
+        internal static string DumpUIState()
+        {
+            StringBuilder sb = new StringBuilder(512);
+            sb.AppendLine("  [质量驱动器 DSPCore UI]");
+            if (_panel == null) sb.AppendLine("    panel=(尚未创建/已销毁)");
+            else sb.AppendLine("    " + _panel.Describe());
+            sb.AppendLine("    boundWindow=" + (_boundWindow != null ? _boundWindow.GetInstanceID().ToString() : "-")
+                + " boundEntity=" + _boundEntityId + " vanillaActiveSelf=" + (_boundWindow != null && _boundWindow.gameObject != null ? _boundWindow.gameObject.activeSelf.ToString() : "-")
+                + " controllerClosing=" + _controllerClosing);
+            sb.AppendLine("    viewKey=" + (_lastViewKey ?? "(null)"));
+            return sb.ToString();
+        }
+
+        /// <summary>由激活中的 DSPCore UiWindow 每帧回调；只做缓存签名比较与文本刷新。</summary>
+        internal static void OnPanelUpdate(MassDriverPanel source)
+        {
+            if (source == null || source != _panel || _boundWindow == null) return;
+            try
+            {
+                Refresh(_boundWindow);
+            }
+            catch (Exception ex)
+            {
+                if (!_warnedPanel)
+                {
+                    _warnedPanel = true;
+                    Plugin.Log.LogWarning(UiTag + " 面板帧刷新异常（已隔离）：" + ex);
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------ 列表构建（查询保持原逻辑；仅末端改为更新 DSPCore 控件）
 
         private static void RebuildLists(DriverState st)
         {
@@ -342,26 +781,16 @@ namespace DSPMechDawn.Features.MassDriver
                     return;
                 }
                 _lastSignature = sig;
-
-                if (_starDrop != null)
-                {
-                    _starDrop.CycleOnly = false;
-                    _starDrop.SetLabels(starLabels, 0);
-                    _starDrop.Locked = true;
-                }
+                // 原生 UiComboBox 回调只带索引；必须先发布当前候选列表，再刷新控件/接收用户选择。
                 _planets = planets;
-                if (_planetDrop != null)
-                {
-                    _planetDrop.Locked = false;
-                    _planetDrop.CycleOnly = true;
-                    _planetDrop.SetLabels(PlanetLabels(planets), planetIndex);
-                }
                 _stations = stations;
-                if (_stationDrop != null)
+
+                if (_panel != null)
                 {
-                    _stationDrop.Locked = false;
-                    _stationDrop.CycleOnly = false;
-                    _stationDrop.SetLabels(stationLabels, stationIndex);
+                    _panel.SetSelections(
+                        starLabels.Count > 0 ? starLabels[0] : "（未知星系）",
+                        PlanetLabels(planets).ToArray(), planetIndex,
+                        stationLabels.ToArray(), stationIndex);
                 }
                 // 实机验收/排障：目标列表只在内容变化时打一次，确认选星后塔列表确实被过滤。
                 StringBuilder log = new StringBuilder(256);
@@ -721,362 +1150,6 @@ namespace DSPMechDawn.Features.MassDriver
             return planetId > 0 ? ("星球#" + planetId) : "自动";
         }
 
-        // ------------------------------------------------------------------ 窗口控件
-
-        private static void EnsureWidgets(UIEjectorWindow win)
-        {
-            if (win == null || win.windowTrans == null || win.stateText == null)
-            {
-                return;
-            }
-            // 状态文本：用户要求「顶端黄字改成不发光普通亮色」，而不是删掉。
-            // 模板改用 powerText（顶部右侧「999kW 100%」，默认可见、字号小），克隆后放回顶部左侧；
-            // 早期克隆 stateText 的做法在部分窗口布局下会不可见（stateText 在带遮罩/布局的容器里）。
-            if (_statusText == null)
-            {
-                UnityEngine.UI.Text templateText = win.powerText != null ? win.powerText
-                    : (win.titleText != null ? win.titleText : win.stateText);
-                if (templateText != null)
-                {
-                    GameObject go = UnityEngine.Object.Instantiate(templateText.gameObject, win.windowTrans);
-                    go.name = "MechDawnStatusText";
-                    _statusText = go.GetComponent<UnityEngine.UI.Text>();
-                    if (_statusText != null)
-                    {
-                        RemoveLocalizer(go);
-                        RemoveGlow(go);
-                        _statusText.text = string.Empty;
-                        _statusText.color = new Color(0.90f, 0.94f, 1f, 1f);
-                        _statusText.horizontalOverflow = HorizontalWrapMode.Wrap;
-                        _statusText.verticalOverflow = VerticalWrapMode.Truncate;
-                        _statusText.alignment = TextAnchor.MiddleLeft;
-                        PlaceTop(_statusText.rectTransform, win.windowTrans, new Vector2(16f, -58f), new Vector2(400f, 20f));
-                        _statusText.transform.SetAsLastSibling();
-                    }
-                }
-            }
-            // 三个下拉：主按钮以原版 applyPlanetBtn 为视觉模板；位置各自对齐到对应原版控件。
-            UIButton template = win.applyPlanetBtn != null ? win.applyPlanetBtn : null;
-            if (template == null)
-            {
-                return;
-            }
-            if (_starDrop == null)
-            {
-                _starDrop = MassDriverDropdown.Create(win.windowTrans, "MechDawnStarDrop", template, new Vector2(260f, 30f));
-                if (_starDrop != null)
-                {
-                    _starDrop.OnChanged = OnStarChanged;
-                }
-            }
-            if (_planetDrop == null)
-            {
-                _planetDrop = MassDriverDropdown.Create(win.windowTrans, "MechDawnPlanetDrop", template, new Vector2(260f, 30f));
-                if (_planetDrop != null)
-                {
-                    _planetDrop.OnChanged = OnPlanetChanged;
-                }
-            }
-            if (_stationDrop == null)
-            {
-                _stationDrop = MassDriverDropdown.Create(win.windowTrans, "MechDawnStationDrop", template, new Vector2(260f, 30f));
-                if (_stationDrop != null)
-                {
-                    _stationDrop.OnChanged = OnStationChanged;
-                }
-            }
-            // 对齐：三个红框 = 原版 orbitPicker / autoOrbitSwitch / applyPlanetBtn 的位置
-            AlignDrops(win);
-        }
-
-        private static void AlignDrops(UIEjectorWindow win)
-        {
-            try
-            {
-                // 以 orbitPicker（实测唯一露在窗口底板之上的原版控件槽位）为锚，三个下拉自上而下堆叠：
-                // 0 = 星系、1 = 星球、2 = 物流塔。每次都重新对齐（窗口缩放/重开都能自愈）。
-                RectTransform anchorRt = win.orbitPicker != null ? win.orbitPicker.transform as RectTransform : null;
-                if (anchorRt == null && win.applyPlanetBtn != null)
-                {
-                    anchorRt = win.applyPlanetBtn.transform as RectTransform;
-                }
-                if (anchorRt == null)
-                {
-                    return;
-                }
-                if (_starDrop != null)
-                {
-                    _starDrop.AlignStackedTo(anchorRt, 0, 34f, 36f);
-                }
-                if (_planetDrop != null)
-                {
-                    _planetDrop.AlignStackedTo(anchorRt, 1, 30f, 36f);
-                }
-                if (_stationDrop != null)
-                {
-                    _stationDrop.AlignStackedTo(anchorRt, 2, 30f, 36f);
-                }
-            }
-            catch (Exception ex)
-            {
-                Plugin.Log.LogWarning("[MassDriver] 下拉对齐异常（已隔离）：" + ex.Message);
-            }
-        }
-
-        private static void RemoveLocalizer(GameObject go)
-        {
-            Component[] comps = go.GetComponentsInChildren<Component>(true);
-            for (int i = 0; i < comps.Length; i++)
-            {
-                if (comps[i] != null && comps[i].GetType().Name == "Localizer")
-                {
-                    UnityEngine.Object.Destroy(comps[i]);
-                }
-            }
-        }
-
-        /// <summary>去掉克隆体上的描边/阴影（发光效果的来源）以及任何自发光材质色。</summary>
-        private static void RemoveGlow(GameObject go)
-        {
-            try
-            {
-                Component[] comps = go.GetComponentsInChildren<Component>(true);
-                for (int i = 0; i < comps.Length; i++)
-                {
-                    Component c = comps[i];
-                    if (c == null)
-                    {
-                        continue;
-                    }
-                    string n = c.GetType().Name;
-                    if (n == "Outline" || n == "Shadow" || n == "UIOutline" || n == "UIEffectText")
-                    {
-                        UnityEngine.Object.Destroy(c);
-                    }
-                }
-            }
-            catch
-            {
-            }
-        }
-
-        private static void PlaceTop(RectTransform rt, RectTransform parent, Vector2 pos, Vector2 size)
-        {
-            if (rt == null || parent == null)
-            {
-                return;
-            }
-            rt.SetParent(parent, false);
-            rt.anchorMin = new Vector2(0f, 1f);
-            rt.anchorMax = new Vector2(0f, 1f);
-            rt.pivot = new Vector2(0f, 1f);
-            rt.anchoredPosition = pos;
-            rt.sizeDelta = size;
-        }
-
-        private static UnityEngine.UI.Text _sailLabel;
-        private static string _sailLabelOriginal;
-
-        /// <summary>
-        /// 〔0.8.4〕把「已输入的货物数量」显示在原版货舱格子里。
-        /// 原版 UIEjectorWindow._OnUpdate 用 ejector.bulletCount 刷新 servingStorage，而质量驱动器
-        /// 恒把 bulletCount 清零（防止误发射太阳帆），所以格子只有图标/0。这里在窗口后缀里按
-        /// 自定义 DriverState 回填 servingStorage，再通知 UIStorageGrid 刷新。
-        /// </summary>
-        private static void UpdateServingBoxCount(UIEjectorWindow win, DriverState st)
-        {
-            try
-            {
-                if (win == null || win.servingBox == null || st == null)
-                {
-                    return;
-                }
-                if (_servingStorageField == null)
-                {
-                    _servingStorageField = AccessTools.Field(typeof(UIEjectorWindow), "servingStorage");
-                }
-                StorageComponent storage = _servingStorageField != null
-                    ? _servingStorageField.GetValue(win) as StorageComponent : null;
-                if (storage == null || storage.grids == null || storage.grids.Length == 0)
-                {
-                    return;
-                }
-                int item = st.CargoItemId;
-                int count = st.CargoCount;
-                if (storage.grids[0].itemId == item && storage.grids[0].count == count
-                    && storage.grids[0].inc == st.CargoInc)
-                {
-                    return;
-                }
-                storage.grids[0].filter = item;
-                storage.grids[0].itemId = item;
-                storage.grids[0].stackSize = item > 0 ? MassDriverConsts.CargoCapacity(item) : 100;
-                storage.grids[0].count = count;
-                storage.grids[0].inc = st.CargoInc;
-                win.servingBox.OnStorageContentChanged();
-            }
-            catch (Exception ex)
-            {
-                if (!_servingWarned)
-                {
-                    _servingWarned = true;
-                    Plugin.Log.LogDebug("[MassDriver] 货舱数量 UI 刷新失败（已隔离）：" + ex.Message);
-                }
-            }
-        }
-
-        /// <summary>
-        /// 〔0.5.0 · #10 收尾〕2706 不再依赖太阳帆/戴森云，原版右栏里这两项对玩家是误导：
-        ///   - `stateText`（「轨道未设置 / 无可用轨道」）→ 隐藏（状态改由顶部我们那行显示）；
-        ///   - 「太阳帆总数」这一行 → 标签改成「货物总数」，数值改成货舱里的实际数量（含每发堆叠）。
-        /// 切回原版 2311 弹射器时由 <see cref="RestoreDetailOverrides"/> 还原。
-        /// </summary>
-        private static void ApplyDetailOverrides(UIEjectorWindow win, DriverState st)
-        {
-            try
-            {
-                SetVisible(win.stateText != null ? win.stateText.gameObject : null, false);
-                if (_sailLabel == null)
-                {
-                    _sailLabel = FindSailingLabel(win);
-                    if (_sailLabel != null)
-                    {
-                        _sailLabelOriginal = _sailLabel.text;
-                    }
-                }
-                if (_sailLabel != null)
-                {
-                    string want = "货物总数";
-                    if (_sailLabel.text != want)
-                    {
-                        _sailLabel.text = want;
-                    }
-                }
-                if (win.valueText6 != null)
-                {
-                    int perShot = MassDriverConsts.ShotStackSize(st.CargoItemId);
-                    string v = st.CargoItemId > 0
-                        ? (st.CargoCount + "（每发 " + perShot + "）")
-                        : "0";
-                    if (win.valueText6.text != v)
-                    {
-                        win.valueText6.text = v;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Plugin.Log.LogWarning("[MassDriver] 右栏文案改写失败（已隔离）：" + ex.Message);
-            }
-        }
-
-        /// <summary>在窗口里找出「太阳帆总数」这个行标签（本地化后匹配，找不到就按包含「太阳帆」兜底）。</summary>
-        private static UnityEngine.UI.Text FindSailingLabel(UIEjectorWindow win)
-        {
-            try
-            {
-                string localized = null;
-                try
-                {
-                    localized = "太阳帆总数".Translate();
-                }
-                catch
-                {
-                }
-                UnityEngine.UI.Text[] texts = win.GetComponentsInChildren<UnityEngine.UI.Text>(true);
-                UnityEngine.UI.Text fallback = null;
-                for (int i = 0; i < texts.Length; i++)
-                {
-                    UnityEngine.UI.Text t = texts[i];
-                    if (t == null || string.IsNullOrEmpty(t.text))
-                    {
-                        continue;
-                    }
-                    if (localized != null && t.text == localized)
-                    {
-                        return t;
-                    }
-                    if (fallback == null && (t.text.Contains("太阳帆") || t.text.IndexOf("solar sail", StringComparison.OrdinalIgnoreCase) >= 0))
-                    {
-                        fallback = t;
-                    }
-                }
-                return fallback;
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        /// <summary>切回原版弹射器/关闭窗口时，把右栏文案还原成原版。</summary>
-        private static void RestoreDetailOverrides(UIEjectorWindow win)
-        {
-            try
-            {
-                if (win == null)
-                {
-                    return;
-                }
-                if (win.stateText != null)
-                {
-                    SetVisible(win.stateText.gameObject, true);
-                }
-                if (_sailLabel != null && _sailLabelOriginal != null && _sailLabel.text != _sailLabelOriginal)
-                {
-                    _sailLabel.text = _sailLabelOriginal;
-                }
-            }
-            catch
-            {
-            }
-        }
-
-        /// <summary>2706 时隐藏原版「自动轨道/注入轨道/应用全星球」（对质量驱动器无意义）；切回原版弹射器时恢复。</summary>
-        private static void ApplyVanillaVisibility(UIEjectorWindow win, bool driver)
-        {
-            if (win == null)
-            {
-                return;
-            }
-            SetVisible(win.orbitPicker != null ? win.orbitPicker.gameObject : null, !driver);
-            SetVisible(win.applyPlanetBtn != null ? win.applyPlanetBtn.gameObject : null, !driver);
-            SetVisible(win.autoOrbitSwitch != null ? win.autoOrbitSwitch.gameObject : null, !driver);
-        }
-
-        private static void SetVisible(GameObject go, bool visible)
-        {
-            if (go != null && go.activeSelf != visible)
-            {
-                go.SetActive(visible);
-            }
-        }
-
-        private static void Hide()
-        {
-            if (_cache.window != null)
-            {
-                ApplyVanillaVisibility(_cache.window, false);
-                RestoreDetailOverrides(_cache.window);
-            }
-            if (_statusText != null)
-            {
-                _statusText.gameObject.SetActive(false);
-            }
-            if (_starDrop != null)
-            {
-                _starDrop.SetVisible(false);
-            }
-            if (_planetDrop != null)
-            {
-                _planetDrop.SetVisible(false);
-            }
-            if (_stationDrop != null)
-            {
-                _stationDrop.SetVisible(false);
-            }
-        }
-
         private static bool Resolve(UIEjectorWindow win, out int entityId, out DriverState st)
         {
             entityId = 0;
@@ -1127,5 +1200,3 @@ namespace DSPMechDawn.Features.MassDriver
         }
     }
 }
-
-

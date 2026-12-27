@@ -161,7 +161,7 @@ namespace DSPMechDawn.Features.ElementFurnace
                     _loggedOutput = true;
                     int products = a.recipeExecuteData.productCounts == null ? 0 : a.recipeExecuteData.productCounts.Length;
                     Plugin.Log.LogInfo(string.Format(
-                        "[元素熔炉] 输出缓冲放大生效：entity={0} 配方 {1} 的 recipeType 20→Smelt（走原版上限分支）。" +
+                        "[元素熔炉] 输出缓冲放大生效：entity={0} 配方 {1} 的 recipeType " + ElementFurnaceConsts.CustomRecipeType + "→Smelt（走原版上限分支）。" +
                         "产物种类={2} ⇒ {3}（设计 §10.5 输出缓冲 200）。",
                         a.entityId, a.recipeId, products,
                         products <= 1 ? "单产物 ≈100 件" : "每产物 ≈100 件、合计 ≈" + (products * 100) + " 件"));

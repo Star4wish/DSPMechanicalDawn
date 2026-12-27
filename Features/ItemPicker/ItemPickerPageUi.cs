@@ -27,8 +27,15 @@ namespace DSPMechDawn.Features.ItemPicker
         internal const int Rows = 8;
         internal const int CellCount = Cols * Rows;
 
-        /// <summary>MOD 页的内部页号（避开 3xxx 段，防止与其它 MOD 的物品撞页）。</summary>
-        internal const int PageMod = 9;
+        /// <summary>DSPCore 分配给机械黎明筛选器页签的运行期 TabSlot（由 TabRegistry 统一分配，不再硬编码）。</summary>
+        internal static int PageMod
+        {
+            get
+            {
+                int slot = RecipeTabsFeature.ItemPickerTab.Value;
+                return slot > 0 ? slot : 9;
+            }
+        }
 
         /// <summary>页签文案（本地化；缺失回退中文「机械黎明」）。</summary>
         internal static string TabLabel
@@ -64,7 +71,7 @@ namespace DSPMechDawn.Features.ItemPicker
         /// <summary>UI 未创建时的默认图标名（MOD 页 = 6100 物品图标）。</summary>
         internal static string GetDefaultIconName(int page)
         {
-            if (page != PageMod)
+            if (page != PageMod && page != 9)
             {
                 return null;
             }
@@ -97,7 +104,7 @@ namespace DSPMechDawn.Features.ItemPicker
             {
                 return _window.typeButton2;
             }
-            if (page == PageMod)
+            if (page == PageMod || page == 9)
             {
                 return _tabMod;
             }
@@ -111,7 +118,7 @@ namespace DSPMechDawn.Features.ItemPicker
             {
                 if (_window != null && _tabMod != null)
                 {
-                    EditorTabs.ApplyItemPicker(_window, _tabMod);
+                    DspCoreTabPolicy.ShowOnly(_window, RecipeTabsFeature.TabIdItemPicker);
                 }
             }
             catch (Exception ex)
@@ -122,97 +129,39 @@ namespace DSPMechDawn.Features.ItemPicker
 
         private static void EnsureTabs(UIItemPicker picker)
         {
-            if (picker == null || _tabMod != null)
+            if (picker == null || !RecipeTabsFeature.Enabled)
             {
                 return;
             }
-            UIButton template = picker.typeButton2 != null ? picker.typeButton2 : picker.typeButton1;
-            if (template == null)
+            if (_window == picker && _tabMod != null)
             {
-                WarnOnce("[ItemPicker] 没有 typeButton1/typeButton2，无法克隆 MOD 页签（筛选界面只显示原版物品）。");
+                DspCoreTabPolicy.ShowOnly(picker, RecipeTabsFeature.TabIdItemPicker);
                 return;
             }
             try
             {
-                Vector3 delta = Vector3.zero;
-                if (picker.typeButton1 != null && picker.typeButton2 != null)
+                if (!RecipeTabsFeature.TabsRegistered)
                 {
-                    delta = picker.typeButton2.transform.localPosition - picker.typeButton1.transform.localPosition;
-                }
-                GameObject clone = UnityEngine.Object.Instantiate(template.gameObject, template.transform.parent);
-                clone.name = "MechDawnItemTabMod";
-                if (picker.typeButton1 != null && picker.typeButton2 != null)
-                {
-                    clone.transform.localPosition = picker.typeButton2.transform.localPosition + delta;
-                }
-                UIButton button = clone.GetComponent<UIButton>();
-                if (button == null)
-                {
-                    UnityEngine.Object.Destroy(clone);
-                    WarnOnce("[ItemPicker] 克隆体上没有 UIButton，放弃 MOD 页签。");
+                    WarnOnce("[ItemPicker] DSPCore TabRegistry 尚未注册页签。");
                     return;
                 }
-                button.data = PageMod;
-                button.onClick += OnTabClicked;
-                UnityEngine.UI.Text text = clone.GetComponentInChildren<UnityEngine.UI.Text>(true);
-                if (text != null)
+                // 按钮由 DSPCore.TabRuntime.AttachToItemPicker 创建（名称 dspcore-tab-<id>、标题/图标/点击均在 DSPCore）。
+                UIButton button = DspCoreTabPolicy.Find(picker, RecipeTabsFeature.TabIdItemPicker);
+                if (button == null)
                 {
-                    Component localizer = text.GetComponent("Localizer");
-                    if (localizer != null)
-                    {
-                        UnityEngine.Object.Destroy(localizer);
-                    }
-                    text.text = TabLabel;
-                }
-                // 图标：用本 MOD 代表物品（6100 的第一个材料；取不到就保留克隆体原图标）
-                try
-                {
-                    ItemProto modItem = LDB.items != null ? LDB.items.Select(6100) : null;
-                    if (modItem != null && modItem.iconSprite != null && button.transitions != null
-                        && button.transitions.Length > 1)
-                    {
-                        UnityEngine.UI.Image icon = button.transitions[1].target as UnityEngine.UI.Image;
-                        if (icon != null)
-                        {
-                            icon.sprite = modItem.iconSprite;
-                        }
-                    }
-                }
-                catch
-                {
-                }
-                button.highlighted = false;
-                if (button.button != null)
-                {
-                    button.button.interactable = true;
+                    WarnOnce("[ItemPicker] 未找到 DSPCore 创建的页签按钮（slot=" + PageMod + "；按钮=" + DspCoreTabPolicy.DumpButtons(picker) + "）。");
+                    return;
                 }
                 _tabMod = button;
                 _window = picker;
-                // v1.1 P3：编辑器页签配置（名称/图标/可见）
-                EditorTabs.ApplyItemPicker(picker, _tabMod);
-                Plugin.Log.LogInfo("[ItemPicker] 已注入「" + TabLabel + "」页签（克隆 " + template.name +
-                                   "）：筛选界面可看到 " + CountModItems(false) + " 件 MOD 物品");
+                // DSPCore 全局页签会投射到多个窗口；筛选器只保留「机械黎明」，隐藏熔炼/化工。
+                DspCoreTabPolicy.ShowOnly(picker, RecipeTabsFeature.TabIdItemPicker);
+                Plugin.Log.LogInfo("[ItemPicker] 已绑定 DSPCore RegisterTab 返回 TabSlot「" + RecipeTabsFeature.TabIdItemPicker + "」=slot " + PageMod
+                                   + "，筛选界面可看到 " + CountModItems(false) + " 件 MOD 物品；按钮=" + DspCoreTabPolicy.DumpButtons(picker));
             }
             catch (Exception ex)
             {
-                WarnOnce("[ItemPicker] 注入 MOD 页签失败（已隔离）：" + ex.Message);
-            }
-        }
-
-        private static void OnTabClicked(int data)
-        {
-            try
-            {
-                UIItemPicker picker = _window != null ? _window : ResolvePicker();
-                if (picker == null || MTypeClick == null)
-                {
-                    return;
-                }
-                MTypeClick.Invoke(picker, new object[] { data });
-            }
-            catch (Exception ex)
-            {
-                WarnOnce("[ItemPicker] 切换 MOD 页失败：" + ex.Message);
+                WarnOnce("[ItemPicker] 绑定 DSPCore 页签失败（已隔离）：" + ex.Message);
             }
         }
 
@@ -291,12 +240,24 @@ namespace DSPMechDawn.Features.ItemPicker
 
             List<ItemProto> items = CollectModItems();
             IconSet iconSet = GameMain.iconSet;
-            int n = Math.Min(items.Count, Math.Min(indexArray.Length, Math.Min(protoArray.Length, CellCount)));
-            for (int i = 0; i < n; i++)
+            int placed = 0;
+            for (int i = 0; i < items.Count; i++)
             {
                 ItemProto item = items[i];
-                indexArray[i] = ResolveIcon(item, iconSet);
-                protoArray[i] = item;
+                if (item == null || item.GridIndex < 1101 || item.GridIndex / 1000 != PageMod) continue;
+                int rem = item.GridIndex % 1000;
+                int row = rem / 100 - 1;
+                int col = rem % 100 - 1;
+                if (row < 0 || row >= Rows || col < 0 || col >= Cols) continue;
+                int slot = row * Cols + col;
+                if (slot >= indexArray.Length || slot >= protoArray.Length || protoArray[slot] != null) continue;
+                indexArray[slot] = ResolveIcon(item, iconSet);
+                protoArray[slot] = item;
+                placed++;
+            }
+            if (placed != items.Count)
+            {
+                WarnOnce("[ItemPicker] TabSlot=" + PageMod + " 落格数量不符：可显示 " + items.Count + " / 实际 " + placed + "（不压缩重排，需检查 GridIndex）。");
             }
         }
 
@@ -332,7 +293,8 @@ namespace DSPMechDawn.Features.ItemPicker
                 {
                     continue;
                 }
-                if (item.GridIndex < 1101)
+                // 只收最终归入 ItemPickerTab 槽位的物品；不再按 ID 段硬塞到连续位置。
+                if (item.GridIndex < 1101 || item.GridIndex / 1000 != PageMod)
                 {
                     continue;
                 }
@@ -378,7 +340,10 @@ namespace DSPMechDawn.Features.ItemPicker
                 return false;
             }
             int id = item.ID;
-            return (id >= 6100 && id <= 6199) || (id >= 2701 && id <= 2713);
+            bool ownId = (id >= 6100 && id <= 6199) || (id >= 2701 && id <= 2715);
+            if (!ownId) return false;
+            int slot = RecipeTabsFeature.ItemPickerTab.Value;
+            return slot > 0 && item.GridIndex >= 1101 && item.GridIndex / 1000 == slot;
         }
 
         private static void WarnOnce(string message)
@@ -392,4 +357,3 @@ namespace DSPMechDawn.Features.ItemPicker
         }
     }
 }
-

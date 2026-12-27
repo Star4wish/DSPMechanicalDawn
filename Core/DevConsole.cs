@@ -824,6 +824,24 @@ namespace DSPMechDawn
             output.AppendLine("  本星球没有 2715 引力弹弓（先 build 2715）");
         }
 
+        /// <summary>〔UI 验收辅助〕按 ejectorId 打开弹射器窗口，用于验证 2706→2311 切换时窗口归属恢复。</summary>
+        private static void OpenEjectorWindowById(string[] parts, StringBuilder output)
+        {
+            int ejectorId;
+            if (parts == null || parts.Length < 2 || !int.TryParse(parts[1], out ejectorId) || ejectorId <= 0)
+            {
+                output.AppendLine("  用法：mdview <ejectorId>（如 mdview 2）");
+                return;
+            }
+            UIRoot root = UIRoot.instance;
+            if (root == null || root.uiGame == null || root.uiGame.ejectorWindow == null) { output.AppendLine("  游戏 UI 未就绪"); return; }
+            UIEjectorWindow win = root.uiGame.ejectorWindow;
+            if (win.active) win._Close();
+            win.ejectorId = ejectorId;
+            win._Open();
+            output.AppendLine("  已请求打开 ejectorId=" + ejectorId + " 的弹射器窗口（窗口类=" + win.GetType().Name + "）");
+        }
+
         /// <summary>打开无人机采矿基站的原版战场分析基站窗口（按实体 id 或自动找本星球第一座 2714）。</summary>
         private static void OpenBattleBaseWindow(string[] parts, StringBuilder output)
         {
@@ -1592,6 +1610,9 @@ namespace DSPMechDawn
                 case "mdinfo":
                     DumpMassDrivers(output);
                     break;
+                case "mdpanel":
+                    output.Append(MassDriverWindow.DumpUIState());
+                    break;
                 case "mdinfoall":
                     DumpAllMassDrivers(output);
                     break;
@@ -1612,6 +1633,9 @@ namespace DSPMechDawn
                     break;
                 case "mdgoto":
                     GotoMassDriver(parts, output);
+                    break;
+                case "mdview":
+                    OpenEjectorWindowById(parts, output);
                     break;
                 case "newgame":
                     StartNewGame(parts, output);
@@ -4848,4 +4872,3 @@ namespace DSPMechDawn
         }
     }
 }
-

@@ -3,12 +3,14 @@ using System.Collections.Generic;
 using System.IO;
 using DSPCore;
 using DSPMechDawn.Data;
+using DSPMechDawn.Features.ElementFurnace;
+using DSPMechDawn.Features.MaterialReformer;
 using UnityEngine;
 
 namespace DSPMechDawn
 {
     /// <summary>
-    /// DSPCore 0.2.0 原生内容注入层。
+    /// DSPCore 0.3.0 原生内容注入层。
     ///
     /// 数据流：
     ///   Awake: DspCore.Bind(this) → 注册本地化/图标目录 → mod.Data(...) / mod.DataFinalFixes(...) / mod.DataPostLoad(...)
@@ -22,6 +24,8 @@ namespace DSPMechDawn
     {
         private const string IconPrefix = "mechdawn/";
         private const string Tag = "[DSPCore/Injector]";
+        // DSPCore 0.3.0 RecipeProtoBuilder.MaxTimeSpend（int.MaxValue / 100000）；CreateRecipe 的秒数参数超限会抛异常。
+        private const int MaxRecipeTicks = 21474;
 
         private static readonly List<RecipeDef> newRecipeList = new List<RecipeDef>();
         private static readonly List<RecipeEditDef> editRecipeList = new List<RecipeEditDef>();
@@ -44,9 +48,69 @@ namespace DSPMechDawn
             return kind + "." + id;
         }
 
+        /// <summary>DSPCore 0.3.0 的 CreateItem 要求 1–6 位 ASCII 字母/数字文本图标标签；生成只属于本 MOD 的稳定标签。</summary>
+        private static string IconTagFor(int id)
+        {
+            return "md" + id;
+        }
+
         private static string IconPath(string fileStem)
         {
             return IconPrefix + fileStem;
+        }
+
+        /// <summary>
+        /// 数据表用 Type=20 表示「元素熔炉专属」；0.3.0 的 20 是自定义类型投影标记且未绑定的新配方会被发布检查拒绝，
+        /// 所以新配方先以合法原生类型登记，DataFinalFixes 再落到运行时旧式槽 26。
+        /// </summary>
+        private static ERecipeType StagingRecipeType(int dataType)
+        {
+            return dataType == ElementFurnaceConsts.DataMarkerRecipeType
+                ? (ERecipeType)ElementFurnaceConsts.SmeltRecipeType
+                : (ERecipeType)(byte)dataType;
+        }
+
+        private static ERecipeType FinalRecipeType(int dataType)
+        {
+            return dataType == ElementFurnaceConsts.DataMarkerRecipeType
+                ? (ERecipeType)ElementFurnaceConsts.CustomRecipeType
+                : (ERecipeType)(byte)dataType;
+        }
+
+        /// <summary>
+        /// 0.3.0 的自定义类型缓存（RecipeTypeRuntime.Apply）在数据重建时按 prefabDesc 建机器类型表，
+        /// 因此 2713/2705 的装配器类型要在 Data 阶段就预先写入，不能等 DataPostLoad 的特性收尾。
+        /// </summary>
+        private static void ConfigureEarlyAssemblerPrefab(ItemProtoBuilder builder, ItemDef def)
+        {
+            if (builder == null)
+            {
+                return;
+            }
+            if (def.Id == ElementFurnaceConsts.ItemId)
+            {
+                if (!ElementFurnaceConfig.Enabled)
+                {
+                    return;
+                }
+                builder.ConfigurePrefab(prefab =>
+                {
+                    prefab.assemblerRecipeType = (ERecipeType)ElementFurnaceConsts.CustomRecipeType;
+                    prefab.isAssembler = true;
+                });
+            }
+            else if (def.Id == 2705)
+            {
+                if (!MaterialReformerConfig.Enabled)
+                {
+                    return;
+                }
+                builder.ConfigurePrefab(prefab =>
+                {
+                    prefab.assemblerRecipeType = MaterialReformerConsts.CustomRecipeType;
+                    prefab.isAssembler = true;
+                });
+            }
         }
 
         private static bool HasOwnIcon(string fileStem)
@@ -66,8 +130,8 @@ namespace DSPMechDawn
             {
                 try
                 {
-                    mod.Resources.Text(def.Key, "zh-CN", def.Cn ?? string.Empty);
-                    mod.Resources.Text(def.Key, "en-US", def.En ?? string.Empty);
+                    mod.Localization.SetText(def.Key, "zh-CN", def.Cn ?? string.Empty);
+                    mod.Localization.SetText(def.Key, "en-US", def.En ?? string.Empty);
                     ok++;
                 }
                 catch (Exception ex)
@@ -86,8 +150,8 @@ namespace DSPMechDawn
                 }
                 try
                 {
-                    mod.Resources.Text(def.OldKey, "en-US", def.En);
-                    mod.Resources.Text(def.OldKey, "zh-CN", def.Cn);
+                    mod.Localization.SetText(def.OldKey, "en-US", def.En);
+                    mod.Localization.SetText(def.OldKey, "zh-CN", def.Cn);
                     renamed++;
                 }
                 catch (Exception ex)
@@ -123,18 +187,23 @@ namespace DSPMechDawn
             {
                 try
                 {
-                    ItemProtoBuilder b = ctx.CreateItem(StableKey("item", def.Id), def.NameKey, def.Id)
-                        .Description(def.DescKey)
-                        .StackSize(def.Stack)
-                        .Type(EItemType.Material);
-                    b.Proto.IconPath = def.Icon ?? string.Empty;
+                    ItemProtoBuilder b = ctx.CreateItem(
+                            new ProtoStableId(StableKey("item", def.Id), def.Id),
+                            EItemType.Material,
+                            def.Stack,
+                            def.Icon ?? string.Empty,
+                            IconTagFor(def.Id),
+                            0)
+                        .Name(def.NameKey)
+                        .Description(def.DescKey);
                     if (HasOwnIcon("item_" + def.Id))
                     {
                         b.Icon(IconPath("item_" + def.Id), def.Icon);
                     }
                     b.Configure(delegate(ItemProto p)
                     {
-                        p.GridIndex = def.GridIndex;
+                        // 唯一最终落格由 GridLayoutAllocator 在 DataFinalFixes 用 ItemPickerTab TabSlot 写入。
+                        p.GridIndex = 0;
                         if (def.Fluid)
                         {
                             p.IsFluid = true;
@@ -178,10 +247,14 @@ namespace DSPMechDawn
                             continue;
                         }
                         // 共享原版模型的物品：克隆原版 ItemProto 的字段，但不 CloneModel，避免消耗/覆盖原版模型。
-                        ItemProtoBuilder sb = ctx.CloneItem(StableKey("item", def.Id), def.SrcItemId, def.NameKey, def.Id)
+                        ItemProtoBuilder sb = ctx.CloneItem(
+                                new ProtoStableId(StableKey("item", def.Id), def.Id),
+                                def.SrcItemId)
+                            .Name(def.NameKey)
                             .Description(def.DescKey)
                             .StackSize(def.Stack)
-                            .Type(EItemType.Production);
+                            .Type(EItemType.Production)
+                            .IconTag(IconTagFor(def.Id));
                         sb.Proto.IconPath = def.Icon ?? string.Empty;
                         if (HasOwnIcon("item_" + def.Id))
                         {
@@ -193,10 +266,12 @@ namespace DSPMechDawn
                             p.ModelCount = srcItem.ModelCount;
                             p.HpMax = srcItem.HpMax;
                             p.BuildIndex = def.BuildIndex;
-                            p.GridIndex = def.GridIndex;
+                            // CloneItem 可能带模板的 GridIndex：必须清空，不能复制模板格位；最终由 ItemPickerTab 生成。
+                            p.GridIndex = 0;
                             p.PreTechOverride = def.PreTech;
                         });
-                        item = sb.Build();
+                        ConfigureEarlyAssemblerPrefab(sb, def);
+                        item = sb.Proto;
                         if (sb.Id != def.Id)
                         {
                             throw new InvalidOperationException("preferred item id " + def.Id + " unavailable, got " + sb.Id);
@@ -205,9 +280,14 @@ namespace DSPMechDawn
                     }
                     else
                     {
-                        ItemProtoBuilder bb = ctx.CloneBuilding(StableKey("building", def.Id), def.SrcItemId, def.NameKey, def.Id, def.ModelId)
+                        ItemProtoBuilder bb = ctx.CloneBuilding(
+                                new ProtoStableId(StableKey("building", def.Id), def.Id),
+                                def.SrcItemId,
+                                def.ModelId)
+                            .Name(def.NameKey)
                             .Description(def.DescKey)
-                            .StackSize(def.Stack);
+                            .StackSize(def.Stack)
+                            .IconTag(IconTagFor(def.Id));
                         bb.Proto.IconPath = def.Icon ?? string.Empty;
                         if (HasOwnIcon("item_" + def.Id))
                         {
@@ -216,10 +296,12 @@ namespace DSPMechDawn
                         bb.Configure(delegate(ItemProto p)
                         {
                             p.BuildIndex = def.BuildIndex;
-                            p.GridIndex = def.GridIndex;
+                            // CloneBuilding 继承的模板 GridIndex 一律丢弃；最终由 GridLayoutAllocator 用 TabSlot 生成。
+                            p.GridIndex = 0;
                             p.PreTechOverride = def.PreTech;
                         });
-                        item = bb.Build();
+                        ConfigureEarlyAssemblerPrefab(bb, def);
+                        item = bb.Proto;
                         if (bb.Id != def.Id || item.ModelIndex != def.ModelId)
                         {
                             throw new InvalidOperationException("preferred building/model id unavailable: item=" + bb.Id + " model=" + item.ModelIndex + " expected " + def.Id + "/" + def.ModelId);
@@ -249,8 +331,23 @@ namespace DSPMechDawn
             {
                 try
                 {
-                    ERecipeType type = (ERecipeType)(byte)def.Type;
-                    RecipeProtoBuilder rb = ctx.CreateRecipe(StableKey("recipe", def.Id), type, def.Time, def.NameKey, def.Id);
+                    ERecipeType type = StagingRecipeType(def.Type);
+                    ItemAmount[] inputs = new ItemAmount[def.In.Length];
+                    for (int i = 0; i < inputs.Length; i++)
+                    {
+                        inputs[i] = new ItemAmount(def.In[i], def.InCount[i]);
+                    }
+                    ItemAmount[] outputs = new ItemAmount[def.Out.Length];
+                    for (int i = 0; i < outputs.Length; i++)
+                    {
+                        outputs[i] = new ItemAmount(def.Out[i], def.OutCount[i]);
+                    }
+                    RecipeProtoBuilder rb = ctx.CreateRecipe(
+                        new ProtoStableId(StableKey("recipe", def.Id), def.Id),
+                        type,
+                        Math.Min(Math.Max(1, def.Time), MaxRecipeTicks) / 60.0,
+                        inputs,
+                        outputs);
                     RecipeProto p = rb.Proto;
                     p.Type = type;
                     p.TimeSpend = Math.Max(1, def.Time);
@@ -263,7 +360,8 @@ namespace DSPMechDawn
                     p.Name = def.NameKey;
                     p.name = def.NameKey;
                     p.Description = "MechDawn_Recipe_" + def.Id + "_Desc";
-                    p.GridIndex = def.GridIndex;
+                    // 不在此处写任何固定数字/继承格位；DataFinalFixes 的唯一分配点用目标 TabSlot 生成最终 GridIndex。
+                    p.GridIndex = 0;
                     p.IconPath = string.Empty;
                     if (rb.Id != def.Id)
                     {
@@ -286,8 +384,18 @@ namespace DSPMechDawn
             {
                 try
                 {
-                    TechProtoBuilder tb = ctx.CreateTech(StableKey("tech", def.Id), def.NameKey, def.HashNeeded, def.Id);
-                    tb.Description(def.DescKey, def.ConclusionKey);
+                    ItemAmount[] research = new ItemAmount[Math.Min(
+                        def.Items != null ? def.Items.Length : 0,
+                        def.ItemPoints != null ? def.ItemPoints.Length : 0)];
+                    for (int i = 0; i < research.Length; i++)
+                    {
+                        research[i] = new ItemAmount(def.Items[i], def.ItemPoints[i]);
+                    }
+                    TechProtoBuilder tb = ctx.CreateTech(
+                            new ProtoStableId(StableKey("tech", def.Id), def.Id),
+                            ResearchCost.Hash(def.HashNeeded, research))
+                        .Name(def.NameKey)
+                        .Description(def.DescKey, def.ConclusionKey);
                     tb.Proto.IconPath = def.Icon ?? string.Empty;
                     if (HasOwnIcon("tech_" + def.Id))
                     {
@@ -325,6 +433,17 @@ namespace DSPMechDawn
             {
                 return;
             }
+            // 所有 MOD 的 Data 注册此时已经完成：扫描实际 LDB 占用后，用已注册的 TabSlot 一次性生成最终布局。
+            // 这是自定义物品/配方非零 GridIndex 的唯一最终写入点；其后只有明确的“停用=0”。
+            try
+            {
+                GridLayoutAllocator.AssignFinalGridIndexes();
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError(Tag + " DSPCore GridIndex 最终落格失败（拒绝部分落格）：" + ex);
+                throw;
+            }
             try { ApplyRecipeEdits(); }
             catch (Exception ex) { Plugin.Log.LogError(Tag + " 原版配方编辑失败：" + ex); }
             try { ApplyRecipeFlags(); }
@@ -342,7 +461,7 @@ namespace DSPMechDawn
             try { RepairModItemMaincraft(false); }
             catch (Exception ex) { Plugin.Log.LogError(Tag + " maincraft 重指失败：" + ex); }
 
-            // 编辑器写回的数据最后由 DSPCore 适配器落格，保持编辑器为最高权威。
+            // 旧编辑器载体只保留数值/科技位置等字段；布局写入已被规范禁用，绝不再覆盖 TabSlot 派生的 GridIndex。
             try { ApplyEditorOverrides(); }
             catch (Exception ex) { Plugin.Log.LogError(Tag + " 应用 GeneratedEditorOverrides 失败：" + ex); }
 
@@ -377,6 +496,7 @@ namespace DSPMechDawn
             {
                 // DSPCore 已处理挂载图标；此调用补齐原版复用项（1011 陨铁等）、矿脉及特殊图标并统一覆盖最终实例。
                 CustomIcons.ApplyAll();
+                VerifyCustomIconBindings();
             }
             catch (Exception ex)
             {
@@ -388,6 +508,78 @@ namespace DSPMechDawn
             Plugin.Log.LogInfo(Tag + " DSPCore DataPostLoad 完成：特性收尾、科技关系、图标与 maincraft 已全部落地。");
             try { DevAutoLoad.Arm(); }
             catch (Exception ex) { Plugin.Log.LogWarning(Tag + " DevAutoLoad.Arm 失败：" + ex.Message); }
+        }
+
+        /// <summary>
+        /// DSPCore 虚拟图标挂载 + CustomIcons 最终落地的双重自检：逐项确认物品/科技实际 iconSprite 为自定义纹理。
+        /// 2715 与 1984 没有独立 PNG，按设计沿用原版电磁轨道弹射器图标，不在此告警。
+        /// </summary>
+        private static void VerifyCustomIconBindings()
+        {
+            int checkedItems = 0;
+            int checkedTechs = 0;
+            int badItems = 0;
+            int badTechs = 0;
+            List<string> bad = new List<string>();
+            foreach (ItemDef def in materialDefs)
+            {
+                if (!HasOwnIcon("item_" + def.Id)) continue;
+                checkedItems++;
+                ItemProto p = LDB.items != null ? LDB.items.Select(def.Id) : null;
+                string expected = "item_" + def.Id;
+                if (p == null || p.iconSprite == null || p.iconSprite.name != expected)
+                {
+                    badItems++;
+                    if (bad.Count < 8) bad.Add(expected + "→" + (p == null || p.iconSprite == null ? "<null>" : p.iconSprite.name));
+                }
+            }
+            foreach (ItemDef def in GeneratedItems.Buildings)
+            {
+                if (!HasOwnIcon("item_" + def.Id)) continue;
+                checkedItems++;
+                ItemProto p = LDB.items != null ? LDB.items.Select(def.Id) : null;
+                string expected = "item_" + def.Id;
+                if (p == null || p.iconSprite == null || p.iconSprite.name != expected)
+                {
+                    badItems++;
+                    if (bad.Count < 8) bad.Add(expected + "→" + (p == null || p.iconSprite == null ? "<null>" : p.iconSprite.name));
+                }
+            }
+            foreach (TechDef def in GeneratedTechs.All)
+            {
+                if (!HasOwnIcon("tech_" + def.Id)) continue;
+                checkedTechs++;
+                TechProto p = LDB.techs != null ? LDB.techs.Select(def.Id) : null;
+                string expected = "tech_" + def.Id;
+                if (p == null || p.iconSprite == null || p.iconSprite.name != expected)
+                {
+                    badTechs++;
+                    if (bad.Count < 8) bad.Add(expected + "→" + (p == null || p.iconSprite == null ? "<null>" : p.iconSprite.name));
+                }
+            }
+            if (badItems == 0 && badTechs == 0)
+            {
+                int ownItems = 0;
+                int totalItems = LDB.items != null && LDB.items.dataArray != null ? LDB.items.dataArray.Length : 0;
+                for (int i = 0; i < totalItems; i++)
+                {
+                    ItemProto p = LDB.items.dataArray[i];
+                    if (p != null && p.iconSprite != null && p.iconSprite.name.StartsWith("item_", StringComparison.Ordinal)) ownItems++;
+                }
+                int ownTechs = 0;
+                int totalTechs = LDB.techs != null && LDB.techs.dataArray != null ? LDB.techs.dataArray.Length : 0;
+                for (int i = 0; i < totalTechs; i++)
+                {
+                    TechProto p = LDB.techs.dataArray[i];
+                    if (p != null && p.iconSprite != null && p.iconSprite.name.StartsWith("tech_", StringComparison.Ordinal)) ownTechs++;
+                }
+                Plugin.Log.LogInfo(string.Format("{0} DSPCore 图标自检 PASS：物品 {1}/{1}、科技 {2}/{2} 均为独立自定义 PNG 精灵；LDB 最终精灵名 item_* 物品 {3} 个（含原版复用位）、tech_* 科技 {4} 个。",
+                    Tag, checkedItems, checkedTechs, ownItems, ownTechs));
+            }
+            else
+            {
+                Plugin.Log.LogError(string.Format("{0} DSPCore 图标自检失败：物品异常 {1}/{2}，科技异常 {3}/{4}；样例={5}", Tag, badItems, checkedItems, badTechs, checkedTechs, string.Join(",", bad.ToArray())));
+            }
         }
 
         // 兼容旧 Plugin.Update/EditorFeature.Tick 的只读状态入口。
@@ -406,7 +598,7 @@ namespace DSPMechDawn
                     Plugin.Log.LogWarning(string.Format("{0} 找不到要编辑的原版配方 {1}", Tag, def.Id));
                     continue;
                 }
-                p.Type = (ERecipeType)(byte)def.Type;
+                p.Type = FinalRecipeType(def.Type);
                 p.TimeSpend = Math.Max(1, def.Time);
                 p.Items = (int[])def.In.Clone();
                 p.ItemCounts = (int[])def.InCount.Clone();
@@ -416,10 +608,7 @@ namespace DSPMechDawn
                 p.Explicit = true;
                 p.Name = "MechDawn_Recipe_Edit_" + def.Id + "_Name";
                 p.Description = "MechDawn_Recipe_Edit_" + def.Id + "_Desc";
-                if (def.GridIndex > 0)
-                {
-                    p.GridIndex = def.GridIndex;
-                }
+                // 旧 RecipeEditDef.GridIndex 字段及写入已删除；DSPCore 自定义页布局只能由 TabSlot 派生。
                 try { p.RefreshTranslation(); }
                 catch { }
                 ok++;
@@ -438,7 +627,7 @@ namespace DSPMechDawn
                     continue;
                 }
                 p.Handcraft = def.Handcraft;
-                p.Type = (ERecipeType)(byte)def.Type;
+                p.Type = FinalRecipeType(def.Type);
             }
         }
 
@@ -689,7 +878,7 @@ namespace DSPMechDawn
             }
         }
 
-        // ================================================================== 编辑器写回：DSPCore 适配器
+        // ================================================================== 旧编辑器载体：兼容读取（禁止写布局）
         private static void ApplyEditorOverrides()
         {
             DSPRecipeEditor.Data.GeneratedEditorOverrides.RecipeRow[] rows = DSPRecipeEditor.Data.GeneratedEditorOverrides.Recipes;
@@ -742,18 +931,14 @@ namespace DSPMechDawn
                                 Plugin.Log.LogWarning(Tag + " [Editor] 配方 " + row.Id + " 产物数量长度不符，跳过该字段。");
                             }
                         }
-                        if (row.GridIndex > 0)
-                        {
-                            recipe.GridIndex = row.GridIndex;
-                        }
                         if (row.ApplyHandcraft == 1)
                         {
                             recipe.Handcraft = row.Handcraft != 0;
                         }
                         if (row.Enabled == 2)
                         {
-                            recipe.GridIndex = 0;
-                            recipe.Handcraft = false;
+                            // 旧配置中的 enabled=2 不再改写布局/停用状态；停用自有配方须走数据表注册语义。
+                            Plugin.Log.LogWarning(Tag + " [Editor] 载体配方 " + row.Id + " enabled=2 已忽略：旧编辑器不再有权覆盖/停用 DSPCore 布局。");
                         }
                         ok++;
                     }
@@ -776,14 +961,11 @@ namespace DSPMechDawn
                     if (tech != null) tech.Position = new Vector2(Mathf.Round(row.X), Mathf.Round(row.Y));
                 }
             }
-            DSPRecipeEditor.Data.GeneratedEditorOverrides.ItemRow[] items = DSPRecipeEditor.Data.GeneratedEditorOverrides.Items;
-            if (items != null && items.Length > 0)
+            int legacyItemRows = DSPRecipeEditor.Data.GeneratedEditorOverrides.Items != null ? DSPRecipeEditor.Data.GeneratedEditorOverrides.Items.Length : 0;
+            if (legacyItemRows > 0)
             {
-                foreach (var row in items)
-                {
-                    ItemProto item = row != null && row.Id > 0 ? LDB.items.Select(row.Id) : null;
-                    if (item != null && row.GridIndex > 0) item.GridIndex = row.GridIndex;
-                }
+                // ItemRow.GridIndex 字段已从载体删除，消费端也不得回退到数字覆盖。
+                Plugin.Log.LogWarning(Tag + " [Editor] 检测到 " + legacyItemRows + " 条旧物品行；布局字段已删除并忽略。");
             }
             DSPRecipeEditor.Data.GeneratedEditorOverrides.BuildBarRow[] barRows = DSPRecipeEditor.Data.GeneratedEditorOverrides.BuildBar;
             if (barRows != null && barRows.Length > 0)

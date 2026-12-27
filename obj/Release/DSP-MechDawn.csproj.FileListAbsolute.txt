@@ -132,3 +132,5 @@ C:\WorkWork\DSP MOD\DSPMechanicalDawn\obj\Release\DSP-MechDawn.AssemblyInfoInput
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\obj\Release\DSP-MechDawn.AssemblyInfo.cs
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\obj\Release\DSP-MechDawn.csproj.CoreCompileInputs.cache
 C:\WorkWork\DSP MOD\DSPMechanicalDawn\obj\Release\DSP-MechDawn.dll
+C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_2715.png
+C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1984.png

@@ -37,7 +37,7 @@ namespace DSPMechDawn.Features.ElementFurnace
         {
             _furnacePickerActive = true;
             _currentPage = 1;
-            Plugin.Log.LogInfo("[元素熔炉] 2713 选择器打开（0.5.0 统一「熔炼」页签，Type 1+20 单页展示；旧两页补位已停用）");
+            Plugin.Log.LogInfo("[元素熔炉] 2713 选择器打开（统一自定义页签按 DSPCore 0.3.0 动态 GridIndex 展示；专属类型槽 26）");
         }
 
         internal static void OnOtherPickerOpening()

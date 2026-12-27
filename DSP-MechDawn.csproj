@@ -5,15 +5,15 @@
     <AssemblyName>DSP-MechDawn</AssemblyName>
     <RootNamespace>DSPMechDawn</RootNamespace>
 
-    <Version>0.14.1</Version>
-    <AssemblyVersion>0.14.1.0</AssemblyVersion>
-    <FileVersion>0.14.1.0</FileVersion>
-    <InformationalVersion>0.14.1</InformationalVersion>
+    <Version>0.15.0</Version>
+    <AssemblyVersion>0.15.0.0</AssemblyVersion>
+    <FileVersion>0.15.0.0</FileVersion>
+    <InformationalVersion>0.15.0</InformationalVersion>
 
     <Company>DSP-MechDawn</Company>
     <Product>DSP-MechDawn</Product>
     <AssemblyTitle>DSP-MechDawn</AssemblyTitle>
-    <Description>机械黎明 — 从矿石到终极电站的全产业科技树扩展（DSPCore 0.2.0 原生重构版）</Description>
+    <Description>机械黎明 — 从矿石到终极电站的全产业科技树扩展（DSPCore 0.3.0 原生重构版）</Description>
 
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
@@ -68,12 +68,12 @@
       <HintPath>$(DSPGameDir)\BepInEx\core\BepInEx.dll</HintPath>
       <Private>false</Private>
     </Reference>
-    <!-- DSPCore 0.2.0 是唯一的内容/数据/UI 底层；随附的二进制固定在 lib 下便于离线可复现构建。 -->
+    <!-- DSPCore 0.3.0 是唯一的内容/数据/UI 底层；随附的二进制固定在 lib 下便于离线可复现构建。 -->
     <Reference Include="DSPCore">
       <HintPath>$(MSBuildProjectDirectory)\lib\DSPCore.dll</HintPath>
       <Private>false</Private>
     </Reference>
-    <!-- 与 DSPCore 0.2.0 的运行时一致：Harmony 由 BepInEx 5.4.17 自带。 -->
+    <!-- 与 DSPCore 0.3.0 的运行时一致：Harmony 由 BepInEx 5.4.17 自带。 -->
     <Reference Include="0Harmony">
       <HintPath>$(DSPGameDir)\BepInEx\core\0Harmony.dll</HintPath>
       <Private>false</Private>

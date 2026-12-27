@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using DSPCore;
 using HarmonyLib;
 using UnityEngine;
 
@@ -35,6 +36,7 @@ namespace DSPMechDawn.Features.ElementFurnace
         private static bool _inventoryVerified;
         private static bool _inventoryWarned;
         private static bool _inventoryPageWarned;
+        private static IDisposable _recipeTypeMatcher;
 
         internal static void Install(Harmony harmony)
         {
@@ -46,6 +48,23 @@ namespace DSPMechDawn.Features.ElementFurnace
                     Plugin.Log.LogInfo(Tag + " 已禁用（Features/EnableElementFurnace = false），本特性不生效。");
                     return;
                 }
+
+                // DSPCore 原生 UIRecipePicker 以 filter=20 作为机器类型：2713 精确接受 Type20 专属配方，
+                // 并按配置通过公开 matcher 接受普通 Smelt(1)，从而继续显示「普通冶炼 + 专属」两类，
+                // 不再依赖旧自建选择器或把 filter 改写成1。
+                if (_recipeTypeMatcher != null)
+                {
+                    _recipeTypeMatcher.Dispose();
+                    _recipeTypeMatcher = null;
+                }
+                _recipeTypeMatcher = Plugin.Mod.RegisterRecipeTypeMatcher(
+                    (ERecipeType)ElementFurnaceConsts.CustomRecipeType,
+                    recipeType => (byte)recipeType == ElementFurnaceConsts.CustomRecipeType
+                        || (ElementFurnaceConfig.ShowSmeltRecipes && (byte)recipeType == ElementFurnaceConsts.SmeltRecipeType));
+                Plugin.Log.LogInfo(Tag + " 已向 DSPCore 注册机器类型" + ElementFurnaceConsts.CustomRecipeType
+                    + "的公开 matcher（旧式独立枚举槽；旧数据标记20已由框架保留）：接受专属Type"
+                    + ElementFurnaceConsts.CustomRecipeType
+                    + (ElementFurnaceConfig.ShowSmeltRecipes ? " + 普通Smelt(1)" : "（不显示普通Smelt）") + "。");
 
                 Plugin.Log.LogInfo(string.Format(
                     "{0} 特性已挂载：2713 接受 Type={1} 专属配方；工作速度 {2}×（assemblerSpeed={3}）；" +
@@ -147,7 +166,7 @@ namespace DSPMechDawn.Features.ElementFurnace
                 {
                     _prefabConfigured = true;
                     Plugin.Log.LogInfo(string.Format(
-                        "{0} 已配置 2713：assemblerRecipeType={1}（原版 ERecipeType 里没有 20，属自定义值）、isAssembler={2}、" +
+                        "{0} 已配置 2713：assemblerRecipeType={1}（旧式独立枚举槽 26；数据标记 20 由框架保留）、isAssembler={2}、" +
                         "assemblerSpeed={3}（{4}×）、slotPoses={5}。来源：{6}",
                         Tag, (byte)desc.assemblerRecipeType, desc.isAssembler, desc.assemblerSpeed,
                         desc.assemblerSpeed / (float)ElementFurnaceConsts.SpeedUnit,
@@ -459,8 +478,8 @@ namespace DSPMechDawn.Features.ElementFurnace
                     {
                         _inventoryWarned = true;
                         Plugin.Log.LogInfo(string.Format(
-                            "{0} 专属配方尚未全部就位（LDB 里 Type=20 现有 {1} 条），缺：{2}。新增配方由 LDBTool PostAdd 注入，稍后自动重查。",
-                            Tag, customIds.Count, Join(missing)));
+                        "{0} 专属配方尚未全部就位（LDB 里 Type={3} 现有 {1} 条），缺：{2}。稍后自动重查。",
+                        Tag, customIds.Count, Join(missing), ElementFurnaceConsts.CustomRecipeType));
                     }
                     return;
                 }

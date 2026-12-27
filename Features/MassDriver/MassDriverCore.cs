@@ -463,6 +463,133 @@ namespace DSPMechDawn.Features.MassDriver
             }
         }
 
+        /// <summary>
+        /// 新 DSPCore 面板「装填货物」：从玩家背包取货到质量驱动器缓冲。
+        /// 语义等同于原版 servingBox 的拖入/快速填充（真实扣玩家背包、不凭空造货）；仅允许单一货物种类，
+        /// 数量上限为 CargoCapacity(itemId)。成功时返回 true，moved 为实际转移数量。
+        /// </summary>
+        internal static bool TryLoadCargoFromPlayer(PlanetFactory factory, int entityId, int itemId, out int moved, out string message)
+        {
+            moved = 0;
+            message = string.Empty;
+            DriverState st;
+            if (!TryGetState(factory, entityId, out st) || st == null)
+            {
+                message = "找不到质量驱动器状态";
+                return false;
+            }
+            if (st.LaunchPending)
+            {
+                message = "正在发射，请等待本次完成后再装填";
+                return false;
+            }
+            if (itemId <= 0)
+            {
+                message = "未选择货物";
+                return false;
+            }
+            if (st.CargoItemId != 0 && st.CargoItemId != itemId)
+            {
+                message = "货舱已有 " + MassDriverConsts.ItemName(st.CargoItemId) + "，请先全部取回再装填其它物品";
+                return false;
+            }
+            int cap = MassDriverConsts.CargoCapacity(itemId);
+            int used = st.CargoItemId == itemId ? st.CargoCount : 0;
+            int space = cap - used;
+            if (space <= 0)
+            {
+                message = "货舱已满（" + used + "/" + cap + "）";
+                return false;
+            }
+            Player player = GameMain.mainPlayer;
+            StorageComponent package = player != null ? player.package : null;
+            if (package == null)
+            {
+                message = "玩家背包不可用";
+                return false;
+            }
+            int available = package.GetItemCount(itemId);
+            if (available <= 0)
+            {
+                message = "背包里没有 " + MassDriverConsts.ItemName(itemId);
+                return false;
+            }
+            int want = Math.Min(space, available);
+            int inc;
+            moved = package.TakeItem(itemId, want, out inc);
+            if (moved <= 0)
+            {
+                moved = 0;
+                message = "装填失败：背包物品未能取出";
+                return false;
+            }
+            if (st.CargoItemId == 0)
+            {
+                st.CargoItemId = itemId;
+            }
+            st.CargoCount += moved;
+            st.CargoInc = 0; // 与 ApplyServingBox 的货舱语义保持一致：玩家装填按全新货物计入。
+            message = "已装填 " + MassDriverConsts.ItemName(itemId) + " ×" + moved
+                + "（货舱 " + st.CargoCount + "/" + cap + "，每发 " + MassDriverConsts.ShotStackSize(itemId) + "）";
+            Plugin.Log.LogInfo("[MassDriver] entity=" + st.EntityId + " 面板装填 " + MassDriverConsts.ItemName(itemId)
+                + " +" + moved + "（" + st.CargoCount + "/" + cap + "，来自玩家背包）");
+            return true;
+        }
+
+        /// <summary>
+        /// 新 DSPCore 面板「全部取回」：把货舱实际货物退回玩家背包（背包满时按原版规则掉落在机器旁）。
+        /// 正在发射的货物不可取回；分拣器自动输入的货物同样适用。
+        /// </summary>
+        internal static bool TryReturnCargoToPlayer(PlanetFactory factory, int entityId, out int returned, out string message)
+        {
+            returned = 0;
+            message = string.Empty;
+            DriverState st;
+            if (!TryGetState(factory, entityId, out st) || st == null)
+            {
+                message = "找不到质量驱动器状态";
+                return false;
+            }
+            if (st.LaunchPending)
+            {
+                message = "正在发射，无法取回货物";
+                return false;
+            }
+            if (st.CargoItemId <= 0 || st.CargoCount <= 0)
+            {
+                message = "货舱为空，无需取回";
+                return false;
+            }
+            Player player = GameMain.mainPlayer;
+            if (player == null)
+            {
+                message = "玩家不存在，无法取回货物";
+                return false;
+            }
+            int itemId = st.CargoItemId;
+            int count = st.CargoCount;
+            int inc = Math.Max(0, st.CargoInc);
+            try
+            {
+                player.TryAddItemToPackage(itemId, count, inc, true, entityId);
+            }
+            catch (Exception ex)
+            {
+                message = "取回货物失败：" + ex.Message;
+                Plugin.Log.LogWarning("[MassDriver] entity=" + st.EntityId + " 面板取回货物异常：" + ex);
+                return false;
+            }
+            st.CargoItemId = 0;
+            st.CargoCount = 0;
+            st.CargoInc = 0;
+            st.Status = st.SailCount > 0 ? MassDriverStatus.WaitCargo : MassDriverStatus.Idle;
+            returned = count;
+            message = "已取回 " + MassDriverConsts.ItemName(itemId) + " ×" + count + " 到背包";
+            Plugin.Log.LogInfo("[MassDriver] entity=" + st.EntityId + " 面板取回货物 " + MassDriverConsts.ItemName(itemId)
+                + " x" + count + "（退回玩家背包）");
+            return true;
+        }
+
         // ------------------------------------------------------------------
         // 每帧驱动入口（v0.3 修正）
         //
@@ -1931,7 +2058,6 @@ namespace DSPMechDawn.Features.MassDriver
         }
     }
 }
-
 
 
 

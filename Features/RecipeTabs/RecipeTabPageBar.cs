@@ -76,17 +76,30 @@ namespace DSPMechDawn.Features.RecipeTabs
             }
             _win = win;
             Vector3 delta = win.typeButton2.transform.localPosition - win.typeButton1.transform.localPosition;
-            _prev = CreateArrow(win, "MechDawnTabPrev", "◀", delta, 3, -1);
-            _next = CreateArrow(win, "MechDawnTabNext", "▶", delta, 4, 1);
-            CreateLabel(win, delta, 5);
+            // DSPCore.TabRuntime 在 typeButton2 右侧的 step*offset 位置创建自定义页签。
+            // 页内翻页控件必须排在本窗口所有 DSPCore 页签之后，不能写死偏移与原生页签重叠。
+            Vector3 rightMost = win.typeButton2.transform.localPosition;
+            UIButton[] buttons = win.GetComponentsInChildren<UIButton>(true);
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                UIButton b = buttons[i];
+                if (b != null && b.gameObject.activeSelf && b.gameObject.name.StartsWith(DspCoreTabPolicy.ButtonPrefix, StringComparison.Ordinal))
+                {
+                    Vector3 p = b.transform.localPosition;
+                    if (p.x > rightMost.x) rightMost = p;
+                }
+            }
+            _prev = CreateArrow(win, "MechDawnTabPrev", "◀", rightMost + delta, -1);
+            _next = CreateArrow(win, "MechDawnTabNext", "▶", rightMost + delta * 2f, 1);
+            CreateLabel(win, rightMost + delta * 3f);
         }
 
         private static UIButton CreateArrow(UIReplicatorWindow win, string name, string text,
-            Vector3 delta, int step, int direction)
+            Vector3 position, int direction)
         {
             GameObject clone = UnityEngine.Object.Instantiate(win.typeButton2.gameObject, win.typeButton2.transform.parent);
             clone.name = name;
-            clone.transform.localPosition = win.typeButton2.transform.localPosition + delta * step;
+            clone.transform.localPosition = position;
             UIButton button = clone.GetComponent<UIButton>();
             if (button == null)
             {
@@ -139,15 +152,14 @@ namespace DSPMechDawn.Features.RecipeTabs
             }
         }
 
-        private static void CreateLabel(UIReplicatorWindow win, Vector3 delta, int step)
+        private static void CreateLabel(UIReplicatorWindow win, Vector3 position)
         {
             try
             {
                 GameObject go = new GameObject("MechDawnTabPageLabel", typeof(RectTransform));
                 RectTransform rect = (RectTransform)go.transform;
                 rect.SetParent(win.typeButton2.transform.parent, false);
-                Vector3 pos = win.typeButton2.transform.localPosition + delta * step;
-                rect.localPosition = pos;
+                rect.localPosition = position;
                 rect.sizeDelta = new Vector2(150f, 34f);
                 UnityEngine.UI.Text text = go.AddComponent<UnityEngine.UI.Text>();
                 text.font = FindFont(win);

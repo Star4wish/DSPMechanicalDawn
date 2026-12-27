@@ -4,10 +4,11 @@ namespace DSPMechDawn.Features.ElementFurnace
     /// 2713 元素熔炉的常量与事实校准（全部来自反编译源码，行号见 NOTES.md）。
     ///
     /// 核心事实：
-    /// - ERecipeType 枚举里 **没有** 20（None=0..Fractionate=8, Research=15）；20 是「自定义配方类型」的约定值，
-    ///   由 CommonAPI 的自定义装配器（ExtendedAssemberDesc.ApplyProperties 写 (ERecipeType)20）沿用。
+    /// - ERecipeType 枚举里 **没有** 20（None=0..Fractionate=8, Research=15）；DSPCore 0.3.0 起 20 是框架保留的
+    ///   自定义配方类型投影标记，不能再作为机器类型注册 matcher。本 MOD 的数据表仍用 20 表示「元素熔炉专属」语义，
+    ///   运行时映射到独立旧式枚举槽 26（数据文件不改；Injector 负责映射）。
     /// - PrefabDesc.isAssembler 的字面定义是 `assemblerRecipeType != ERecipeType.None`（PrefabDesc.cs L1390），
-    ///   所以把 2713 的 assemblerRecipeType 设成 20 就会自动成为「装配器类机器」，PlanetFactory 会创建
+    ///   所以把 2713 的 assemblerRecipeType 设成非 None 就会自动成为「装配器类机器」，PlanetFactory 会创建
     ///   AssemblerComponent（PlanetFactory.cs L1223-1227）。
     /// - assemblerSpeed 的单位是 1/10000：10000 = 1×，40000 = 4×（ItemProto.cs L1766 用 assemblerSpeed/10000 显示倍率）。
     /// - RecipeProto.TimeSpend 的单位是 1/60 秒（tick），不是秒（RecipeProto.InitRecipeItems: timeSpend = TimeSpend*10000，
@@ -39,8 +40,15 @@ namespace DSPMechDawn.Features.ElementFurnace
         /// <summary>解锁 2713 与 14 条专属配方的隐藏手搓科技。</summary>
         internal const int TechId = 1976;
 
-        /// <summary>自定义配方类型值。ERecipeType 没有 20，这是 CommonAPI 约定的「自定义装配器类型」标记值。</summary>
-        internal const byte CustomRecipeType = 20;
+        /// <summary>数据表 GeneratedRecipes 中「元素熔炉专属」的语义标记值（与旧版一致，数据文件不改）。</summary>
+        internal const byte DataMarkerRecipeType = 20;
+
+        /// <summary>
+        /// 运行时旧式独立枚举槽。DSPCore 0.3.0 把 20 保留为自定义类型的投影标记且禁止以 20 注册 matcher，
+        /// 而公开 API 无法把已存在的原版配方追加进自定义类型的 RecipeIds；因此改用独立槽 26 走
+        /// DSPCore 公开的 RegisterRecipeTypeMatcher 兼容路径（21 已由 2705 物质重组炉占用）。
+        /// </summary>
+        internal const byte CustomRecipeType = 26;
 
         /// <summary>普通冶炼配方的类型（ERecipeType.Smelt）。</summary>
         internal const byte SmeltRecipeType = 1;
@@ -62,7 +70,7 @@ namespace DSPMechDawn.Features.ElementFurnace
         /// <summary>
         /// 规格要求的 **14 条专属配方**（v1.5 口径；〔0.8.0〕8214/8215 已改为 Type=1 全熔炉+手搓，不再属于专属层）：
         /// 8 条原版 ID 接管（1/2/3/4/17/34/59/65）+ 8163/8164 + 原矿直熔 8174–8177。
-        /// 数据层（Data/GeneratedRecipes.cs）已把这 14 条全部写成 Type=20（CustomType=true）。
+        /// 数据层（Data/GeneratedRecipes.cs）已把这 14 条全部写成 Type=20（CustomType=true），运行时映射到 26。
         ///
         /// 历史坑（审计报告 §5.1 10-b）：旧版本这里只有 10 条，且注释误称「8174–8177 实际是 Type=1」，
         /// 导致自检永远不校验 4 条直熔配方 → 数据回退时会「假绿」。v1.11-2713 已按数据层事实改为 14 条；

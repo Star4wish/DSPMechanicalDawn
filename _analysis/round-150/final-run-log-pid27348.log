@@ -1,0 +1,891 @@
+[Message:   BepInEx] BepInEx 5.4.17.0 - DSPGAME (2026/2/1 19:50:58)
+[Info   :   BepInEx] Running under Unity v2022.3.62.1451004
+[Info   :   BepInEx] CLR runtime version: 4.0.30319.42000
+[Info   :   BepInEx] Supports SRE: True
+[Info   :   BepInEx] System platform: Bits64, Windows
+[Message:   BepInEx] Preloader started
+[Info   :   BepInEx] Loaded 1 patcher method from [BepInEx.Preloader 5.4.17.0]
+[Info   :   BepInEx] Loaded 1 patcher method from [DSPCore.Preloader 0.3.0.0]
+[Info   :   BepInEx] Loaded 1 patcher method from [CommonAPIPreloader 1.6.7.0]
+[Info   :   BepInEx] Loaded 1 patcher method from [ProjectOrbitalRing.Preloader 1.0.12.0]
+[Info   :   BepInEx] Loaded 1 patcher method from [ModFixerOnePreloader 2.1.0.0]
+[Info   :   BepInEx] 5 patcher plugins loaded
+[Info   :   BepInEx] Patching [UnityEngine.CoreModule] with [BepInEx.Chainloader]
+[Info   :   BepInEx] Patching [Assembly-CSharp] with [CommonAPI.Preloader]
+[Info   :Common API Preloader] Preloader patching is successful!
+[Info   :   BepInEx] Patching [Assembly-CSharp] with [DSPCore.Preloader.Preloader]
+[Info   :DSPCore Preloader] CommonAPIPreloader detected; deferring PrefabDesc.customData and ERecipeType.Custom to CommonAPIPreloader to prevent duplicate field injection.
+[Info   :DSPCore Preloader] DSPCore preloader patched Assembly-CSharp.
+[Info   :   BepInEx] Patching [Assembly-CSharp] with [ModFixerOne.Preloader]
+[Info   :   BepInEx] Patching [UnityEngine.CoreModule] with [ModFixerOne.Preloader]
+[Info   :ModFixerOne Preloader] Type forward for UnityEngine.Input: UnityEngine.CoreModule => UnityEngine.InputLegacyModule
+[Info   :   BepInEx] Patching [UnityEngine.UI] with [ModFixerOne.Preloader]
+[Info   :   Console] Successfully injected property 'readOnly' into 'InputField'.
+[Info   :   BepInEx] Patching [Assembly-CSharp] with [ProjectOrbitalRing.Preloader]
+[Message:   BepInEx] Preloader finished
+[Message:   BepInEx] Chainloader ready
+[Message:   BepInEx] Chainloader started
+[Info   :   BepInEx] 21 plugins to load
+[Warning:   BepInEx] Plugin [DSP Common API 1.6.7.0] targets a wrong version of BepInEx (5.4.20.0) and might not work until you update
+[Warning:   BepInEx] Plugin [Common API Nebula Compatibility 1.6.7.0] targets a wrong version of BepInEx (5.4.20.0) and might not work until you update
+[Warning:   BepInEx] Plugin [DSP Mod Save 1.2.2] targets a wrong version of BepInEx (5.4.20.0) and might not work until you update
+[Warning:   BepInEx] Plugin [DispenserEverywhere 1.3.0] targets a wrong version of BepInEx (5.4.20.0) and might not work until you update
+[Warning:   BepInEx] Plugin [UXAssist 1.6.3] targets a wrong version of BepInEx (5.4.20.0) and might not work until you update
+[Warning:   BepInEx] Plugin [DSP Quality System 0.19.3] targets a wrong version of BepInEx (5.4.20.0) and might not work until you update
+[Warning:   BepInEx] Plugin [LDBTool 3.0.3] targets a wrong version of BepInEx (5.4.20.0) and might not work until you update
+[Warning:   BepInEx] Plugin [Molecular Assembly Hub 0.1.9] targets a wrong version of BepInEx (5.4.20.0) and might not work until you update
+[Info   :   BepInEx] Loading [ModFixerOne 2.1.1]
+[Info   :   BepInEx] Loading [ErrorAnalyzer 1.3.3]
+[Info   :   BepInEx] Loading [Place the pump anywhere. Pumps whatever ocene type the planet has. 1.0.0]
+[Info   :   BepInEx] Loading [NebulaMultiplayerModApi 2.1.0.7]
+[Info   :   BepInEx] Loading [LDBTool 3.0.3]
+[Info   :   LDBTool] LDBTool is loaded successfully!
+[Info   :   BepInEx] Loading [DSP Mod Save 1.2.2]
+[Info   :   BepInEx] Loading [DSP Common API 1.6.7.0]
+[Info   :DSP Common API] Enabling CommonAPI Submodule: LocalizationModule
+[Info   :DSP Common API] Enabling CommonAPI Submodule: PickerExtensionsSystem
+[Info   :DSP Common API] Enabling CommonAPI Submodule: ProtoRegistry
+[Info   :DSP Common API] Enabling CommonAPI Submodule: TabSystem
+[Info   :DSP Common API] Enabling CommonAPI Submodule: CustomKeyBindSystem
+[Info   :DSP Common API] Common API is initialized!
+[Info   :   BepInEx] Loading [BuildBarTool 1.0.4]
+[Info   :   BepInEx] Loading [DSPCore 0.3.0]
+[Info   :   DSPCore] NebulaAPI does not expose RegisterMultiplayerMod; DSPCore transport is active without runtime handshake registration.
+[Info   :   DSPCore] DSPCore multiplayer transport registered: DSPCore.NebulaAdapter.NebulaMultiplayerTransport
+[Info   :   DSPCore] DSPCore Nebula bridge is initialized.
+[Info   :   DSPCore] DSPCore runtime bridges are initialized.
+[Info   :   BepInEx] Loading [Photon Stock Exchange 0.3.0]
+[Info   :   DSPCore] DSPCore patch com.xcm.dsp.stockexchange.gameplay applied.
+[Info   :Photon Stock Exchange] Photon Stock Exchange v0.3.0 bound to DSPCore 0.3.0
+[Info   :   BepInEx] Loading [Common API Nebula Compatibility 1.6.7.0]
+[Info   :   BepInEx] Loading [DSP Quality System 0.19.3]
+[Info   :DSP Quality System] [QSystem] === DSP Quality System v0.19.3 ===
+[Info   :DSP Quality System] [QSystem] build: dll=C:\Games\Steam\steamapps\common\Dyson Sphere Program\BepInEx\plugins\Star4wish-DSPQualitySystem\DSPQualitySystem.dll
+[Info   :DSP Quality System] [QSystem] build: mtime=2026-11-06 02:04:01 assembly=0.19.3.0
+[Info   :DSP Quality System] [QSystem] env: game=0.10.35 unity=2022.3.62f3c1
+[Info   :DSP Quality System] [QSystem] cfg isolateBuildingStacks=True isolateStorageContainers=True | speedBonus=True chargeBonus=True labSpeedBonus=True turretFireRateBonus=True powerGenBonus=True launcherSpeedBonus=True sprayerIncBonus=True | itemQualityBadges=True itemQualityBadgeStyle=number itemQualityBadgeMinPoints=1 tenPointMarkerStyle=auto tenPointHaloSize=0.30 tenPointHaloPulse=True tenPointHaloSpin=1.0
+[Info   :DSP Quality System] [QSystem] cfg builtin=(internal constants, no longer user-editable) enabled=True incPerPoint=100 powerPerPoint=250 buildingChancePerPoint=1.50 minerChancePerPoint=100.00 maxUpgradeChance=60 maxQuality=10 giveDismantleInc=True speedPerPoint=2.00 maxSpeedBonus=50.00 chargePerPoint=2.00 maxChargeBonus=50.00 speedBonusMode=curve extraUpgradeAbove=6 doubleUpgradeAt=10 preferHighQualityConsume=True tenPointHaloColor=FFD24A tenPointHaloLift=1.20 tenPointHaloMax=64 storageQualityGrids=False storageQualityGridsPerPoint=0.50 storageQualityGridsMax=20 splitterQualityFilter=True sorterQualityFilter=True debugProbes=False (env DSPQS_DEV=1 enables debug hotkeys/probes)
+[Info   :DSP Quality System] [QSystem] rule: miner rolls = floor(points/2) (multi-point ore, cap = half); extra upgrade above=6 guaranteed +2 at=10
+[Info   :DSP Quality System] [QSystem][tables] vanilla tables cached (inc=[0,125,200,225,250,275,300,325,350,375,400])
+[Info   :DSP Quality System] [QSystem][tables] applied (Awake): perPoint=100 powerPerPoint=250 levels=0..10
+[Info   :DSP Quality System] [QSystem][tables] incTable=[0,100,200,300,400,500,600,700,800,900,1000]
+[Info   :DSP Quality System] [QSystem][tables] incTableMilli=[0,0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1]
+[Info   :DSP Quality System] [QSystem][tables] powerTable=[0,250,500,750,1000,1250,1500,1750,2000,2250,2500]
+[Info   :DSP Quality System] [QSystem][tables] powerTableRatio=[1,1.25,1.5,1.75,2,2.25,2.5,2.75,3,3.25,3.5]
+[Info   :DSP Quality System] [QSystem][fractionator] anchors ok, pooled=on siteA=1 siteB=1 (quality inc injected; belt insert is atomic take/rollback)
+[Info   :DSP Quality System] [QSystem][miner] output inc hook installed (1 site).
+[Info   :DSP Quality System] [QSystem] Harmony PatchAll OK, harmony=2.5.5.0 patchedMethods=18
+[Info   :DSP Quality System] [QSystem] patched: AssemblerComponent.InternalUpdate, PlanetFactory.PickFrom, GameData.NewGame, GameSave.SaveCurrentGame, GameSave.LoadCurrentGame, FactorySystem.GameTick, FractionatorComponent.InternalUpdate, FractionatorComponent.SetRecipe, MinerComponent.InternalUpdate, StationComponent.UpdateVeinCollection, UIGame._OnCreate, Player.UseHandItems, BuildTool_Click.CreatePrebuilds, PlanetFactory.AddPrebuildDataWithComponents, PlanetFactory.AddEntityDataWithComponents, PlanetFactory.DismantleFinally, GameData.Export, GameData.Import
+[Info   :DSP Quality System] [QSystem][miner] output inc hook installed (1 site).
+[Info   :DSP Quality System] [QSystem][speed] speed bonus armed (assembler=on miner=on mode=curve speedPerPoint=2.0 cap=50.0%; assembler effective=0 viaEnv=0 fallback=0, miner effective=0 viaEnv=0 fallback=0)
+[Info   :DSP Quality System] [QSystem][charge] patch registered: StationComponent.SetPCState postfix=StationChargeCapPostfix (energyPerTick + pcPool.requiredEnergy; power path retired in v0.11.0)
+[Info   :DSP Quality System] [QSystem][charge] armed: station charge cap bonus (mode=curve chargePerPoint=2.0 maxChargeBonus=50.0%)
+[Info   :DSP Quality System] [QSystem][charge] station charge cap bonus armed (mode=curve chargePerPoint=2.0 cap=50.0%; cap effective=0 env=none [postfix on StationComponent.SetPCState: energyPerTick & pcPool.requiredEnergy; power path retired in v0.11.0])
+[Info   :DSP Quality System] [QSystem][dismantle] anchor ok: DoDismantleObject inc argument replaced (was ldc.i4.0, now QualityData.DismantleInc)
+[Info   :DSP Quality System] [QSystem][dismantle] patch registered: PlayerAction_Build.DoDismantleObject anchor ok (inc argument now comes from building quality)
+[Info   :DSP Quality System] [QSystem][dismantle] dismantle inc armed (giveDismantleInc=true; PlayerAction_Build.DoDismantleObject inc argument reads the building quality points)
+[Info   :DSP Quality System] [QSystem][isolation] patch registered: StorageComponent.AddItemStacked prefix=AddItemStackedPrefix (inc-aware merge for building items: player inventory + Default storage containers)
+[Info   :DSP Quality System] [QSystem][isolation] sort patch registered: StorageComponent.Sort(bool) prefix=SortPrefix (building stacks are regrouped by per-item quality points)
+[Info   :DSP Quality System] [QSystem][isolation] armed (building items=63, patch points=2, storage containers=on [AddItemStacked: player + Default containers; sort player + Default containers])
+[Info   :DSP Quality System] [QSystem][isolation] isolation armed (building items=63, patch points=2, opens=0, storage containers=on [AddItemStacked: inc-aware merge for building items (player + Default containers); sort armed (StorageComponent.Sort(bool) prefix=SortPrefix, regrouped=0, storage containers=on)])
+[Info   :DSP Quality System] [QSystem][consume] patch registered: highest quality building item is consumed first during hand build and blueprint paste (hand swap + best grid)
+[Info   :DSP Quality System] [QSystem][consume] armed: prefer high quality building items (preferHighQualityConsume=True)
+[Info   :DSP Quality System] [QSystem][consume] consume priority armed (hand build + blueprint paste + instant build consume the highest quality building item first; swapped=0 bestGrid=0 captured=0 instantWindows=0)
+[Info   :DSP Quality System] [QSystem][deferred] armed: white ghost pre-builds inherit the points of the materials paid by ConstructionModuleComponent.PlaceItems
+[Info   :DSP Quality System] [QSystem][deferred] deferredPay armed=True reason=- payments=0 bound=0
+[Info   :DSP Quality System] [QSystem][lab] patch registered: LabComponent.InternalUpdateResearch prefix=Prefix (power *= quality curve factor)
+[Info   :DSP Quality System] [QSystem][lab] armed: research lab research speed bonus (labSpeedBonus=True)
+[Info   :DSP Quality System] [QSystem][lab] lab speed armed (research speed *= quality curve; hits=0 viaEnv=0 fallback=0)
+[Info   :DSP Quality System] [QSystem][turret] patch registered: TurretComponent.Shoot_* prefix=Prefix (power *= fire-rate factor) for 6/6 methods
+[Info   :DSP Quality System] [QSystem][turret] armed: turret fire rate bonus (turretFireRateBonus=True)
+[Info   :DSP Quality System] [QSystem][turret] turret fire rate armed (power *= quality curve; methods=6/6, hits=0)
+[Info   :DSP Quality System] [QSystem][powergen] patch registered: PowerGeneratorComponent.EnergyCap_* postfix=Postfix (capacity *= output factor) for 5/5 methods
+[Info   :DSP Quality System] [QSystem][powergen] armed: generator output bonus (powerGenBonus=True)
+[Info   :DSP Quality System] [QSystem][powergen] powergen output armed (capacity *= quality curve; methods=5/5, hits=0)
+[Info   :DSP Quality System] [QSystem][powerrange] armed: power node connect distance / cover radius x quality curve (one-shot planet sweep + per-build apply)
+[Info   :DSP Quality System] [QSystem][powerrange] armed=True reason=- planets=0 applied=0
+[Info   :DSP Quality System] [QSystem][launcher] patch registered: EjectorComponent.InternalUpdate prefix=EjectorPrefix (power *= launch-rate factor)
+[Info   :DSP Quality System] [QSystem][launcher] patch registered: SiloComponent.InternalUpdate prefix=SiloPrefix (power *= launch-rate factor)
+[Info   :DSP Quality System] [QSystem][launcher] armed: ejector/silo launch rate bonus (launcherSpeedBonus=True, ejector=on silo=on)
+[Info   :DSP Quality System] [QSystem][launcher] launcher speed armed (ejector=on silo=on; power *= quality curve; hits ejector=0 silo=0)
+[Info   :DSP Quality System] [QSystem][sprayer] transpiler matched the byte-write site at instruction #361 (inc = SprayBonusPoints(inc, entityId))
+[Info   :DSP Quality System] [QSystem][sprayer] patch registered: SpraycoaterComponent.InternalUpdate transpiler=SprayerTranspiler (inc = SprayBonusPoints(inc, entityId))
+[Info   :DSP Quality System] [QSystem][sprayer] armed (sprayerIncBonus=True, patch points=1)
+[Info   :DSP Quality System] [QSystem][sprayer] sprayer inc bonus armed (site=1, chance from quality curve 0..100%, sprays=0, +1 hits=0)
+[Info   :DSP Quality System] [QSystem][storage] NOT ARMED (storageQualityGrids=false; vanilla containers)
+[Info   :DSP Quality System] [QSystem][storage] NOT ARMED (storageQualityGrids=false)
+[Info   :DSP Quality System] [QSystem][splitterfilter] patch registered: CargoTraffic.UpdateSplitter + UpdateSplitterAsync [per-port quality filter]
+[Info   :DSP Quality System] [QSystem][splitterfilter] armed (methods=2, routed=0, took=0, fallback=0, unrouted=0, noop=0, skip[presetApplied=0,noRule=0,topStorage=0])
+[Info   :DSP Quality System] [QSystem][filterpicker] picker UI registered: splitter=True sorter=True
+[Info   :DSP Quality System] [QSystem][filterpicker] armed (vanilla item picker footer; clicks=0 writes=0)
+[Info   :DSP Quality System] [QSystem][sorterfilter] armed: sorter quality threshold is enforced on tick=3/3 belt=2/2 pickFrom=1/1
+[Info   :DSP Quality System] [QSystem][sorterfilter] armed (picked=0 blocked=0 skipped=0 ticks=0 tickMin=0 pathCalls=0 pathMin0=0 pickCalls=0 pickMin0=0 scanned=0 bySource=[none])
+[Info   :DSP Quality System] [QSystem][sorterfilter] ui patch registered: UIInserterWindow methods=4 [Shift+right-click = quality threshold]
+[Info   :DSP Quality System] [QSystem][sorterfilter] armed (ui clicks=0, captions=0)
+[Info   :DSP Quality System] [QSystem][filtercopy] armed=True reason=patched 11/11 (BuildingParameters copy/paste/apply + Copy/PasteBuildingSetting + blueprint params/save/load + prebuild stage) copies=0 pastes=0 clip=empty blueprintWrites=0 blueprintReads=0 staged=0 flushed=0 bp=empty
+[Info   :DSP Quality System] [QSystem][badges] patch registered: UIStorageGrid.OnStorageSizeChanged + OnStorageContentChanged + UIHandTip._OnUpdate postfixes (style=number minPoints=1)
+[Info   :DSP Quality System] [QSystem][badges] armed (grid size+content postfix, hand-tip postfix; hosts=0 gridRefreshes=0 handRefreshes=0; style=number minPoints=1)
+[Info   :DSP Quality System] [QSystem][spraycount] armed: Mk.I/II/III = 1 spray per item (preload hook=True, legacy import hook=True, signature guard=True, patched now=3)
+[Info   :DSP Quality System] [QSystem][spraycount] spray count armed (Mk.I/II/III = 1 spray per item, protos patched=0, legacy coater migrations=0, proto signature guard=on/0 checks, import hook=on)
+[Info   :DSP Quality System] [QSystem][sprayer] transpiler matched the byte-write site at instruction #361 (inc = SprayBonusPoints(inc, entityId))
+[Info   :DSP Quality System] [QSystem][recycler] recycler armed=True reason=patched SpraycoaterComponent.InternalUpdate mode=inc-feed selfCheck=ok pointsPerSpray=4 minPerItem=1 accounts=0@0 carried=0 harvested=0 items=0 pointsIn=0 spraysOut=0 lowSkipped=0 tankFull=0 pruned=0 probes=0
+[Info   :DSP Quality System] [QSystem][recycler] recycler armed=True reason=patched SpraycoaterComponent.InternalUpdate mode=inc-feed selfCheck=ok pointsPerSpray=4 minPerItem=1 accounts=0@0 carried=0 harvested=0 items=0 pointsIn=0 spraysOut=0 lowSkipped=0 tankFull=0 pruned=0 probes=0
+[Info   :DSP Quality System] [QSystem][build] patch registered: instant-build consume window (GameTick) + BuildFinally binding (vanilla fallback on any failure)
+[Info   :DSP Quality System] [QSystem][build] instant-build quality capture (Inspect.GameTick window -> highest quality grid / BuildFinally receipt; windows=0 captures=0 bound=0 (receipt=0 record=0) skipped=0)
+[Info   :DSP Quality System] [QSystem][halo] armed (max=64 lift=1.2 size=0.3 style=auto color=FFD24A pulse=True spin=1.0 shader=Legacy Shaders/Particles/Additive)
+[Info   :DSP Quality System] [QSystem][halo] halo armed (ring above 10-point buildings: style=auto max=64 lift=1.2 size=0.3 color=FFD24A pulse=True spin=1.0 shader=Legacy Shaders/Particles/Additive, nearest first; building renderers untouched)
+[Info   :   BepInEx] Loading [BuildBarTool.CheckPlugins 1.0.4]
+[Error  :   BepInEx] Could not load [BuildBarTool_RebindBuildBarCompat 0.1.0] because it has missing dependencies: org.kremnev8.plugin.RebindBuildBar
+[Info   :   BepInEx] Loading [Icarus II 1.2.342]
+[Info   : Icarus II] 目标面板补丁已注册：自由探索/沙盒下仍显示 AI 目标
+[Info   : Icarus II] Icarus II 1.2.342 已加载
+[Info   : Icarus II] 插件目录：C:\Games\Steam\steamapps\common\Dyson Sphere Program\BepInEx\plugins\from_dsp_bwiki-IcarusII\IcarusII
+[Info   : Icarus II] 热键：R（建造模式让位 = True）
+[Info   : Icarus II] sidecar：spawnExe @ 127.0.0.1:8765
+[Info   : Icarus II] 数据目录：C:\Users\徐春明\AppData\Roaming\icarus-ii
+[Info   :   BepInEx] Loading [MultipleDelivery 1.1.2]
+[Info   : Icarus II] 正在准备 sidecar…
+[Info   : Icarus II] sidecar 启动模式：spawnExe；数据目录：C:\Users\徐春明\AppData\Roaming\icarus-ii
+[Info   :MultipleDelivery] MultipleDelivery Awake
+[Info   :   BepInEx] Loading [UXAssist 1.6.3]
+[Info   : Icarus II] 已拉起 sidecar：pid=27608 C:\Games\Steam\steamapps\common\Dyson Sphere Program\BepInEx\plugins\from_dsp_bwiki-IcarusII\IcarusII\sidecar\icarus-ii-sidecar.exe serve --host 127.0.0.1 --port 8765 --data-dir "C:\Users\徐春明\AppData\Roaming\icarus-ii" --debug-tools
+[Error  : Icarus II] [sidecar:err] {"ts":"2026-12-27T16:36:09.337Z","level":"error","msg":"写入 runtime.json 失败","dataDir":"C:\\Users\\徐春明\\AppData\\Roaming\\icarus-ii","errorName":"Error","errorMessage":"EPERM: operation not permitted, open 'C:\\Users\\徐春明\\AppData\\Roaming\\icarus-ii\\runtime.json'","errorStack":"Error: EPERM: operation not permitted, open 'C:\\Users\\徐春明\\AppData\\Roaming\\icarus-ii\\runtime.json'\n    at writeFileSync (node:fs:3028:20)\n    at b8i (sidecar.cjs:5141:1215)\n    at _8i (sidecar.cjs:5142:1554)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async v8i (sidecar.cjs:5163:362)","errorCode":"EPERM"}
+[Warning: Icarus II] [sidecar] 进程已退出
+[Error  : Icarus II] sidecar 准备失败：sidecar 进程提前退出（exit=1）。请查看 BepInEx 日志中 [sidecar:err] 行。
+[Info   :   BepInEx] Loading [Mechanical Dawn 0.15.0]
+[Info   :Mechanical Dawn] Mechanical Dawn 0.15.0 loading on DSPCore 0.3.0... | 路径=C:/Games/Steam/steamapps/common/Dyson Sphere Program/BepInEx/plugins/DSP-MechDawn
+[Info   :Mechanical Dawn] [DSPCore/Injector] DSPCore 本地化注册完成：614/614 键（zh-CN / en-US；默认回退 zh-CN）
+[Info   :Mechanical Dawn] [DSPCore/Injector] 原版名词条已登记 DSPCore 本地化：7 条
+[Info   :Mechanical Dawn] [DSPCore/图标] 已挂载虚拟图标目录 Resources/icons → mechdawn/（DSPCore 自动按需管理图集）
+[Info   :Mechanical Dawn] [工厂存档容器] 已挂载 FactorySystem.Export/Import 后缀（magic MDSE，单一容器段）
+[Info   :Mechanical Dawn] [工厂存档容器] 已注册私有段 MaterialReformer(2705) magic=MRFN（第 1 个）
+[Info   :Mechanical Dawn] [工厂存档容器] 已注册私有段 MassDriver(2706) magic=MDRV（第 2 个）
+[Info   :Mechanical Dawn] Harmony 玩法补丁已应用。
+[Warning:Mechanical Dawn] [PlanetResourceUi] Transpiler 未命中（候选 0 处，期望 1 处）：原版稀有矿循环不改，由兜底后置补 type=15 行。若游戏更新过星图 UI，请重新核对 UIPlanetDetail.OnPlanetDataSet 的 IL。
+[Info   :Mechanical Dawn] [PlanetResourceUi] 主路径已挂：UIPlanetDetail.OnPlanetDataSet Transpiler（稀有矿循环上界 15 → RareLoopUpperBound()，注册成功后纳入 type=15）。
+[Warning:Mechanical Dawn] [PlanetResourceUi] Transpiler 未命中（候选 0 处，期望 1 处）：原版稀有矿循环不改，由兜底后置补 type=15 行。若游戏更新过星图 UI，请重新核对 UIPlanetDetail.OnPlanetDataSet 的 IL。
+[Info   :Mechanical Dawn] [PlanetResourceUi] 兜底已挂：仅当原版流程未建 type=15 行时，在地中海星球补行（稀有矿语义：无矿脉不显示；不再按 EPlanetType.Ocean 判断）。
+[Info   :Mechanical Dawn] [特性] 已安装：DSPMechDawn.Features.Worldgen.PlanetResourceUi
+[Info   :Mechanical Dawn] [Worldgen] RareVeinProducts 旧默认值（6180）已迁移为 1002（单质铜）。
+[Info   :Mechanical Dawn] [Worldgen] 矿脉改名（#16）：Iron→磁铁矿脉 / Magnetite Veins；Copper→黄铜矿脉 / Chalcopyrite Veins；Silicium→硅石矿脉 / Silica Veins；Titanium→钛铁矿脉 / Ilmenite Veins；Stone→石灰岩脉 / Limestone Veins；Coal→烟煤矿脉 / Bituminous Coal Veins；type15→单质铜脉 / Native Copper Veins
+[Info   :Mechanical Dawn] [Worldgen] 存档标记补丁已应用：GameData.Export Postfix + GameData.Import Prefix（尾部 MDWG 标记，18 字节）。
+[Info   :Mechanical Dawn] [Worldgen] 安装中：Table=Full（14 组 / 112 细胞，总储量 806,800（陨铁 330,000、天然铜 220,000、单极磁石 50,000、光栅石 8,800、金伯利 132,000、分形硅石 66,000））Mode=Replace Verbose=True
+[Info   :Mechanical Dawn] [Worldgen] 稀有矿过滤（§6.2）：启用=是；稀有矿判定=EVeinType>=8（Fireice）或产物∈{1011,1012,1013,1014,1016,1002}；地中海判定=主题分布=Birth | 星球类型=Ocean | 主题名关键词 {地中海、mediterranean}
+[Info   :Mechanical Dawn] [Worldgen] 旧档改名清理补丁已应用：EarlyRestore=True Restore=True
+[Info   :Mechanical Dawn] [Worldgen] 固定开局星系布局：1:熔岩(orbit 1) | 2:气态巨星(orbit 2)[Gas] | 3:地中海(orbit 3) | 4:月球(地中海卫星,orbit 1) | 5:极寒冻土(orbit 4) | 6:飓风石林(orbit 5)
+[Info   :Mechanical Dawn] [Worldgen][单质铜脉] 沙盒矿脉面板防御已装：UISandboxMenu.StaticLoad Prefix（dataArray>14 时带边界检查，跳过 type>14）。
+[Info   :Mechanical Dawn] [Worldgen][单质铜脉] 补丁已装：PlanetModelingManager.PrepareWorks Prefix/Postfix（注册新矿脉原型 type=15）。
+[Info   :Mechanical Dawn] [Worldgen] 单质铜脉原型：type=15 单质铜脉/Native Copper Veins 产物=1002 registered=False failed=False
+[Info   :Mechanical Dawn] [Worldgen][矿脉改名] 补丁已装：VeinProto.RefreshTranslation Postfix（矿簇名保持新矿名）。
+[Info   :Mechanical Dawn] [Worldgen][矿脉改名] 补丁已装：Localization.CurrentLanguageIndex setter Postfix（切语言重刷矿名）。
+[Warning:  HarmonyX] org.xcm.dsp.mechdawn: You should only patch implemented methods/constructors to avoid issues. Patch the declared method void ManualBehaviour::_Update() instead of void ManualBehaviour::_Update().
+[Info   :Mechanical Dawn] [Worldgen][矿脉取景] 补丁已装：UIGame._Update Postfix（取景后自动还原 dfVeinOn）。
+[Info   :Mechanical Dawn] [Worldgen] 补丁已应用：UniverseGen.CreateGalaxy + PlanetData.SummarizeVeinGroups + PlanetData.NotifyFactoryLoaded（诊断） + StarGen.CreateStarPlanets。
+[Info   :Mechanical Dawn] [特性] 已安装：DSPMechDawn.Features.Worldgen.WorldgenFeature
+[Info   :Mechanical Dawn] [HurricaneWind] 补丁已装：PlanetData.NotifyFactoryLoaded Postfix。
+[Warning:Mechanical Dawn] [PlanetResourceUi] Transpiler 未命中（候选 0 处，期望 1 处）：原版稀有矿循环不改，由兜底后置补 type=15 行。若游戏更新过星图 UI，请重新核对 UIPlanetDetail.OnPlanetDataSet 的 IL。
+[Info   :Mechanical Dawn] [HurricaneWind] 补丁已装：UIPlanetDetail.OnPlanetDataSet Prefix/Postfix（800% 黄色高亮）。
+[Info   :Mechanical Dawn] [特性] 已安装：DSPMechDawn.Features.ThemeBonus.HurricaneWindFeature
+[Info   :Mechanical Dawn] [Slingshot] 配置: Enabled=True Speed=4AU/s(160000u/s) Charge=3s Trigger=3m EnergyInjection=True CruiseInvincible=True PowerGW=1 ArriveThreshold=8000u
+[Info   :Mechanical Dawn] [工厂存档容器] 已注册私有段 Slingshot(2715) magic=SLNG（第 3 个）
+[Info   :Mechanical Dawn] [Slingshot] 已注册工厂私有段 magic=SLNG（2715 目标行星存档）
+[Info   :Mechanical Dawn] [Slingshot] 已挂载补丁 P1/P2 PlayerMove_Sail.GameTick.Prefix → PlayerMove_Sail.GameTick
+[Info   :Mechanical Dawn] [Slingshot] 已挂载补丁 P2 PlayerController.GameTick.Postfix → PlayerController.GameTick
+[Info   :Mechanical Dawn] [Slingshot] 已挂载补丁 P5 PlayerController.UpdateEnvironment.Postfix → PlayerController.UpdateEnvironment
+[Info   :Mechanical Dawn] [Slingshot] 已挂载补丁 P4 VFInput.get__warpKey.Prefix → VFInput.get__warpKey
+[Info   :Mechanical Dawn] [Slingshot] 已挂载补丁 27xx EjectorComponent.InternalUpdate.Prefix → EjectorComponent.InternalUpdate
+[Info   :Mechanical Dawn] [Slingshot] 已挂载补丁 U1 UIEjectorWindow._OnOpen.Prefix+Finalizer
+[Info   :Mechanical Dawn] [Slingshot] 已挂载补丁 U2 UIEjectorWindow._OnUpdate.Postfix
+[Info   :Mechanical Dawn] [Slingshot] 已挂载补丁 U3 UIEjectorWindow._OnClose.Postfix
+[Info   :Mechanical Dawn] [Slingshot] 已挂载补丁 SESSION GameSave.LoadCurrentGame.Prefix(清状态) → GameSave.LoadCurrentGame
+[Info   :Mechanical Dawn] [Slingshot] 已挂载补丁 SESSION GameData.NewGame.Postfix(清状态) → GameData.NewGame
+[Info   :Mechanical Dawn] [Slingshot] 已挂载跨档守卫补丁（LoadCurrentGame/NewGame 仅清状态，不读写侧车）
+[Info   :Mechanical Dawn] [Slingshot] 2715 引力弹弓特性已安装（等待 OnLoadingFinished 校验 LDB）
+[Info   :Mechanical Dawn] [特性] 已安装：DSPMechDawn.Features.Slingshot.SlingshotFeature
+[Info   :Mechanical Dawn] [Relic] 轨位配置：2713→orbitIndex=5，6007→orbitIndex=4（与 planet.orbitIndex 同口径，-1=不限）。
+[Info   :Mechanical Dawn] [Relic] 安装中：EnableRelic=True HubIntegration=True Verbose=False | 前置：MolecularHub=无 QualitySystem=有(0.19.3) StockExchange=有(0.3.0) Nebula=有 | LDB:6007=无 1993=无
+[Info   :Mechanical Dawn] [Relic] 补丁已装：PlanetData.NotifyFactoryLoaded Postfix。
+[Info   :Mechanical Dawn] [Relic] 补丁已装：PlanetData.NotifyLoaded Postfix（传送诊断）。
+[Info   :Mechanical Dawn] [Relic] 补丁已装：GameData.Export Postfix（存档尾段写入）。
+[Info   :Mechanical Dawn] [Relic] 补丁已装：GameData.Import Postfix（存档尾段读取）。
+[Info   :Mechanical Dawn] [MolecularHub] 补丁已装：TechProto.Preload Prefix（1993 消耗式材料）。
+[Info   :Mechanical Dawn] [MolecularHub] 补丁已装：TechProto.GenPropertyOverrideItems Postfix。
+[Info   :Mechanical Dawn] [特性] 已安装：DSPMechDawn.Features.Relic.RelicFeature
+[Info   :Mechanical Dawn] [RecipeTabs] 页签/页码文案本地化已注册（zh-CN / en-US；其它语言由 DSPCore 回退）
+[Info   :Mechanical Dawn] [RecipeTabs] DSPCore RegisterTab 注册完成（返回值均为 TabSlot）：mechdawn.recipe.smelt=slot 4（熔炼） / mechdawn.recipe.chemical=slot 5（化工） / mechdawn.recipe.items=slot 6（配方·机械物品） / mechdawn.recipe.buildings=slot 7（配方·机械建筑） / mechdawn.item-picker.items=slot 8（物品筛选器）
+[Info   :Mechanical Dawn] [RecipeTabs] 已加载（DSPCore 原生页签）：Enabled=True 熔炼="熔炼" 化工="化工" Registered=True
+[Info   :Mechanical Dawn] [特性] 已安装：DSPMechDawn.Features.RecipeTabs.RecipeTabsFeature
+[Info   :Mechanical Dawn] [PowerPlants] 安装中：DynamicFuelTier=True PoleBuildGuard=True
+[Info   :Mechanical Dawn] [PowerPlants] 2711 极点预览吸附：启用（2710 不再吸附/不限位置）
+[Info   :Mechanical Dawn] [PowerPlants] 已挂载 PowerGeneratorComponent.EnergyCap_Fuel / GenEnergyByFuel 前缀补丁（按燃料档位缩放出力）。
+[Info   :Mechanical Dawn] [PowerPlants] 极点判定阈值 |dir.y| >= 0.999391（2.00°）
+[Info   :Mechanical Dawn] [PowerPlants] 2711 极点建造拦截已挂载 8 个补丁点：BuildTool_Click.CheckBuildConditions / BuildTool_Path.CheckBuildConditions / BuildTool_Inserter.CheckBuildConditions / BuildTool_Addon.CheckBuildConditions / BuildTool_BlueprintPaste.CheckBuildConditions / BuildTool_BlueprintPaste.CheckBuildConditionsPrestage / BuildPreview.conditionText / BuildPreview.GetConditionText(EBuildCondition)
+[Info   :Mechanical Dawn] [特性] 已安装：DSPMechDawn.Features.PowerPlants.PowerPlantsFeature
+[Info   :Mechanical Dawn] [MaterialReformer] 特性已挂载：2705 不设配方，按物品 ID 后继映射表 1:1 转化；60 tick/件，每 8 件消耗 1 个黎明核心（6189）；功率 20.0 MW。补丁由 Plugin 的 PatchAll 统一挂上。
+[Info   :Mechanical Dawn] [特性] 已安装：DSPMechDawn.Features.MaterialReformer.MaterialReformerFeature
+[Info   :Mechanical Dawn] [MassDriver] 配置: Enabled=True Interval=16s LaunchTimeout=120s WorkPowerMW=30 EnableBrakeNet=True BrakeNetItemIdOverride=0
+[Info   :Mechanical Dawn] [MassDriver] 已挂载 PlanetFactory.InsertInto(int) 前缀
+[Info   :Mechanical Dawn] [MassDriver] 已挂载 PlanetFactory.InsertInto(uint) 前缀
+[Info   :Mechanical Dawn] [MassDriver] 已挂载 FactorySystem.SetInserterInsertTarget 后缀
+[Info   :Mechanical Dawn] [MassDriver] 已挂载 GameLogic.LogicFrame 后缀（每逻辑帧驱动，主线程）
+[Info   :Mechanical Dawn] [MassDriver] 已挂载 GameMain.FixedUpdate 后缀（兜底：LogicFrame 未生效时每帧补一次）
+[Info   :Mechanical Dawn] [MassDriver] 已挂载 PlanetFactory.PickFrom(int) 前缀（从 2706 取回帆/货）
+[Info   :Mechanical Dawn] [MassDriver] 已挂载 PlanetFactory.PickFrom(uint) 前缀（分拣器从 2706 取回帆/货）
+[Info   :Mechanical Dawn] [MassDriver] 已挂载 PlanetFactory.TakeBackItemsInEntity 后缀（正常拆除返还 2706 缓冲）
+[Info   :Mechanical Dawn] [MassDriver] 已挂载 PlanetFactory.RemoveEntityWithComponents 前缀（瞬间拆除/摧毁返还 2706 缓冲）
+[Info   :Mechanical Dawn] [MassDriver] 投递：同星球瞬时到达；跨星球 10 秒/AU；不生成货物实体。
+[Info   :Mechanical Dawn] [MassDriver] 2706 质量驱动器特性已安装（等待 OnLoadingFinished 校验 PrefabDesc）
+[Info   :Mechanical Dawn] [特性] 已安装：DSPMechDawn.Features.MassDriver.MassDriverFeature
+[Info   :Mechanical Dawn] [物流面板] 0.6.0 补丁已挂载 10 处（DetermineFilterResults 1 + _OnOpen 1 + 条目 4 + 点击 3 + 每帧 1）。
+[Info   :Mechanical Dawn] [物流面板] 0.6.0 配送器桥接已安装：质量驱动器并入「物流配送器」分页；自建第 5 分页已删除；filter 污染清理已启用。
+[Info   :Mechanical Dawn] [特性] 已安装：DSPMechDawn.Features.LogisticsPanel.LogisticsPanelFeature
+[Info   :Mechanical Dawn] [旧档清理] 补丁已装：PlanetFactory.Import Postfix（读档时逐星球清理 2701–2704）。
+[Info   :Mechanical Dawn] [旧档清理] 补丁已装：PlanetData.NotifyFactoryLoaded Postfix（加载完成兜底清理）。
+[Info   :Mechanical Dawn] [旧档清理] 补丁已装：PlanetFactory.AddPrebuildDataWithComponents Prefix（禁止再新建 2701–2704）。
+[Info   :Mechanical Dawn] [旧档清理] 特性已安装：旧档里 2701 破碎机 / 2702 焦炉 / 2703 电解槽 / 2704 单晶炉 的实体与预建造，在工厂导入完成 / 星球工厂加载完成时删除（不返还物品）；ItemProto 保留为兼容壳（BuildIndex=0），并禁止再新建。
+[Info   :Mechanical Dawn] [特性] 已安装：DSPMechDawn.Features.LegacyCleanup.LegacyCleanupFeature
+[Info   :Mechanical Dawn] [元素熔炉] 已向 DSPCore 注册机器类型26的公开 matcher（旧式独立枚举槽；旧数据标记20已由框架保留）：接受专属Type26 + 普通Smelt(1)。
+[Info   :Mechanical Dawn] [元素熔炉] 特性已挂载：2713 接受 Type=26 专属配方；工作速度 4×（assemblerSpeed=40000）；物理接口 2 个（slotPoses，1 进 1 出）；输入缓冲每类 100；输出缓冲走 Smelt 上限分支。
+[Info   :Mechanical Dawn] [特性] 已安装：DSPMechDawn.Features.ElementFurnace.ElementFurnaceFeature
+[Info   :Mechanical Dawn] [DroneMining] 已挂载 200 格仓储过滤复制修复（ApplyPrebuildParametersToEntity prefix/postfix，仅 2714 过滤模式）
+[Info   :Mechanical Dawn] [DroneMining] 已挂载 200 格仓储 Ctrl+V 粘贴修复（PasteToFactoryObject prefix，仅 2714）
+[Info   :Mechanical Dawn] [特性] 已安装：DSPMechDawn.Features.DroneMiningBase.DroneMiningBaseCopyFix
+[Info   :Mechanical Dawn] [DroneMining] 崩溃探针已挂载：ApplyPrebuildParametersToEntity prefix+finalizer（仅对 2714 吞异常）
+[Info   :Mechanical Dawn] [特性] 已安装：DSPMechDawn.Features.DroneMiningBase.DroneMiningBaseCrashProbe
+[Info   :Mechanical Dawn] [DroneMining] 已挂载 GameLogic.LogicFrame 后置
+[Info   :Mechanical Dawn] [DroneMining] 已挂载 BattleBaseComponent.SetPCState 后置
+[Info   :Mechanical Dawn] [DroneMining] 已挂载 BattleBaseComponent.InternalUpdate 后置
+[Info   :Mechanical Dawn] [DroneMining] 已挂载 UIBattleBaseWindow._OnOpen 后置（200 格仓储缩放）
+[Info   :Mechanical Dawn] [DroneMining] 仓储 UI 配置：mode=scroll debugMask=False
+[Info   :Mechanical Dawn] [DroneMining] 仓储 UI 模块已安装（2714 时 200 格居中 + 竖向滚动条；其它建筑保持原版）
+[Info   :Mechanical Dawn] [DroneMining] 可见无人机已挂载 ConstructionSystem.GameTick 前缀+后置（同帧写 craft.pos/rot + GPU 渲染态覆盖 extra.x=2）：每基站最多 20 架 / 速度 40 m/s / 矿点停留 1.5 s / 悬停 2.5 m / 弧高 6.0 m
+[Info   :Mechanical Dawn] [DroneMining] 崩溃探针已挂载：ApplyPrebuildParametersToEntity prefix+finalizer（仅对 2714 吞异常）
+[Info   :Mechanical Dawn] [DroneMining] 已挂载 200 格仓储过滤复制修复（ApplyPrebuildParametersToEntity prefix/postfix，仅 2714 过滤模式）
+[Info   :Mechanical Dawn] [DroneMining] 已挂载 200 格仓储 Ctrl+V 粘贴修复（PasteToFactoryObject prefix，仅 2714）
+[Info   :Mechanical Dawn] [DroneMining] 无人机采矿基站特性已安装（等待 OnLoadingFinished 校验/改写 PrefabDesc）
+[Info   :Mechanical Dawn] [特性] 已安装：DSPMechDawn.Features.DroneMiningBase.DroneMiningBaseFeature
+[Info   :Mechanical Dawn] [DroneMining] 仓储 UI 配置：mode=scroll debugMask=False
+[Info   :Mechanical Dawn] [DroneMining] 仓储 UI 模块已安装（2714 时 200 格居中 + 竖向滚动条；其它建筑保持原版）
+[Info   :Mechanical Dawn] [特性] 已安装：DSPMechDawn.Features.DroneMiningBase.DroneMiningBaseUi
+[Info   :Mechanical Dawn] [特性] 已安装：DSPMechDawn.Features.DroneMiningBase.DroneMiningBaseVisual
+[Info   :Mechanical Dawn] [Dev] 命令通道目录：C:\Games\Steam\steamapps\common\Dyson Sphere Program\BepInEx\plugins\DSP-MechDawn\_dev
+[Info   :Mechanical Dawn] [Dev] 已开启后台运行（Application.runInBackground=true），失焦不暂停。
+[Info   :Mechanical Dawn] [Editor] 覆盖层已初始化；配置=C:\Games\Steam\steamapps\common\Dyson Sphere Program\BepInEx\config\MechDawn\editor\editor-config.json；快照=C:\Games\Steam\steamapps\common\Dyson Sphere Program\BepInEx\config\MechDawn\editor\editor-snapshot.json
+[Info   :   BepInEx] Loading [Molecular Assembly Hub 0.1.9]
+[Info   :Molecular Assembly Hub] Molecular Assembly Hub 0.1.9 loading...
+[Info   :Molecular Assembly Hub] 构建指纹 build=v0.1.9-release | 文件时间=2026-10-27 23:37:28 | 路径=C:\Games\Steam\steamapps\common\Dyson Sphere Program\BepInEx\plugins\Star4wish-DSP_MolecularHub\DSP-MolecularHub\DSP-MolecularHub.dll | ID 规划：物品 6007 / 模型 666 / 配方 163 / 科技 1993 | 注册结果见后续（debug=1 查看）
+[Info   :DSP Common API] Mod org.xcm.dsp.molecularhub loading phase is over.
+[Info   :Molecular Assembly Hub] [hot-tune] 未发现 C:\Games\Steam\steamapps\common\Dyson Sphere Program\BepInEx\plugins\Star4wish-DSP_MolecularHub\DSP-MolecularHub\hot-tune.txt —— 使用编译期默认值；写入该文件即可在线调参，无需重启游戏。
+[Info   :   BepInEx] Loading [DSP Runtime Bridge 1.2.0]
+[Info   :DSP Runtime Bridge] [DspBridge] 已挂载后台保活补丁：DSPGame.DetermineProgramStateInBackground
+[Info   :DSP Runtime Bridge] [DspBridge] 已挂载 discardCurrent 保护补丁：GameSave.SaveAsLastExit
+[Info   :DSP Runtime Bridge] [DspBridge] 配置就绪 pid=27348 端口=17890 writes=False gameRoot=C:\Games\Steam\steamapps\common\Dyson Sphere Program（HTTP 活跃窗口 30s；AllowWrites 热加载 ~2s；监听器与首次主线程投递都推迟到首帧之后）
+[Info   :   BepInEx] Loading [DispenserEverywhere 1.3.0]
+[Info   :DispenserEverywhere] [DispenserEverywhere] 日志已就绪
+[Info   :DispenserEverywhere] [Dev] 命令通道就绪：C:\WorkWork\DSP MOD\_analysis\dispenser-everywhere\devcmd.txt
+[Info   :DispenserEverywhere] [DispenserEverywhere] 已加载 v1.3.0（Harmony 补丁已安装）
+[Message:   BepInEx] Chainloader startup complete
+[Info   :DSP Common API] Editing localizations!
+[Info   :Mechanical Dawn] [Worldgen][矿脉改名] 键「铁矿脉」→ CN「磁铁矿脉」/ EN「Magnetite Veins」；已写入当前语言串表（本会话立即生效）（vein#1 产物=1001）
+[Info   :Mechanical Dawn] [Worldgen][矿脉改名] 键「铜矿脉」→ CN「黄铜矿脉」/ EN「Chalcopyrite Veins」；已写入当前语言串表（本会话立即生效）（vein#2 产物=1002）
+[Info   :Mechanical Dawn] [Worldgen][矿脉改名] 键「硅矿脉」→ CN「硅石矿脉」/ EN「Silica Veins」；已写入当前语言串表（本会话立即生效）（vein#3 产物=1003）
+[Info   :Mechanical Dawn] [Worldgen][矿脉改名] 键「钛矿脉」→ CN「钛铁矿脉」/ EN「Ilmenite Veins」；已写入当前语言串表（本会话立即生效）（vein#4 产物=1004）
+[Info   :Mechanical Dawn] [Worldgen][矿脉改名] 键「石矿脉」→ CN「石灰岩脉」/ EN「Limestone Veins」；已写入当前语言串表（本会话立即生效）（vein#5 产物=1005）
+[Info   :Mechanical Dawn] [Worldgen][矿脉改名] 键「煤矿脉」→ CN「烟煤矿脉」/ EN「Bituminous Coal Veins」；已写入当前语言串表（本会话立即生效）（vein#6 产物=1006）
+[Info   :Mechanical Dawn] [Worldgen][矿脉改名] 已应用：6 条矿脉改名为设计口径（Iron→磁铁矿脉 / Magnetite Veins；Copper→黄铜矿脉 / Chalcopyrite Veins；Silicium→硅石矿脉 / Silica Veins；Titanium→钛铁矿脉 / Ilmenite Veins；Stone→石灰岩脉 / Limestone Veins；Coal→烟煤矿脉 / Bituminous Coal Veins；type15→单质铜脉 / Native Copper Veins）
+[Info   :Mechanical Dawn] [RecipeTabs] 已绑定 4 个 DSPCore RegisterTab 返回的 TabSlot：mechdawn.recipe.items=slot 6 / mechdawn.recipe.buildings=slot 7 / mechdawn.recipe.smelt=slot 4 / mechdawn.recipe.chemical=slot 5；物品筛选器专用 mechdawn.item-picker.items=slot 8 在合成器隐藏。按钮=dspcore-tab-market:slot=3:active=True, dspcore-tab-mechdawn.recipe.smelt:slot=4:active=True, dspcore-tab-mechdawn.recipe.chemical:slot=5:active=True, dspcore-tab-mechdawn.recipe.items:slot=6:active=True, dspcore-tab-mechdawn.recipe.buildings:slot=7:active=True, dspcore-tab-mechdawn.item-picker.items:slot=8:active=False
+[Info   :Mechanical Dawn] [DroneMining] 仓储 UI 基线：parent=storage-group size=504×304 anchorMin=(0.50, 0.00) anchorMax=(0.50, 0.00) pivot=(0.50, 0.00) pos=(0.00, 70.00) 兄弟序=0
+[Info   :DSP Quality System] [QSystem][tables] applied (UIGame._OnCreate): perPoint=100 powerPerPoint=250 levels=0..10
+[Info   :ModFixerOne] LDBTool - OK
+[Info   :DSP Mod Save] DSP Mod Save is initialized!
+[Info   :Common API Nebula Compatibility] Common API Nebula Compatibility ready!
+[Warning:  HarmonyX] AccessTools.Property: Could not find property for type System.IO.BinaryReader and name ReadInt32
+[Info   :Mechanical Dawn] [Worldgen][矿脉改名] 已应用：6 条矿脉改名为设计口径（Iron→磁铁矿脉 / Magnetite Veins；Copper→黄铜矿脉 / Chalcopyrite Veins；Silicium→硅石矿脉 / Silica Veins；Titanium→钛铁矿脉 / Ilmenite Veins；Stone→石灰岩脉 / Limestone Veins；Coal→烟煤矿脉 / Bituminous Coal Veins；type15→单质铜脉 / Native Copper Veins）
+[Info   :DSP Runtime Bridge] [DspBridge] 已监听 http://127.0.0.1:17890/ （快照 + /command；dispatcher 工具已注册）
+[Info   :DSP Runtime Bridge] [DspBridge] 运行时信息已原子写入 C:\Users\徐春明\AppData\Local\DSPBridge\runtime.json
+[Info   :DispenserEverywhere] [Dev] > techstate 2099
+[Info   :DispenserEverywhere] [Dev] 无 history
+[Info   :DSP Quality System] [QSystem] LDB ready (items=175), running startup report.
+[Info   :DSP Quality System] [QSystem][tables] applied (LDB ready): perPoint=100 powerPerPoint=250 levels=0..10
+[Info   :DSP Quality System] [QSystem][tables] incTable=[0,100,200,300,400,500,600,700,800,900,1000]
+[Info   :DSP Quality System] [QSystem][tables] incTableMilli=[0,0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1]
+[Info   :DSP Quality System] [QSystem][tables] powerTable=[0,250,500,750,1000,1250,1500,1750,2000,2250,2500]
+[Info   :DSP Quality System] [QSystem][tables] powerTableRatio=[1,1.25,1.5,1.75,2,2.25,2.5,2.75,3,3.25,3.5]
+[Info   :DSP Quality System] [Audit] ---- reflection self-check begin ----
+[Info   :DSP Quality System] [Audit] cargo constants: kIncLevelMax=10 kSprayIncMax=4 incTable.Length=11 powerTable.Length=11
+[Info   :DSP Quality System] [Audit] PlanetFactory.PickFrom(uint,int,int,int[],out byte,out byte) -> OK
+[Info   :DSP Quality System] [Audit] PlanetFactory.InsertInto(int,int,int,byte,byte,out byte) -> OK
+[Info   :DSP Quality System] [Audit] Player.UseHandItems(int,out int) -> OK
+[Info   :DSP Quality System] [Audit] PlanetFactory.AddEntityDataWithComponents(EntityData,int) -> OK
+[Info   :DSP Quality System] [Audit] PlanetFactory.DismantleFinally(Player,int,ref int) -> OK
+[Info   :DSP Quality System] [Audit] AssemblerComponent.InternalUpdate(float,int[],int[]) -> OK
+[Info   :DSP Quality System] [Audit] FactorySystem.GameTick(long,bool) -> OK
+[Info   :DSP Quality System] [Audit] MinerComponent.InternalUpdate(PlanetFactory,VeinData[],float,float,float,int[]) -> OK
+[Info   :DSP Quality System] [Audit] StationComponent.UpdateVeinCollection(PlanetFactory,int[]) -> OK
+[Info   :DSP Quality System] [Audit] vein-collector quality hook (station storage inc, active=0 zeroRolls=0)
+[Info   :DSP Quality System] [Audit] GameSave.SaveCurrentGame(string) -> OK
+[Info   :DSP Quality System] [Audit] GameSave.LoadCurrentGame(string) -> OK
+[Info   :DSP Quality System] [Audit] GameData.NewGame(GameDesc) -> OK
+[Info   :DSP Quality System] [Audit] FractionatorComponent.InternalUpdate(PlanetFactory,float,SignData[],int[],int[]) -> OK
+[Info   :DSP Quality System] [Audit] FractionatorComponent.SetRecipe(int,SignData[]) -> OK
+[Info   :DSP Quality System] [Audit] FractionatorComponent.InternalUpdate anchors -> OK (siteA=1 siteB=1, pooled=on)
+[Info   :DSP Quality System] [Audit] speed bonus armed (assembler=on miner=on mode=curve speedPerPoint=2.0 cap=50.0%; assembler effective=0 viaEnv=0 fallback=0, miner effective=0 viaEnv=0 fallback=0)
+[Info   :DSP Quality System] [Audit] StationComponent.SetPCState(PowerConsumerComponent[]) -> OK
+[Info   :DSP Quality System] [Audit] station charge cap bonus armed (mode=curve chargePerPoint=2.0 cap=50.0%; cap effective=0 env=none [postfix on StationComponent.SetPCState: energyPerTick & pcPool.requiredEnergy; power path retired in v0.11.0])
+[Info   :DSP Quality System] [Audit] PlayerAction_Build.DoDismantleObject(int) -> OK
+[Info   :DSP Quality System] [Audit] dismantle inc armed (giveDismantleInc=true; PlayerAction_Build.DoDismantleObject inc argument reads the building quality points)
+[Info   :DSP Quality System] [Audit] StorageComponent.AddItemStacked(int,int,int,out int) -> OK
+[Info   :DSP Quality System] [Audit] isolation: building items = 63
+[Info   :DSP Quality System] [Audit] isolation armed (building items=63, patch points=2, opens=0, storage containers=on [AddItemStacked: inc-aware merge for building items (player + Default containers); sort armed (StorageComponent.Sort(bool) prefix=SortPrefix, regrouped=0, storage containers=on)])
+[Info   :DSP Quality System] [Audit] Player.UseHandItems(int,out int) -> OK
+[Info   :DSP Quality System] [Audit] StorageComponent.TakeTailItems(int&,int&,int&,bool) -> BYREF/OUT MISMATCH: ref Int32&,ref Int32&,out Int32&,Boolean
+[Info   :DSP Quality System] [Audit] BuildTool_Click.CreatePrebuilds() -> OK
+[Info   :DSP Quality System] [Audit] BuildTool_BlueprintPaste.CreatePrebuilds() -> OK
+[Info   :DSP Quality System] [Audit] consume priority armed (hand build + blueprint paste + instant build consume the highest quality building item first; swapped=0 bestGrid=0 captured=0 instantWindows=0)
+[Info   :DSP Quality System] [Audit] StorageComponent.Sort(bool) -> OK
+[Info   :DSP Quality System] [Audit] sort armed (StorageComponent.Sort(bool) prefix=SortPrefix, regrouped=0, storage containers=on)
+[Info   :DSP Quality System] [Audit] LabComponent.InternalUpdateResearch(float,float,int[],ref TechState,ref int,ref long,ref long) -> OK
+[Info   :DSP Quality System] [Audit] lab speed armed (research speed *= quality curve; hits=0 viaEnv=0 fallback=0)
+[Info   :DSP Quality System] [Audit] TurretComponent.Shoot_Gauss(6 params) -> OK
+[Info   :DSP Quality System] [Audit] TurretComponent.Shoot_Laser(6 params) -> OK
+[Info   :DSP Quality System] [Audit] TurretComponent.Shoot_Cannon(6 params) -> OK
+[Info   :DSP Quality System] [Audit] TurretComponent.Shoot_Plasma(7 params) -> OK
+[Info   :DSP Quality System] [Audit] TurretComponent.Shoot_Missile(7 params) -> OK
+[Info   :DSP Quality System] [Audit] TurretComponent.Shoot_LocalPlasma(6 params) -> OK
+[Info   :DSP Quality System] [Audit] turret fire rate armed (power *= quality curve; methods=6/6, hits=0)
+[Info   :DSP Quality System] [Audit] PowerGeneratorComponent.EnergyCap_Fuel(0 params) -> OK
+[Info   :DSP Quality System] [Audit] PowerGeneratorComponent.EnergyCap_Wind(1 params) -> OK
+[Info   :DSP Quality System] [Audit] PowerGeneratorComponent.EnergyCap_PV(4 params) -> OK
+[Info   :DSP Quality System] [Audit] PowerGeneratorComponent.EnergyCap_Gamma(1 params) -> OK
+[Info   :DSP Quality System] [Audit] PowerGeneratorComponent.EnergyCap_GTH(0 params) -> OK
+[Info   :DSP Quality System] [Audit] powergen output armed (capacity *= quality curve; methods=5/5, hits=0)
+[Info   :DSP Quality System] [Audit] EjectorComponent.InternalUpdate(float,long,DysonSwarm,AstroData[],AnimData[],int[]) -> OK
+[Info   :DSP Quality System] [Audit] SiloComponent.InternalUpdate(float,DysonSphere,AnimData[],int[]) -> OK
+[Info   :DSP Quality System] [Audit] launcher speed armed (ejector=on silo=on; power *= quality curve; hits ejector=0 silo=0)
+[Info   :DSP Quality System] [Audit] SpraycoaterComponent.InternalUpdate(CargoTraffic,AnimData[],int[]) -> OK
+[Info   :DSP Quality System] [Audit] sprayer inc bonus armed (site=1, chance from quality curve 0..100%, sprays=0, +1 hits=0)
+[Info   :DSP Quality System] [Audit] halo armed (ring above 10-point buildings: style=auto max=64 lift=1.2 size=0.3 color=FFD24A pulse=True spin=1.0 shader=Legacy Shaders/Particles/Additive, nearest first; building renderers untouched)
+[Info   :DSP Quality System] [Audit] GameData.Export(BinaryWriter) -> OK
+[Info   :DSP Quality System] [Audit] NOT ARMED (storageQualityGrids=false)
+[Info   :DSP Quality System] [Audit] CargoTraffic.UpdateSplitter(ref SplitterComponent) -> BYREF/OUT MISMATCH: ref SplitterComponent&
+[Info   :DSP Quality System] [Audit] CargoTraffic.UpdateSplitterAsync(ref SplitterComponent) -> BYREF/OUT MISMATCH: ref SplitterComponent&
+[Info   :DSP Quality System] [Audit] UISplitterWindow._OnUpdate() -> OK
+[Info   :DSP Quality System] [Audit] UIItemPicker.Popup(Vector2, Action<ItemProto>) -> BYREF/OUT MISMATCH: Vector2,Action`1
+[Info   :DSP Quality System] [Audit] UIItemPicker._OnClose() -> OK
+[Info   :DSP Quality System] [Audit] UISplitterWindow.OnCircleFilterClick(int) -> BYREF/OUT MISMATCH: Int32
+[Info   :DSP Quality System] [Audit] UIInserterWindow.OnSelectFilterClick() -> OK
+[Info   :DSP Quality System] [Audit] armed (methods=2, routed=0, took=0, fallback=0, unrouted=0, noop=0, skip[presetApplied=0,noRule=0,topStorage=0])
+[Info   :DSP Quality System] [Audit] armed (vanilla item picker footer; clicks=0 writes=0)
+[Info   :DSP Quality System] [Audit] CargoTraffic.TryPickItem(int,int,int,out byte,out byte) -> OK
+[Info   :DSP Quality System] [Audit] CargoTraffic.TryPickItem(int,int,int,int[],out byte,out byte) -> OK
+[Info   :DSP Quality System] [Audit] UIInserterWindow._OnUpdate() -> OK
+[Info   :DSP Quality System] [Audit] armed (picked=0 blocked=0 skipped=0 ticks=0 tickMin=0 pathCalls=0 pathMin0=0 pickCalls=0 pickMin0=0 scanned=0 bySource=[none])
+[Info   :DSP Quality System] [Audit] armed (ui clicks=0, captions=0)
+[Info   :DSP Quality System] [Audit] UIStorageGrid.OnStorageSizeChanged() -> OK
+[Info   :DSP Quality System] [Audit] UIStorageGrid.OnStorageContentChanged() -> OK
+[Info   :DSP Quality System] [Audit] UIHandTip._OnUpdate() -> OK
+[Info   :DSP Quality System] [Audit] armed (grid size+content postfix, hand-tip postfix; hosts=0 gridRefreshes=0 handRefreshes=0; style=number minPoints=1)
+[Info   :DSP Quality System] [Audit] StorageComponent.TakeTailItems(ref int,ref int,ref int,bool) -> BYREF/OUT MISMATCH: ref Int32&,ref Int32&,out Int32&,Boolean
+[Info   :DSP Quality System] [Audit] PlanetFactory.BuildFinally(Player,int,bool,bool) -> OK
+[Info   :DSP Quality System] [Audit] PlayerAction_Inspect.GameTick(long) -> OK
+[Info   :DSP Quality System] [Audit] instant-build quality capture (Inspect.GameTick window -> highest quality grid / BuildFinally receipt; windows=0 captures=0 bound=0 (receipt=0 record=0) skipped=0)
+[Info   :DSP Quality System] [Audit] ItemProto.Ability[1141] 增产剂 Mk.I = 1 OK
+[Info   :DSP Quality System] [Audit] ItemProto.Ability[1142] 增产剂 Mk.II = 2 OK
+[Info   :DSP Quality System] [Audit] ItemProto.Ability[1143] 增产剂 Mk.III = 4 OK
+[Info   :DSP Quality System] [Audit] ---- reflection self-check end ----
+[Info   :DSP Quality System] [QSystem] === startup report complete ===
+[Info   :Mechanical Dawn] [Worldgen][单质铜脉] 产物身份对调已生效：6180(黄铜矿)→Copper，1002(单质铜)→type 15。
+[Info   :Mechanical Dawn] [Worldgen][单质铜脉] 已注册：type=15 名称「单质铜脉/Native Copper Veins」产物=1002 模型=1（克隆 Copper，图标 Icons/Vein/copper-vein）
+[Info   :Mechanical Dawn] [Worldgen][矿脉改名] 键「单质铜脉」不在游戏本地化表（新增键），改名走 name 直写：CN「单质铜脉」/ EN「Native Copper Veins」
+[Info   :Mechanical Dawn] [Worldgen][矿脉改名] 重新应用：7 条
+[Info   :Mechanical Dawn] [Worldgen][矿脉改名] 重新应用：7 条
+[Info   :Mechanical Dawn] [Slingshot] 读档开始（_autosave_tmp）：清空本 MOD 航行状态（自然继承语义，不修改原版玩家存档数据）
+[Info   :Mechanical Dawn] [Slingshot] 已清理航行静态状态（读档/新游戏；不修改原版玩家数据，自然继承）
+[Info   :DSP Mod Save] _autosave_tmp: Game mod save not exist
+[Info   :Mechanical Dawn] [Worldgen] 读档：尾窗未找到世界生成标记（按原版旧档处理，不重建固定布局、不动矿脉）。
+[Info   :Mechanical Dawn] [Worldgen] CreateGalaxy 调用栈：WorldgenFeature.DescribeCallStack <- WorldgenFeature.OnGalaxyCreationStarting <- WorldgenPatches.CreateGalaxyPrefix <- UniverseGen.DMD<UniverseGen::CreateGalaxy> <- GameData.DMD<GameData::Import> <- GameSave.DMD<GameSave::LoadCurrentGame> <- GameSave.LoadCurrentGameInResource <- GameMain.Start；判定=读档；存档标记 fixedLayout=0
+[Info   :Mechanical Dawn] [Worldgen] 读取存档（GameMain.Import）：未检测到本 MOD 世界生成标记（原版旧档）→ 跳过开局星系重建、矿脉注入与稀有矿过滤（§16.1 旧档不补刷、不删不补），保持存档原样。
+[Info   :DispenserEverywhere] [HiddenDispenser] 读档重建：隐藏 0 台，待补建/同步队列 0/0
+[Info   :DispenserEverywhere] [HiddenDispenser] 读档重建：隐藏 0 台，待补建/同步队列 0/0
+[Info   :DSP Quality System] [QSystem][save] no embedded quality trailer ('封面-发射中段-新5-5-镜头3'): no trailing data, vanilla save
+[Info   :Mechanical Dawn] [Relic] 存档尾段没有本 MOD 标志位（旧档或其它 MOD 段），本次按「未注入」处理。
+[Info   :DSP Quality System] [QSystem][save] no quality data for '_autosave_tmp' (C:\Games\Steam\steamapps\common\Dyson Sphere Program\BepInEx\config\DSPQualitySystem\saves\_autosave_tmp.json), starting fresh
+[Error  :   DSPCore] DSPCore.BirthResourcePoints IntoOtherSave failed: System.TypeInitializationException: The type initializer for 'DSPCore.BirthResourcePointFields' threw an exception. ---> System.Reflection.AmbiguousMatchException: Ambiguous match found.
+  at System.RuntimeType.GetField (System.String name, System.Reflection.BindingFlags bindingAttr) [0x0006c] in <1071a2cb0cb3433aae80a793c277a048>:IL_006C 
+  at DSPCore.BirthResourcePointFields.Resolve (System.Type targetType) [0x00034] in <6da1059946934bd4a7461a269228e2f0>:IL_0034 
+  at DSPCore.BirthResourcePointFields..cctor () [0x00000] in <6da1059946934bd4a7461a269228e2f0>:IL_0000 
+   --- End of inner exception stack trace ---
+  at DSPCore.SaveRuntime.SafeIntoOtherSave (DSPCore.SaveRegistration registration, GameData newGame) [0x00021] in <6da1059946934bd4a7461a269228e2f0>:IL_0021 
+[Info   :   DSPCore] DSPCore IconSet generated: 557/625 icons (25x25, 2000x2000, 3D shaders patched=0) in 0.158s.
+[Info   :Mechanical Dawn] [MassDriver] 逻辑帧驱动已启动（GameLogic.LogicFrame）：factories=2 tick=1
+[Info   :DSP Common API] Checking missing machines!
+[Info   :Mechanical Dawn] [MaterialReformer] 后继映射表已生成（第 1 代）：非液体物品 169 个，映射 168 对（物品 ID 升序逐个后继）。
+[Info   :Mechanical Dawn] [MaterialReformer] 映射表抽样（共 168 对，按 ID 升序前 24 对）：1001->1002 | 1002->1003 | 1003->1004 | 1004->1005 | 1005->1006 | 1006->1011 | 1011->1012 | 1012->1013 | 1013->1014 | 1014->1015 | 1015->1016 | 1016->1030 | 1030->1031 | 1031->1099 | 1099->1101 | 1101->1102 | 1102->1103 | 1103->1104 | 1104->1105 | 1105->1106 | 1106->1107 | 1107->1108 | 1108->1109 | 1109->1110
+[Info   :   DSPCore] Applied Data proto 6007 molecularHubName to ItemProto at index 175.
+[Info   :   DSPCore] Applied Data proto 163 molecularHubName to RecipeProto at index 162.
+[Info   :   DSPCore] Applied Data proto 1993 molecularHubName to TechProto at index 315.
+[Info   :   LDBTool] Add 666 666 to ModelProtoSet.
+[Info   :Photon Stock Exchange] [DSPCore/StockExchange] v0.3.0 registered: coin=6008, building=6009, recipe=6010, model=1089
+[Info   :Mechanical Dawn] [DSPCore/Injector] 材料注册完成：70/70
+[Info   :Mechanical Dawn] [DSPCore/Injector] 建筑 2715 共享原版模型 72（源物品 2311；DSPCore CloneItem，无新模型 ID）
+[Info   :Mechanical Dawn] [DSPCore/Injector] 建筑注册完成：11/11（DSPCore CloneBuilding 深克隆模型；2715 共享原版模型 72；旧档兼容壳 4 个）
+[Info   :Mechanical Dawn] [DSPCore/Injector] 配方注册完成：新增 147/147（DSPCore 原生多产物/宽输入投影；本 MOD 不再依赖 DSP-RecipeSlots）
+[Info   :Mechanical Dawn] [DSPCore/Injector] 科技注册完成：44/44
+[Info   :   DSPCore] Applied Data proto 6008 stockexchange.item.energy-coin.name to ItemProto at index 176.
+[Info   :   DSPCore] Applied Data proto 6009 stockexchange.item.exchange.name to ItemProto at index 177.
+[Info   :   DSPCore] Applied Data proto 6100 MechDawn_Item_45001_Name to ItemProto at index 178.
+[Info   :   DSPCore] Applied Data proto 6101 MechDawn_Item_45002_Name to ItemProto at index 179.
+[Info   :   DSPCore] Applied Data proto 6103 MechDawn_Item_45004_Name to ItemProto at index 180.
+[Info   :   DSPCore] Applied Data proto 6104 MechDawn_Item_45005_Name to ItemProto at index 181.
+[Info   :   DSPCore] Applied Data proto 6105 MechDawn_Item_45006_Name to ItemProto at index 182.
+[Info   :   DSPCore] Applied Data proto 6106 MechDawn_Item_45007_Name to ItemProto at index 183.
+[Info   :   DSPCore] Applied Data proto 6107 MechDawn_Item_45008_Name to ItemProto at index 184.
+[Info   :   DSPCore] Applied Data proto 6108 MechDawn_Item_45009_Name to ItemProto at index 185.
+[Info   :   DSPCore] Applied Data proto 6109 MechDawn_Item_45010_Name to ItemProto at index 186.
+[Info   :   DSPCore] Applied Data proto 6110 MechDawn_Item_45011_Name to ItemProto at index 187.
+[Info   :   DSPCore] Applied Data proto 6111 MechDawn_Item_45012_Name to ItemProto at index 188.
+[Info   :   DSPCore] Applied Data proto 6112 MechDawn_Item_45013_Name to ItemProto at index 189.
+[Info   :   DSPCore] Applied Data proto 6113 MechDawn_Item_45014_Name to ItemProto at index 190.
+[Info   :   DSPCore] Applied Data proto 6115 MechDawn_Item_45016_Name to ItemProto at index 191.
+[Info   :   DSPCore] Applied Data proto 6116 MechDawn_Item_45017_Name to ItemProto at index 192.
+[Info   :   DSPCore] Applied Data proto 6117 MechDawn_Item_45018_Name to ItemProto at index 193.
+[Info   :   DSPCore] Applied Data proto 6118 MechDawn_Item_45019_Name to ItemProto at index 194.
+[Info   :   DSPCore] Applied Data proto 6119 MechDawn_Item_45020_Name to ItemProto at index 195.
+[Info   :   DSPCore] Applied Data proto 6120 MechDawn_Item_45021_Name to ItemProto at index 196.
+[Info   :   DSPCore] Applied Data proto 6121 MechDawn_Item_45022_Name to ItemProto at index 197.
+[Info   :   DSPCore] Applied Data proto 6122 MechDawn_Item_45023_Name to ItemProto at index 198.
+[Info   :   DSPCore] Applied Data proto 6123 MechDawn_Item_45024_Name to ItemProto at index 199.
+[Info   :   DSPCore] Applied Data proto 6124 MechDawn_Item_45025_Name to ItemProto at index 200.
+[Info   :   DSPCore] Applied Data proto 6130 MechDawn_Item_45031_Name to ItemProto at index 201.
+[Info   :   DSPCore] Applied Data proto 6131 MechDawn_Item_45032_Name to ItemProto at index 202.
+[Info   :   DSPCore] Applied Data proto 6132 MechDawn_Item_45033_Name to ItemProto at index 203.
+[Info   :   DSPCore] Applied Data proto 6133 MechDawn_Item_45034_Name to ItemProto at index 204.
+[Info   :   DSPCore] Applied Data proto 6134 MechDawn_Item_45035_Name to ItemProto at index 205.
+[Info   :   DSPCore] Applied Data proto 6140 MechDawn_Item_45041_Name to ItemProto at index 206.
+[Info   :   DSPCore] Applied Data proto 6141 MechDawn_Item_45042_Name to ItemProto at index 207.
+[Info   :   DSPCore] Applied Data proto 6142 MechDawn_Item_45043_Name to ItemProto at index 208.
+[Info   :   DSPCore] Applied Data proto 6143 MechDawn_Item_45044_Name to ItemProto at index 209.
+[Info   :   DSPCore] Applied Data proto 6145 MechDawn_Item_45046_Name to ItemProto at index 210.
+[Info   :   DSPCore] Applied Data proto 6150 MechDawn_Item_45051_Name to ItemProto at index 211.
+[Info   :   DSPCore] Applied Data proto 6151 MechDawn_Item_45052_Name to ItemProto at index 212.
+[Info   :   DSPCore] Applied Data proto 6152 MechDawn_Item_45053_Name to ItemProto at index 213.
+[Info   :   DSPCore] Applied Data proto 6153 MechDawn_Item_45054_Name to ItemProto at index 214.
+[Info   :   DSPCore] Applied Data proto 6154 MechDawn_Item_45055_Name to ItemProto at index 215.
+[Info   :   DSPCore] Applied Data proto 6160 MechDawn_Item_45061_Name to ItemProto at index 216.
+[Info   :   DSPCore] Applied Data proto 6161 MechDawn_Item_45062_Name to ItemProto at index 217.
+[Info   :   DSPCore] Applied Data proto 6162 MechDawn_Item_45063_Name to ItemProto at index 218.
+[Info   :   DSPCore] Applied Data proto 6163 MechDawn_Item_45064_Name to ItemProto at index 219.
+[Info   :   DSPCore] Applied Data proto 6164 MechDawn_Item_45065_Name to ItemProto at index 220.
+[Info   :   DSPCore] Applied Data proto 6165 MechDawn_Item_45066_Name to ItemProto at index 221.
+[Info   :   DSPCore] Applied Data proto 6166 MechDawn_Item_45067_Name to ItemProto at index 222.
+[Info   :   DSPCore] Applied Data proto 6167 MechDawn_Item_45068_Name to ItemProto at index 223.
+[Info   :   DSPCore] Applied Data proto 6168 MechDawn_Item_45069_Name to ItemProto at index 224.
+[Info   :   DSPCore] Applied Data proto 6169 MechDawn_Item_45070_Name to ItemProto at index 225.
+[Info   :   DSPCore] Applied Data proto 6170 MechDawn_Item_45071_Name to ItemProto at index 226.
+[Info   :   DSPCore] Applied Data proto 6171 MechDawn_Item_45072_Name to ItemProto at index 227.
+[Info   :   DSPCore] Applied Data proto 6180 MechDawn_Item_45081_Name to ItemProto at index 228.
+[Info   :   DSPCore] Applied Data proto 6183 MechDawn_Item_45084_Name to ItemProto at index 229.
+[Info   :   DSPCore] Applied Data proto 6184 MechDawn_Item_45085_Name to ItemProto at index 230.
+[Info   :   DSPCore] Applied Data proto 6185 MechDawn_Item_45086_Name to ItemProto at index 231.
+[Info   :   DSPCore] Applied Data proto 6186 MechDawn_Item_45087_Name to ItemProto at index 232.
+[Info   :   DSPCore] Applied Data proto 6187 MechDawn_Item_45088_Name to ItemProto at index 233.
+[Info   :   DSPCore] Applied Data proto 6188 MechDawn_Item_45089_Name to ItemProto at index 234.
+[Info   :   DSPCore] Applied Data proto 6189 MechDawn_Item_45090_Name to ItemProto at index 235.
+[Info   :   DSPCore] Applied Data proto 6194 MechDawn_Item_45095_Name to ItemProto at index 236.
+[Info   :   DSPCore] Applied Data proto 6195 MechDawn_Item_45096_Name to ItemProto at index 237.
+[Info   :   DSPCore] Applied Data proto 6196 MechDawn_Item_45097_Name to ItemProto at index 238.
+[Info   :   DSPCore] Applied Data proto 6197 MechDawn_Item_45098_Name to ItemProto at index 239.
+[Info   :   DSPCore] Applied Data proto 6172 MechDawn_Item_45073_Name to ItemProto at index 240.
+[Info   :   DSPCore] Applied Data proto 6173 MechDawn_Item_45074_Name to ItemProto at index 241.
+[Info   :   DSPCore] Applied Data proto 6174 MechDawn_Item_45075_Name to ItemProto at index 242.
+[Info   :   DSPCore] Applied Data proto 6175 MechDawn_Item_45076_Name to ItemProto at index 243.
+[Info   :   DSPCore] Applied Data proto 6176 MechDawn_Item_45077_Name to ItemProto at index 244.
+[Info   :   DSPCore] Applied Data proto 6177 MechDawn_Item_45078_Name to ItemProto at index 245.
+[Info   :   DSPCore] Applied Data proto 6178 MechDawn_Item_45079_Name to ItemProto at index 246.
+[Info   :   DSPCore] Applied Data proto 6179 MechDawn_Item_45080_Name to ItemProto at index 247.
+[Info   :   DSPCore] Applied Data proto 2701 MechDawn_Item_2701_Name to ItemProto at index 248.
+[Info   :   DSPCore] Applied Data proto 2702 MechDawn_Item_2702_Name to ItemProto at index 249.
+[Info   :   DSPCore] Applied Data proto 2703 MechDawn_Item_2703_Name to ItemProto at index 250.
+[Info   :   DSPCore] Applied Data proto 2704 MechDawn_Item_2704_Name to ItemProto at index 251.
+[Info   :   DSPCore] Applied Data proto 2705 MechDawn_Item_2705_Name to ItemProto at index 252.
+[Info   :   DSPCore] Applied Data proto 2706 MechDawn_Item_2706_Name to ItemProto at index 253.
+[Info   :   DSPCore] Applied Data proto 2710 MechDawn_Item_2710_Name to ItemProto at index 254.
+[Info   :   DSPCore] Applied Data proto 2711 MechDawn_Item_2711_Name to ItemProto at index 255.
+[Info   :   DSPCore] Applied Data proto 2713 MechDawn_Item_2713_Name to ItemProto at index 256.
+[Info   :   DSPCore] Applied Data proto 2714 MechDawn_Item_2714_Name to ItemProto at index 257.
+[Info   :   DSPCore] Applied Data proto 2715 MechDawn_Item_2715_Name to ItemProto at index 258.
+[Info   :   DSPCore] Applied Data proto 1089 119 to ModelProto at index 684.
+[Info   :   DSPCore] Applied Data proto 700 194 to ModelProto at index 685.
+[Info   :   DSPCore] Applied Data proto 701 194 to ModelProto at index 686.
+[Info   :   DSPCore] Applied Data proto 702 64 to ModelProto at index 687.
+[Info   :   DSPCore] Applied Data proto 703 194 to ModelProto at index 688.
+[Info   :   DSPCore] Applied Data proto 704 65 to ModelProto at index 689.
+[Info   :   DSPCore] Applied Data proto 705 72 to ModelProto at index 690.
+[Info   :   DSPCore] Applied Data proto 706 118 to ModelProto at index 691.
+[Info   :   DSPCore] Applied Data proto 707 56 to ModelProto at index 692.
+[Info   :   DSPCore] Applied Data proto 708 194 to ModelProto at index 693.
+[Info   :   DSPCore] Applied Data proto 709 453 to ModelProto at index 694.
+[Info   :   DSPCore] Applied Data proto 6010 stockexchange.item.exchange.name to RecipeProto at index 163.
+[Info   :   DSPCore] Applied Data proto 8001 MechDawn_Recipe_46001_Name to RecipeProto at index 164.
+[Info   :   DSPCore] Applied Data proto 8002 MechDawn_Recipe_46002_Name to RecipeProto at index 165.
+[Info   :   DSPCore] Applied Data proto 8004 MechDawn_Recipe_46004_Name to RecipeProto at index 166.
+[Info   :   DSPCore] Applied Data proto 8005 MechDawn_Recipe_46005_Name to RecipeProto at index 167.
+[Info   :   DSPCore] Applied Data proto 8006 MechDawn_Recipe_46006_Name to RecipeProto at index 168.
+[Info   :   DSPCore] Applied Data proto 8007 MechDawn_Recipe_46007_Name to RecipeProto at index 169.
+[Info   :   DSPCore] Applied Data proto 8008 MechDawn_Recipe_46008_Name to RecipeProto at index 170.
+[Info   :   DSPCore] Applied Data proto 8009 MechDawn_Recipe_46009_Name to RecipeProto at index 171.
+[Info   :   DSPCore] Applied Data proto 8010 MechDawn_Recipe_46010_Name to RecipeProto at index 172.
+[Info   :   DSPCore] Applied Data proto 8011 MechDawn_Recipe_46011_Name to RecipeProto at index 173.
+[Info   :   DSPCore] Applied Data proto 8012 MechDawn_Recipe_46012_Name to RecipeProto at index 174.
+[Info   :   DSPCore] Applied Data proto 8013 MechDawn_Recipe_46013_Name to RecipeProto at index 175.
+[Info   :   DSPCore] Applied Data proto 8014 MechDawn_Recipe_46014_Name to RecipeProto at index 176.
+[Info   :   DSPCore] Applied Data proto 8015 MechDawn_Recipe_46015_Name to RecipeProto at index 177.
+[Info   :   DSPCore] Applied Data proto 8016 MechDawn_Recipe_46016_Name to RecipeProto at index 178.
+[Info   :   DSPCore] Applied Data proto 8017 MechDawn_Recipe_46017_Name to RecipeProto at index 179.
+[Info   :   DSPCore] Applied Data proto 8018 MechDawn_Recipe_46018_Name to RecipeProto at index 180.
+[Info   :   DSPCore] Applied Data proto 8019 MechDawn_Recipe_46019_Name to RecipeProto at index 181.
+[Info   :   DSPCore] Applied Data proto 8020 MechDawn_Recipe_46020_Name to RecipeProto at index 182.
+[Info   :   DSPCore] Applied Data proto 8021 MechDawn_Recipe_46021_Name to RecipeProto at index 183.
+[Info   :   DSPCore] Applied Data proto 8022 MechDawn_Recipe_46022_Name to RecipeProto at index 184.
+[Info   :   DSPCore] Applied Data proto 8023 MechDawn_Recipe_46023_Name to RecipeProto at index 185.
+[Info   :   DSPCore] Applied Data proto 8024 MechDawn_Recipe_46024_Name to RecipeProto at index 186.
+[Info   :   DSPCore] Applied Data proto 8025 MechDawn_Recipe_46025_Name to RecipeProto at index 187.
+[Info   :   DSPCore] Applied Data proto 8026 MechDawn_Recipe_46026_Name to RecipeProto at index 188.
+[Info   :   DSPCore] Applied Data proto 8027 MechDawn_Recipe_46027_Name to RecipeProto at index 189.
+[Info   :   DSPCore] Applied Data proto 8028 MechDawn_Recipe_46028_Name to RecipeProto at index 190.
+[Info   :   DSPCore] Applied Data proto 8029 MechDawn_Recipe_46029_Name to RecipeProto at index 191.
+[Info   :   DSPCore] Applied Data proto 8030 MechDawn_Recipe_46030_Name to RecipeProto at index 192.
+[Info   :   DSPCore] Applied Data proto 8031 MechDawn_Recipe_46031_Name to RecipeProto at index 193.
+[Info   :   DSPCore] Applied Data proto 8032 MechDawn_Recipe_46032_Name to RecipeProto at index 194.
+[Info   :   DSPCore] Applied Data proto 8033 MechDawn_Recipe_46033_Name to RecipeProto at index 195.
+[Info   :   DSPCore] Applied Data proto 8034 MechDawn_Recipe_46034_Name to RecipeProto at index 196.
+[Info   :   DSPCore] Applied Data proto 8035 MechDawn_Recipe_46035_Name to RecipeProto at index 197.
+[Info   :   DSPCore] Applied Data proto 8036 MechDawn_Recipe_46036_Name to RecipeProto at index 198.
+[Info   :   DSPCore] Applied Data proto 8037 MechDawn_Recipe_46037_Name to RecipeProto at index 199.
+[Info   :   DSPCore] Applied Data proto 8038 MechDawn_Recipe_46038_Name to RecipeProto at index 200.
+[Info   :   DSPCore] Applied Data proto 8039 MechDawn_Recipe_46039_Name to RecipeProto at index 201.
+[Info   :   DSPCore] Applied Data proto 8040 MechDawn_Recipe_46040_Name to RecipeProto at index 202.
+[Info   :   DSPCore] Applied Data proto 8041 MechDawn_Recipe_46041_Name to RecipeProto at index 203.
+[Info   :   DSPCore] Applied Data proto 8042 MechDawn_Recipe_46042_Name to RecipeProto at index 204.
+[Info   :   DSPCore] Applied Data proto 8043 MechDawn_Recipe_46043_Name to RecipeProto at index 205.
+[Info   :   DSPCore] Applied Data proto 8044 MechDawn_Recipe_46044_Name to RecipeProto at index 206.
+[Info   :   DSPCore] Applied Data proto 8045 MechDawn_Recipe_46045_Name to RecipeProto at index 207.
+[Info   :   DSPCore] Applied Data proto 8051 MechDawn_Recipe_46051_Name to RecipeProto at index 208.
+[Info   :   DSPCore] Applied Data proto 8052 MechDawn_Recipe_46052_Name to RecipeProto at index 209.
+[Info   :   DSPCore] Applied Data proto 8053 MechDawn_Recipe_46053_Name to RecipeProto at index 210.
+[Info   :   DSPCore] Applied Data proto 8054 MechDawn_Recipe_46054_Name to RecipeProto at index 211.
+[Info   :   DSPCore] Applied Data proto 8055 MechDawn_Recipe_46055_Name to RecipeProto at index 212.
+[Info   :   DSPCore] Applied Data proto 8056 MechDawn_Recipe_46056_Name to RecipeProto at index 213.
+[Info   :   DSPCore] Applied Data proto 8057 MechDawn_Recipe_46057_Name to RecipeProto at index 214.
+[Info   :   DSPCore] Applied Data proto 8061 MechDawn_Recipe_46061_Name to RecipeProto at index 215.
+[Info   :   DSPCore] Applied Data proto 8062 MechDawn_Recipe_46062_Name to RecipeProto at index 216.
+[Info   :   DSPCore] Applied Data proto 8063 MechDawn_Recipe_46063_Name to RecipeProto at index 217.
+[Info   :   DSPCore] Applied Data proto 8064 MechDawn_Recipe_46064_Name to RecipeProto at index 218.
+[Info   :   DSPCore] Applied Data proto 8065 MechDawn_Recipe_46065_Name to RecipeProto at index 219.
+[Info   :   DSPCore] Applied Data proto 8071 MechDawn_Recipe_46071_Name to RecipeProto at index 220.
+[Info   :   DSPCore] Applied Data proto 8072 MechDawn_Recipe_46072_Name to RecipeProto at index 221.
+[Info   :   DSPCore] Applied Data proto 8073 MechDawn_Recipe_46073_Name to RecipeProto at index 222.
+[Info   :   DSPCore] Applied Data proto 8074 MechDawn_Recipe_46074_Name to RecipeProto at index 223.
+[Info   :   DSPCore] Applied Data proto 8075 MechDawn_Recipe_46075_Name to RecipeProto at index 224.
+[Info   :   DSPCore] Applied Data proto 8076 MechDawn_Recipe_46076_Name to RecipeProto at index 225.
+[Info   :   DSPCore] Applied Data proto 8077 MechDawn_Recipe_46077_Name to RecipeProto at index 226.
+[Info   :   DSPCore] Applied Data proto 8078 MechDawn_Recipe_46078_Name to RecipeProto at index 227.
+[Info   :   DSPCore] Applied Data proto 8079 MechDawn_Recipe_46079_Name to RecipeProto at index 228.
+[Info   :   DSPCore] Applied Data proto 8080 MechDawn_Recipe_46080_Name to RecipeProto at index 229.
+[Info   :   DSPCore] Applied Data proto 8091 MechDawn_Recipe_46091_Name to RecipeProto at index 230.
+[Info   :   DSPCore] Applied Data proto 8096 MechDawn_Recipe_46096_Name to RecipeProto at index 231.
+[Info   :   DSPCore] Applied Data proto 8097 MechDawn_Recipe_46097_Name to RecipeProto at index 232.
+[Info   :   DSPCore] Applied Data proto 8098 MechDawn_Recipe_46098_Name to RecipeProto at index 233.
+[Info   :   DSPCore] Applied Data proto 8099 MechDawn_Recipe_46099_Name to RecipeProto at index 234.
+[Info   :   DSPCore] Applied Data proto 8100 MechDawn_Recipe_46100_Name to RecipeProto at index 235.
+[Info   :   DSPCore] Applied Data proto 8101 MechDawn_Recipe_46101_Name to RecipeProto at index 236.
+[Info   :   DSPCore] Applied Data proto 8102 MechDawn_Recipe_46102_Name to RecipeProto at index 237.
+[Info   :   DSPCore] Applied Data proto 8103 MechDawn_Recipe_46103_Name to RecipeProto at index 238.
+[Info   :   DSPCore] Applied Data proto 8104 MechDawn_Recipe_46104_Name to RecipeProto at index 239.
+[Info   :   DSPCore] Applied Data proto 8110 MechDawn_Recipe_46110_Name to RecipeProto at index 240.
+[Info   :   DSPCore] Applied Data proto 8111 MechDawn_Recipe_46111_Name to RecipeProto at index 241.
+[Info   :   DSPCore] Applied Data proto 8112 MechDawn_Recipe_46112_Name to RecipeProto at index 242.
+[Info   :   DSPCore] Applied Data proto 8113 MechDawn_Recipe_46113_Name to RecipeProto at index 243.
+[Info   :   DSPCore] Applied Data proto 8114 MechDawn_Recipe_46114_Name to RecipeProto at index 244.
+[Info   :   DSPCore] Applied Data proto 8116 MechDawn_Recipe_46116_Name to RecipeProto at index 245.
+[Info   :   DSPCore] Applied Data proto 8117 MechDawn_Recipe_46117_Name to RecipeProto at index 246.
+[Info   :   DSPCore] Applied Data proto 8118 MechDawn_Recipe_46118_Name to RecipeProto at index 247.
+[Info   :   DSPCore] Applied Data proto 8119 MechDawn_Recipe_46119_Name to RecipeProto at index 248.
+[Info   :   DSPCore] Applied Data proto 8120 MechDawn_Recipe_46120_Name to RecipeProto at index 249.
+[Info   :   DSPCore] Applied Data proto 8121 MechDawn_Recipe_46121_Name to RecipeProto at index 250.
+[Info   :   DSPCore] Applied Data proto 8122 MechDawn_Recipe_46122_Name to RecipeProto at index 251.
+[Info   :   DSPCore] Applied Data proto 8123 MechDawn_Recipe_46123_Name to RecipeProto at index 252.
+[Info   :   DSPCore] Applied Data proto 8124 MechDawn_Recipe_46124_Name to RecipeProto at index 253.
+[Info   :   DSPCore] Applied Data proto 8125 MechDawn_Recipe_46125_Name to RecipeProto at index 254.
+[Info   :   DSPCore] Applied Data proto 8129 MechDawn_Recipe_46129_Name to RecipeProto at index 255.
+[Info   :   DSPCore] Applied Data proto 8130 MechDawn_Recipe_46130_Name to RecipeProto at index 256.
+[Info   :   DSPCore] Applied Data proto 8140 MechDawn_Recipe_46140_Name to RecipeProto at index 257.
+[Info   :   DSPCore] Applied Data proto 8141 MechDawn_Recipe_46141_Name to RecipeProto at index 258.
+[Info   :   DSPCore] Applied Data proto 8150 MechDawn_Recipe_46150_Name to RecipeProto at index 259.
+[Info   :   DSPCore] Applied Data proto 8151 MechDawn_Recipe_46151_Name to RecipeProto at index 260.
+[Info   :   DSPCore] Applied Data proto 8152 MechDawn_Recipe_46152_Name to RecipeProto at index 261.
+[Info   :   DSPCore] Applied Data proto 8153 MechDawn_Recipe_46153_Name to RecipeProto at index 262.
+[Info   :   DSPCore] Applied Data proto 8154 MechDawn_Recipe_46154_Name to RecipeProto at index 263.
+[Info   :   DSPCore] Applied Data proto 8155 MechDawn_Recipe_46155_Name to RecipeProto at index 264.
+[Info   :   DSPCore] Applied Data proto 8156 MechDawn_Recipe_46156_Name to RecipeProto at index 265.
+[Info   :   DSPCore] Applied Data proto 8163 MechDawn_Recipe_46163_Name to RecipeProto at index 266.
+[Info   :   DSPCore] Applied Data proto 8164 MechDawn_Recipe_46164_Name to RecipeProto at index 267.
+[Info   :   DSPCore] Applied Data proto 8170 MechDawn_Recipe_46170_Name to RecipeProto at index 268.
+[Info   :   DSPCore] Applied Data proto 8171 MechDawn_Recipe_46171_Name to RecipeProto at index 269.
+[Info   :   DSPCore] Applied Data proto 8172 MechDawn_Recipe_46172_Name to RecipeProto at index 270.
+[Info   :   DSPCore] Applied Data proto 8173 MechDawn_Recipe_46173_Name to RecipeProto at index 271.
+[Info   :   DSPCore] Applied Data proto 8174 MechDawn_Recipe_46174_Name to RecipeProto at index 272.
+[Info   :   DSPCore] Applied Data proto 8175 MechDawn_Recipe_46175_Name to RecipeProto at index 273.
+[Info   :   DSPCore] Applied Data proto 8176 MechDawn_Recipe_46176_Name to RecipeProto at index 274.
+[Info   :   DSPCore] Applied Data proto 8177 MechDawn_Recipe_46177_Name to RecipeProto at index 275.
+[Info   :   DSPCore] Applied Data proto 8184 MechDawn_Recipe_46184_Name to RecipeProto at index 276.
+[Info   :   DSPCore] Applied Data proto 8185 MechDawn_Recipe_46185_Name to RecipeProto at index 277.
+[Info   :   DSPCore] Applied Data proto 8186 MechDawn_Recipe_46186_Name to RecipeProto at index 278.
+[Info   :   DSPCore] Applied Data proto 8187 MechDawn_Recipe_46187_Name to RecipeProto at index 279.
+[Info   :   DSPCore] Applied Data proto 8188 MechDawn_Recipe_46188_Name to RecipeProto at index 280.
+[Info   :   DSPCore] Applied Data proto 8189 MechDawn_Recipe_46189_Name to RecipeProto at index 281.
+[Info   :   DSPCore] Applied Data proto 8190 MechDawn_Recipe_46190_Name to RecipeProto at index 282.
+[Info   :   DSPCore] Applied Data proto 8191 MechDawn_Recipe_46191_Name to RecipeProto at index 283.
+[Info   :   DSPCore] Applied Data proto 8192 MechDawn_Recipe_46192_Name to RecipeProto at index 284.
+[Info   :   DSPCore] Applied Data proto 8193 MechDawn_Recipe_46193_Name to RecipeProto at index 285.
+[Info   :   DSPCore] Applied Data proto 8194 MechDawn_Recipe_46194_Name to RecipeProto at index 286.
+[Info   :   DSPCore] Applied Data proto 8195 MechDawn_Recipe_46195_Name to RecipeProto at index 287.
+[Info   :   DSPCore] Applied Data proto 8196 MechDawn_Recipe_46196_Name to RecipeProto at index 288.
+[Info   :   DSPCore] Applied Data proto 8197 MechDawn_Recipe_46197_Name to RecipeProto at index 289.
+[Info   :   DSPCore] Applied Data proto 8198 MechDawn_Recipe_46198_Name to RecipeProto at index 290.
+[Info   :   DSPCore] Applied Data proto 8200 MechDawn_Recipe_46200_Name to RecipeProto at index 291.
+[Info   :   DSPCore] Applied Data proto 8201 MechDawn_Recipe_46201_Name to RecipeProto at index 292.
+[Info   :   DSPCore] Applied Data proto 8202 MechDawn_Recipe_46202_Name to RecipeProto at index 293.
+[Info   :   DSPCore] Applied Data proto 8203 MechDawn_Recipe_46203_Name to RecipeProto at index 294.
+[Info   :   DSPCore] Applied Data proto 8204 MechDawn_Recipe_46204_Name to RecipeProto at index 295.
+[Info   :   DSPCore] Applied Data proto 8205 MechDawn_Recipe_46205_Name to RecipeProto at index 296.
+[Info   :   DSPCore] Applied Data proto 8206 MechDawn_Recipe_46206_Name to RecipeProto at index 297.
+[Info   :   DSPCore] Applied Data proto 8207 MechDawn_Recipe_46207_Name to RecipeProto at index 298.
+[Info   :   DSPCore] Applied Data proto 8208 MechDawn_Recipe_46208_Name to RecipeProto at index 299.
+[Info   :   DSPCore] Applied Data proto 8209 MechDawn_Recipe_46209_Name to RecipeProto at index 300.
+[Info   :   DSPCore] Applied Data proto 8210 MechDawn_Recipe_46210_Name to RecipeProto at index 301.
+[Info   :   DSPCore] Applied Data proto 8211 MechDawn_Recipe_46211_Name to RecipeProto at index 302.
+[Info   :   DSPCore] Applied Data proto 8212 MechDawn_Recipe_46212_Name to RecipeProto at index 303.
+[Info   :   DSPCore] Applied Data proto 8213 MechDawn_Recipe_46213_Name to RecipeProto at index 304.
+[Info   :   DSPCore] Applied Data proto 8214 MechDawn_Recipe_46214_Name to RecipeProto at index 305.
+[Info   :   DSPCore] Applied Data proto 8215 MechDawn_Recipe_46215_Name to RecipeProto at index 306.
+[Info   :   DSPCore] Applied Data proto 8216 MechDawn_Recipe_46216_Name to RecipeProto at index 307.
+[Info   :   DSPCore] Applied Data proto 8217 MechDawn_Recipe_46217_Name to RecipeProto at index 308.
+[Info   :   DSPCore] Applied Data proto 8218 MechDawn_Recipe_46218_Name to RecipeProto at index 309.
+[Info   :   DSPCore] Applied Data proto 8219 MechDawn_Recipe_46219_Name to RecipeProto at index 310.
+[Info   :   DSPCore] Applied Data proto 1905 MechDawn_Tech_1905_Name to TechProto at index 316.
+[Info   :   DSPCore] Applied Data proto 1906 MechDawn_Tech_1906_Name to TechProto at index 317.
+[Info   :   DSPCore] Applied Data proto 1907 MechDawn_Tech_1907_Name to TechProto at index 318.
+[Info   :   DSPCore] Applied Data proto 1908 MechDawn_Tech_1908_Name to TechProto at index 319.
+[Info   :   DSPCore] Applied Data proto 1910 MechDawn_Tech_1910_Name to TechProto at index 320.
+[Info   :   DSPCore] Applied Data proto 1911 MechDawn_Tech_1911_Name to TechProto at index 321.
+[Info   :   DSPCore] Applied Data proto 1912 MechDawn_Tech_1912_Name to TechProto at index 322.
+[Info   :   DSPCore] Applied Data proto 1913 MechDawn_Tech_1913_Name to TechProto at index 323.
+[Info   :   DSPCore] Applied Data proto 1914 MechDawn_Tech_1914_Name to TechProto at index 324.
+[Info   :   DSPCore] Applied Data proto 1920 MechDawn_Tech_1920_Name to TechProto at index 325.
+[Info   :   DSPCore] Applied Data proto 1921 MechDawn_Tech_1921_Name to TechProto at index 326.
+[Info   :   DSPCore] Applied Data proto 1922 MechDawn_Tech_1922_Name to TechProto at index 327.
+[Info   :   DSPCore] Applied Data proto 1923 MechDawn_Tech_1923_Name to TechProto at index 328.
+[Info   :   DSPCore] Applied Data proto 1924 MechDawn_Tech_1924_Name to TechProto at index 329.
+[Info   :   DSPCore] Applied Data proto 1930 MechDawn_Tech_1930_Name to TechProto at index 330.
+[Info   :   DSPCore] Applied Data proto 1931 MechDawn_Tech_1931_Name to TechProto at index 331.
+[Info   :   DSPCore] Applied Data proto 1932 MechDawn_Tech_1932_Name to TechProto at index 332.
+[Info   :   DSPCore] Applied Data proto 1940 MechDawn_Tech_1940_Name to TechProto at index 333.
+[Info   :   DSPCore] Applied Data proto 1941 MechDawn_Tech_1941_Name to TechProto at index 334.
+[Info   :   DSPCore] Applied Data proto 1942 MechDawn_Tech_1942_Name to TechProto at index 335.
+[Info   :   DSPCore] Applied Data proto 1950 MechDawn_Tech_1950_Name to TechProto at index 336.
+[Info   :   DSPCore] Applied Data proto 1951 MechDawn_Tech_1951_Name to TechProto at index 337.
+[Info   :   DSPCore] Applied Data proto 1952 MechDawn_Tech_1952_Name to TechProto at index 338.
+[Info   :   DSPCore] Applied Data proto 1960 MechDawn_Tech_1960_Name to TechProto at index 339.
+[Info   :   DSPCore] Applied Data proto 1961 MechDawn_Tech_1961_Name to TechProto at index 340.
+[Info   :   DSPCore] Applied Data proto 1962 MechDawn_Tech_1962_Name to TechProto at index 341.
+[Info   :   DSPCore] Applied Data proto 1963 MechDawn_Tech_1963_Name to TechProto at index 342.
+[Info   :   DSPCore] Applied Data proto 1965 MechDawn_Tech_1965_Name to TechProto at index 343.
+[Info   :   DSPCore] Applied Data proto 1966 MechDawn_Tech_1966_Name to TechProto at index 344.
+[Info   :   DSPCore] Applied Data proto 1967 MechDawn_Tech_1967_Name to TechProto at index 345.
+[Info   :   DSPCore] Applied Data proto 1970 MechDawn_Tech_1970_Name to TechProto at index 346.
+[Info   :   DSPCore] Applied Data proto 1971 MechDawn_Tech_1971_Name to TechProto at index 347.
+[Info   :   DSPCore] Applied Data proto 1972 MechDawn_Tech_1972_Name to TechProto at index 348.
+[Info   :   DSPCore] Applied Data proto 1973 MechDawn_Tech_1973_Name to TechProto at index 349.
+[Info   :   DSPCore] Applied Data proto 1974 MechDawn_Tech_1974_Name to TechProto at index 350.
+[Info   :   DSPCore] Applied Data proto 1975 MechDawn_Tech_1975_Name to TechProto at index 351.
+[Info   :   DSPCore] Applied Data proto 1976 MechDawn_Tech_1976_Name to TechProto at index 352.
+[Info   :   DSPCore] Applied Data proto 1977 MechDawn_Tech_1977_Name to TechProto at index 353.
+[Info   :   DSPCore] Applied Data proto 1978 MechDawn_Tech_1978_Name to TechProto at index 354.
+[Info   :   DSPCore] Applied Data proto 1979 MechDawn_Tech_1979_Name to TechProto at index 355.
+[Info   :   DSPCore] Applied Data proto 1981 MechDawn_Tech_1981_Name to TechProto at index 356.
+[Info   :   DSPCore] Applied Data proto 1982 MechDawn_Tech_1982_Name to TechProto at index 357.
+[Info   :   DSPCore] Applied Data proto 1983 MechDawn_Tech_1983_Name to TechProto at index 358.
+[Info   :   DSPCore] Applied Data proto 1984 MechDawn_Tech_1984_Name to TechProto at index 359.
+[Warning:   DSPCore] Failed to run ItemProto.Preload(175) for proto 6007 (molecularHubName): Object reference not set to an instance of an object
+[Warning:DSP Common API] This version of CommonAPI was built for build id "0.10.33.26941", you are running "0.10.35.29642".
+[Warning:DSP Common API] Should any problems arise, please check for a new version before reporting issues.
+[Info   :DSP Common API] Reinit cached data!
+[Info   :DSP Common API] Post loading is complete!
+[Info   :Mechanical Dawn] [DSPCore/GridIndex] 最终落格校验 PASS：物品 81/81、启用配方 142/142；越界0、页签错配0、涉及本MOD的重复0；外部原有重复组(未参与本MOD)=0；preferred避让 物品0/配方0；未入页：Research排除1 / 已停用4。
+[DSPCore/GridIndex] Items：tab=mechdawn.recipe.items TabSlot=6 recipes=32/112 occupied=r1c1,r1c7,r2c10,r1c5,r1c11,r2c12,r1c9,r5c1,r1c13,r5c7,r4c2,r2c2,r2c8,r3c13,r5c3,r4c6,r4c10,r3c11,r3c1,r4c4,r4c8,r4c12,r4c14,r5c5,r3c5,r3c3,r2c14,r2c4,r1c3,r2c6,r3c7,r3c9
+[DSPCore/GridIndex] Buildings：tab=mechdawn.recipe.buildings TabSlot=7 recipes=15/112 occupied=r1c1,r3c1,r2c10,r2c12,r2c14,r2c6,r1c5,r1c3,r1c13,r1c9,r1c11,r1c7,r2c2,r2c8,r2c4
+[DSPCore/GridIndex] Smelt：tab=mechdawn.recipe.smelt TabSlot=4 recipes=72/112 occupied=r1c1,r2c10,r4c8,r1c3,r4c6,r7c11,r8c12,r1c5,r2c12,r4c10,r6c14,r3c3,r8c6,r1c9,r7c3,r2c14,r8c8,r3c9,r5c7,r7c7,r1c7,r4c14,r1c13,r1c11,r5c5,r3c7,r7c13,r1c8,r3c13,r1c14,r2c1,r1c6,r2c4,r1c2,r2c7,r2c6,r4c2,r2c2,r3c11,r5c9,r6c10,r8c2,r2c3,r2c5,r1c4,r3c5,r5c11,r5c13,r5c3,r1c12,r8c14,r7c5,r5c1,r6c12,r4c12,r3c2,r3c4,r2c9,r2c11,r2c13,r3c6,r3c8,r3c10,r3c12,r7c9,r1c10,r8c10,r7c1,r8c4,r3c1,r2c8,r4c4
+[DSPCore/GridIndex] Chemical：tab=mechdawn.recipe.chemical TabSlot=5 recipes=23/112 occupied=r1c1,r1c3,r1c5,r2c4,r2c8,r2c14,r4c4,r2c12,r4c2,r3c3,r3c5,r3c1,r3c7,r3c9,r3c11,r1c9,r2c6,r3c13,r1c7,r1c11,r1c13,r2c10,r2c2
+[DSPCore/GridIndex] ItemPicker：tab=mechdawn.item-picker.items TabSlot=8 items=81/112 occupied=r1c3,r1c5,r1c7,r1c9,r1c11,r1c13,r2c2,r2c4,r2c6,r2c8,r2c10,r2c12,r2c14,r3c1,r3c3,r3c5,r3c7,r3c9,r3c11,r3c13,r4c2,r4c4,r4c6,r4c8,r4c10,r4c12,r4c14,r5c1,r5c3,r5c5,r5c7,r5c9,r5c11,r5c13,r6c2,r6c4,r6c6,r6c8,r6c10,r6c12,r6c14,r7c1,r7c3,r7c5,r7c7,r7c9,r7c11,r7c13,r8c2,r8c4,r8c6,r8c8,r8c10,r8c12,r8c14,r1c2,r1c4,r1c6,r1c8,r1c10,r1c12,r1c14,r3c8,r3c10,r3c12,r3c14,r4c1,r4c3,r4c5,r4c7,r2c1,r2c3,r2c5,r2c7,r2c9,r2c11,r2c13,r3c2,r3c6,r1c1,r3c4
+[Info   :Mechanical Dawn] [DSPCore/Injector] 原版配方编辑完成：12/12
+[Info   :Mechanical Dawn] [DSPCore/Injector] 原版高效配方停用完成：5/5
+[Info   :Mechanical Dawn] [DSPCore/Injector] 被取代的 MOD 配方停用完成：4/4
+[Info   :Mechanical Dawn] [DSPCore/Injector] 磁线圈工业改到 1981 完成：从原版科技移除 9 条、向 1981 补 0 条
+[Info   :Mechanical Dawn] [DSPCore/Injector] [解锁闭环] 从科技解锁列表移除已停用配方 5 处
+[Info   :Mechanical Dawn] [DSPCore/Injector] [解锁闭环] 配方→科技 UnlockRecipes 补入 10 条
+[Info   :Mechanical Dawn] [原版物品语义] 物品名：键「可燃冰」→ CN「陨铁」/ EN「Meteoric Iron」（已写入当前语言串表，本会话立即生效）
+[Info   :Mechanical Dawn] [原版物品语义] 物品来源：键「可燃冰矿（珍奇）」→ CN「陨铁矿（珍奇）」/ EN「Meteoric Iron Vein (Rare)」（已写入当前语言串表，本会话立即生效）
+[Info   :Mechanical Dawn] [原版物品语义] 矿簇名：键「可燃冰矿」→ CN「陨铁矿」/ EN「Meteoric Iron Vein」（已写入当前语言串表，本会话立即生效）
+[Info   :Mechanical Dawn] [原版物品语义] 1011「陨铁」→「陨铁」改造完成（语言=zh-CN）
+[Info   :Mechanical Dawn] [原版物品语义]   燃料语义：HeatValue=4800000 FuelType=1 ReactorInc=0.4 DescFields=[2,3,31,0,40] → HeatValue=0 FuelType=0 ReactorInc=0 DescFields=[0,40]；fuelNeeds 已重建=True
+[Info   :Mechanical Dawn] [原版物品语义]   「来源」文案：键「可燃冰矿（珍奇）」（原显示「可燃冰矿<color="#FFFFFFC1">（珍奇）</color>」）→ 「陨铁矿（珍奇）」
+[Info   :Mechanical Dawn] [原版物品语义]   矿簇名：键「可燃冰矿」（原显示「可燃冰矿」）→ 「陨铁矿」
+[Info   :Mechanical Dawn] [原版物品语义]   残留核查：Type=1(自然资源) GridIndex=1614 StackSize=50 Productive=True Description键「I可燃冰」IconPath「Icons/ItemRecipe/gas-hydrate」
+[Info   :Mechanical Dawn] [原版物品语义]   图标接线：物品图标 `ItemProto._iconSprite`（CustomIcons 已覆盖）；矿簇图标是独立字段 `VeinProto._iconSprite`（IconPath「Icons/Vein/fireice-vein」，GameFull.cs:295243/295267）→ 需额外接线。
+[Info   :Mechanical Dawn] [原版物品语义] 残留核查：物品描述键「I可燃冰」未发现旧名「可燃冰」。
+[Info   :Mechanical Dawn] [原版物品语义] 残留核查：矿簇描述键「可燃冰描述」未发现旧名「可燃冰」。
+[Info   :Mechanical Dawn] [原版物品语义]   [自检] 燃料字段归零 + DescFields=[0,40]：PASS
+[Info   :Mechanical Dawn] [原版物品语义]   [自检] 物品显示名 ==「陨铁」：PASS（实际「陨铁」）
+[Info   :Mechanical Dawn] [原版物品语义]   [自检] 来源文案 ==「陨铁矿（珍奇）」：PASS（实际「陨铁矿（珍奇）」）
+[Info   :Mechanical Dawn] [原版物品语义]   [自检] 矿簇名 ==「陨铁矿」：PASS（实际「陨铁矿」）
+[Info   :Mechanical Dawn] [原版物品语义]   自检结果：全部 PASS（数据结构已对齐「陨铁=矿石」语义）。
+[Info   :Mechanical Dawn] [DSPCore/Injector] [Editor/DSPCore] GeneratedEditorOverrides 应用：recipes=10 skip=0（GeneratedAt=2026-12-18T12:59:44+08:00）
+[Info   :Mechanical Dawn] [DSPCore/Injector] 加载完成自检：LDB items=259 recipes=311 techs=360 models=695；缺失物品 0 / 缺失配方 0 / 缺失科技 0；建筑 11（兼容壳 4，兼容壳可建造 0）
+[Info   :Mechanical Dawn] [DSPCore/Injector] DSPCore DataFinalFixes 完成；随后由 DSPCore 重建派生缓存，再进入 DataPostLoad 执行依赖 prefabDesc 的玩法收尾。
+[Info   :   DSPCore] DSPCore IconSet generated: 682/1024 icons (32x32, 2560x2560, 3D shaders patched=8) in 0.349s.
+[Info   :   DSPCore] Applied build bar slot category 4, row 1, index 10 -> item 6009.
+[Info   :Photon Stock Exchange] [icon] gold fractionator icon applied to item & recipe: 80x80 (rtFallback=False)
+[Info   :Mechanical Dawn] [DSPCore/Injector] 建筑配方类型（DSPCore 重建后）：2705=21（2701–2704 兼容壳不分配；2713 由元素熔炉特性接管）
+[Info   :Mechanical Dawn] [HurricaneWind] 飓风石林主题 Wind → 8（本次修改 1 个主题；星球预览显示 800%）。
+[Info   :Mechanical Dawn] [Slingshot] PrefabDesc 核查 2715: ModelIndex=72（期望共享模型 72） prefabDesc=ok 与2311同一实例=True isEjector=True ejectorBulletId=1501 chargeFrame=120 coldFrame=60 workEnergyPerTick=30000 idleEnergyPerTick=1000
+[Info   :Mechanical Dawn] [Slingshot] ModelProto 核查: modelIndex=72 model=ok HpMax=55000（共享模型，血量自动继承 2311）
+[Info   :Mechanical Dawn] [Slingshot] 科技核查 1984: MechDawn_Tech_1984_Name PreTechs=[1604,2102] Unlock=[8219] Items=[6001,6002,6003,6004] Points=[10,10,10,10] Hash=240000
+[Info   :Mechanical Dawn] [Slingshot] 配方核查 8219: MechDawn_Recipe_46219_Name 产物=2715 工时=1200tick
+[Info   :Mechanical Dawn] [MolecularHub] 前置状态：MolecularHub=无 QualitySystem=有(0.19.3) StockExchange=有(0.3.0) Nebula=有 | LDB:6007=有 1993=有
+[Warning:Mechanical Dawn] [MolecularHub] 缺失前置清单（按 §22.7 降级，不阻断加载）：
+  - DSP-MolecularHub 0.2.0（物品 6007 / 科技 1993）—— 将关闭「1993 消耗式解锁」与「6007 极寒冻土遗迹」
+[Info   :Mechanical Dawn] [MolecularHub] 1993 已改为消耗式解锁：材料=6007×1、ItemPoints=100、HashNeeded=36（3600 点 = 1 件物品）、IsLabTech=false（走机甲手搓，不吃宇宙矩阵）。
+[Info   :Mechanical Dawn] [MolecularHub] 1993 的 PropertyOverrideItemArray 已生成：6007×1（买断面板按此显示）。
+[Info   :Mechanical Dawn] [MolecularHub] 1993 现状：Items=6007 ItemPoints=100 HashNeeded=36 IsLabTech=False Level=0 MaxLevel=0 PropertyOverrideItemArray=[6007×1]
+[Info   :Mechanical Dawn] [Relic] 就绪：2713 遗迹=开（2713 物品有） 6007 遗迹=开（6007 物品有） 1993 改造=开
+[Info   :Mechanical Dawn] [RecipeTabs] DSPCore TabSlot 实际布局（非类型推断）：
+[Info   :Mechanical Dawn]   Items：tab=mechdawn.recipe.items TabSlot=6 已落格=32/112 占用格=[r1c1,r1c7,r2c10,r1c5,r1c11,r2c12,r1c9,r5c1,r1c13,r5c7,r4c2,r2c2,r2c8,r3c13,r5c3,r4c6,r4c10,r3c11,r3c1,r4c4,r4c8,r4c12,r4c14,r5c5,r3c5,r3c3,r2c14,r2c4,r1c3,r2c6,r3c7,r3c9]
+[Info   :Mechanical Dawn]   Buildings：tab=mechdawn.recipe.buildings TabSlot=7 已落格=15/112 占用格=[r1c1,r3c1,r2c10,r2c12,r2c14,r2c6,r1c5,r1c3,r1c13,r1c9,r1c11,r1c7,r2c2,r2c8,r2c4]
+[Info   :Mechanical Dawn]   Smelt：tab=mechdawn.recipe.smelt TabSlot=4 已落格=72/112 占用格=[r1c1,r2c10,r4c8,r1c3,r4c6,r7c11,r8c12,r1c5,r2c12,r4c10,r6c14,r3c3,r8c6,r1c9,r7c3,r2c14,r8c8,r3c9,r5c7,r7c7,r1c7,r4c14,r1c13,r1c11,r5c5,r3c7,r7c13,r1c8,r3c13,r1c14,r2c1,r1c6,r2c4,r1c2,r2c7,r2c6,r4c2,r2c2,r3c11,r5c9,r6c10,r8c2,r2c3,r2c5,r1c4,r3c5,r5c11,r5c13,r5c3,r1c12,r8c14,r7c5,r5c1,r6c12,r4c12,r3c2,r3c4,r2c9,r2c11,r2c13,r3c6,r3c8,r3c10,r3c12,r7c9,r1c10,r8c10,r7c1,r8c4,r3c1,r2c8,r4c4]
+[Info   :Mechanical Dawn]   Chemical：tab=mechdawn.recipe.chemical TabSlot=5 已落格=23/112 占用格=[r1c1,r1c3,r1c5,r2c4,r2c8,r2c14,r4c4,r2c12,r4c2,r3c3,r3c5,r3c1,r3c7,r3c9,r3c11,r1c9,r2c6,r3c13,r1c7,r1c11,r1c13,r2c10,r2c2]
+[Info   :Mechanical Dawn] [PowerPlants] 模型解析（0.6.0 互换后）：2710→model 706，2711→model 707；2710 无位置/数量限制（#10/#12），2711 仅极点 + 南北极各 1 座（全星球最多 2 座）+ 预览吸附（#11）
+[Info   :Mechanical Dawn] [PowerPlants] 2710 黎明引擎 (item 2710 / model 706) prefabDesc 已改：genEnergyPerTick 250000→30000000 (1,800 MW 基准)，useFuelPerTick 250000→1200000，fuelMask 2→32；isPowerGen=True photovoltaic=False wind=False geothermal=False
+[Info   :Mechanical Dawn] [PowerPlants] 2711 黎明之光 (item 2711 / model 707) prefabDesc 已改：genEnergyPerTick 1200000→300000000 (18,000 MW 基准)，useFuelPerTick 1200000→1200000，fuelMask 4→32；isPowerGen=True photovoltaic=False wind=False geothermal=False
+[Info   :Mechanical Dawn] [PowerPlants] fuelNeeds[32] 已设为 {1801, 1802, 1803, 1804}（2710/2711 只吃这 4 种燃料棒）。
+[Info   :Mechanical Dawn] [MaterialReformer] PrefabDesc 已配置（OnLoadingFinished）：2705 assemblerRecipeType=21（自定义，不注册配方）、isAssembler=True、耗电 333333/33333 tick。
+[Info   :Mechanical Dawn] [MaterialReformer] 配置（OnLoadingFinished）：启用=True，输入缓冲=100，输出缓冲=100，核心缓冲=10，每批件数=8，单件耗时=60 tick，功率=19 MW，核心物品=6189，自愈=True
+[Info   :Mechanical Dawn] [MaterialReformer] 后继映射表已生成（第 2 代）：非液体物品 240 个，映射 239 对（物品 ID 升序逐个后继）。
+[Info   :Mechanical Dawn] [MaterialReformer] 映射表抽样（共 239 对，按 ID 升序前 24 对）：1001->1002 | 1002->1003 | 1003->1004 | 1004->1005 | 1005->1006 | 1006->1011 | 1011->1012 | 1012->1013 | 1013->1014 | 1014->1015 | 1015->1016 | 1016->1030 | 1030->1031 | 1031->1099 | 1099->1101 | 1101->1102 | 1102->1103 | 1103->1104 | 1104->1105 | 1105->1106 | 1106->1107 | 1107->1108 | 1108->1109 | 1109->1110
+[Info   :Mechanical Dawn] [MaterialReformer] 映射表抽样（共 239 对，按 ID 升序前 40 对）：1001->1002 | 1002->1003 | 1003->1004 | 1004->1005 | 1005->1006 | 1006->1011 | 1011->1012 | 1012->1013 | 1013->1014 | 1014->1015 | 1015->1016 | 1016->1030 | 1030->1031 | 1031->1099 | 1099->1101 | 1101->1102 | 1102->1103 | 1103->1104 | 1104->1105 | 1105->1106 | 1106->1107 | 1107->1108 | 1108->1109 | 1109->1110 | 1110->1111 | 1111->1112 | 1112->1113 | 1113->1115 | 1115->1117 | 1117->1118 | 1118->1119 | 1119->1122 | 1122->1123 | 1123->1124 | 1124->1125 | 1125->1126 | 1126->1127 | 1127->1128 | 1128->1129 | 1129->1130
+[Info   :Mechanical Dawn] [MaterialReformer] 映射抽样（规格样例核对）： 2001->2002 2002->2003 2011->2012 2012->2013 2013->2014 2101->2102 2301->2302 2303->2304 2304->2305 2314->2315 1101->1102 1102->1103 1001->1002 2201->2202
+[Info   :Mechanical Dawn] [0.5.0 数据后置] 无限科技「物质重组速度」已配置：ID=1982 Level=0 MaxLevel=10000 LevelCoef1=14400000 HashNeeded=14400000（对标原版 3904 研究速度）；速度加成 = +(curLevel-0)×10%
+[Info   :Mechanical Dawn] [0.5.0 数据后置] 配方文案已应用：158 条（改名 12 / 描述 158；缺失配方 0）
+[Info   :Mechanical Dawn] [MassDriver] PrefabDesc 核查 2706: ModelIndex=705 prefabDesc=ok modelIndex=705 isEjector=True ejectorBulletId=1501 chargeFrame=120 coldFrame=60 workEnergyPerTick=30000 idleEnergyPerTick=1000
+[Info   :Mechanical Dawn] [MassDriver] PrefabDesc 参照 2311: ModelIndex=72 isEjector=True ejectorBulletId=1501 chargeFrame=120 coldFrame=60
+[Info   :Mechanical Dawn] [MassDriver] ModelProto 核查 2706: modelIndex=705 model=ok prefabDesc=ok PrefabDescByModelIndex=isEjector=True
+[Info   :Mechanical Dawn] [MassDriver] 减速网物品 ID = 6188（DocId 45089），网模式可用
+[Info   :Mechanical Dawn] [MassDriver] 减速网物品核查: id=6188 proto=ok name=货物减速网 StackSize=200 网模式=启用（目标塔有网时每发 1 帆+1 网）
+[Info   :Mechanical Dawn] [MassDriver] 2706 的 PrefabDesc 已带 isEjector=true，无需修补（组件会由 PlanetFactory 自动创建）
+[Info   :Mechanical Dawn] [MassDriver] 2706 功率覆盖为 30MW（workEnergyPerTick=500000 idle=16666）
+[Info   :Mechanical Dawn] [MassDriver] 科技 1605 星际物流系统：前置=1979/1414，消耗 蓝/红/黄/紫/绿 各 2000，360K 哈希。
+[Info   :Mechanical Dawn] [MassDriver] 科技 1979 质量驱动：前置=1604，消耗 蓝/红/黄 各 600，216K 哈希。
+[Info   :Mechanical Dawn] [物流面板] 就绪：当前登记质量驱动器 0 台（打开物流总控面板 →「物流配送器」分页可见）。
+[Info   :Mechanical Dawn] [元素熔炉] 2713 物理接口 slotPoses：12 个 → 2 个（1 进 1 出，设计 §10.5；来源：从克隆源挑朝向相反的两点）
+    [0] 位置=(1,-0.01,-1) 朝向=(1,-0.01,0)
+    [1] 位置=(-1,-0.01,1) 朝向=(-1,-0.01,0)
+[Info   :Mechanical Dawn] [元素熔炉] 已配置 2713：assemblerRecipeType=26（旧式独立枚举槽 26；数据标记 20 由框架保留）、isAssembler=True、assemblerSpeed=40000（4×）、slotPoses=2。来源：OnLoadingFinished
+[Info   :Mechanical Dawn] [元素熔炉] 配置快照（OnLoadingFinished）：item=2713 model=708 buildIndex=0 assemblerRecipeType=26 isAssembler=True assemblerSpeed=40000 slotPoses=2
+[Info   :Mechanical Dawn] [元素熔炉] 接口快照（OnLoadingFinished）：slotPoses[0]=(1,-0.01,-1) 朝向(1,-0.01,0)；slotPoses[1]=(-1,-0.01,1) 朝向(-1,-0.01,0)（共 2 个，设计 §10.5 要求 2 个 = 1 进 1 出）
+[Info   :Mechanical Dawn] [元素熔炉] 星球级观测：当前无本地星球（主菜单/加载中），产能修正 1×（设计未定义星球级数值）
+[Info   :Mechanical Dawn] [元素熔炉] 专属配方核查通过：LDB 中 Type=26 配方共 14 条 [1, 2, 3, 4, 17, 34, 59, 65, 8163, 8164, 8174, 8175, 8176, 8177]；2713 专属 14 条全部就位。
+[Info   :Mechanical Dawn] [元素熔炉] 配方分页核查通过：14/14 专属配方均为 Type=26 且 GridIndex>=1101（0.4.0 起页②按类型填充，不再要求 2xxx）⇒ 页①Smelt / 页②专属 成立。
+[Info   :Mechanical Dawn] [DroneMining] 2714 PrefabDesc 已改写：isBattleBase=True isConstructionModule=True isCombatModule=True isPowerConsumer=True storage=10×20=200格 拾取半径=100m 建造半径=60m 待机=1000J/tick 工作=3501000J/tick
+[Info   :Mechanical Dawn] [DroneMining] PrefabDesc 来源核对：3009 源 storage=10×6 拾取=90m 建造=60m（本建筑已独立改写，不污染源）
+[Info   :Mechanical Dawn] [DroneMining] 参数：半径=100m 最大架数=100 每点并发=4 单架=180/min 单架功耗=1.26MW 待机=0.06MW 建造无人机=24架
+[Info   :Mechanical Dawn] [DSPCore/Injector] [幽灵清理] maincraft 重指 3 条、置空 0 条
+[Info   :Mechanical Dawn] [图标] 自定义图标已应用：物品 81 个 / 科技 44 个 / 配方 147 个 / 原版复用物品 2 个 / 矿脉 1 条；缺图 0 个（缺图沿用原版）。
+[Info   :Mechanical Dawn] [DSPCore/Injector] DSPCore 图标自检 PASS：物品 81/81、科技 44/44 均为独立自定义 PNG 精灵；LDB 最终精灵名 item_* 物品 83 个（含原版复用位）、tech_* 科技 44 个。
+[Info   :Mechanical Dawn] [科技缓存] 已按最终字段核对：解锁配方缓存校正 0 个科技；后继关系重建 1 个科技（净移除重复/陈旧项 1 条）。
+[Info   :Mechanical Dawn] [DSPCore/Injector] DSPCore DataPostLoad 完成：特性收尾、科技关系、图标与 maincraft 已全部落地。
+[Info   :   DSPCore] DSPCore layout snapshot exported to 'C:\Games\Steam\steamapps\common\Dyson Sphere Program\BepInEx\config\DSPCore\dspcore-layout-snapshot.json' (items=259, recipes=311, techs=360, signals=40, atlas=True).
+[Info   :ModFixerOne] PreloadAndInitAll
+[Info   :Mechanical Dawn] [PowerPlants] fuelNeeds[32] 已设为 {1801, 1802, 1803, 1804}（2710/2711 只吃这 4 种燃料棒）。
+[Info   :Mechanical Dawn] [Editor] 内置快捷栏默认值已应用（65 槽，来自 GeneratedBuildBar.cs）
+[Info   :Mechanical Dawn] [Editor] 页签配置已载入（7 项），UI 创建时应用。
+[Info   :Mechanical Dawn] [Editor] 应用配置：schema=1 recipes=5 techs=0 buildBar=1 itemGrid=0 tabs=yes
+  [warn] 快照指纹不一致：配置基于 3c8153e1a1f6… 当前 1581463be143…
+  [ignored-layout] 配方 8100 的旧 gridIndex/enabled 布局字段已忽略；布局归 DSPCore TabSlot。
+  [ignored-layout] 配方 8186 的旧 gridIndex/enabled 布局字段已忽略；布局归 DSPCore TabSlot。
+  [ignored-layout] 配方 8192 的旧 gridIndex/enabled 布局字段已忽略；布局归 DSPCore TabSlot。
+  [ignored-layout] 配方 8194 的旧 gridIndex/enabled 布局字段已忽略；布局归 DSPCore TabSlot。
+  [ignored-layout] 配方 8211 的旧 gridIndex/enabled 布局字段已忽略；布局归 DSPCore TabSlot。
+  RecipeProto.InitRecipeItems() 已重建（配方执行数据）
+  汇总：recipe=5 tech=0 buildBar=1 itemGrid=0 skipped=0
+[Info   :Mechanical Dawn] [Editor] 已导出快照：C:\Games\Steam\steamapps\common\Dyson Sphere Program\BepInEx\config\MechDawn\editor\editor-snapshot.json（245532 chars，指纹 1581463be14360d70705aaf76badb8adc5f32b67ce911625a525491fbd73bfbf）
+[Info   :Mechanical Dawn] [DSPCore/前置] 本 MOD 仅硬依赖 DSPCore；检测到 6007/6008/6009 + 1993，可选联动齐全。
+[Info   :DispenserEverywhere] [Tech] 已注册科技 #2099「综合飞控系统」page=1 level=1/1 items=6001,6002,6003,6004 points=12,12,12,12 hash=300000 costEach=1000 func=34 value=10 position=(29.0, -35.0) icon=i-matrix nameTr=综合飞控系统 descTrLen=105
+[Info   :DSP Runtime Bridge] [DspBridge] AutoLoadSave 已自动发起读档：'TESTMD' (from=explicit, config='TESTMD')
+[Info   :Mechanical Dawn] [Worldgen][矿脉改名] 重新应用：7 条
+[Info   :Mechanical Dawn] [Slingshot] 读档开始（TESTMD）：清空本 MOD 航行状态（自然继承语义，不修改原版玩家存档数据）
+[Info   :Mechanical Dawn] [Slingshot] 已清理航行静态状态（读档/新游戏；不修改原版玩家数据，自然继承）
+[Info   :DSP Mod Save] Pre Load!
+[Info   :DSP Mod Save] File has mod dsp.common-api.CommonAPI save data starting from 182
+[Info   :DSP Mod Save] File has mod org.ProfessorCat305.MultipleDelivery save data starting from 330
+[Info   :DSP Mod Save] File has mod org.soardev.uxassist save data starting from 1686
+[Info   :Mechanical Dawn] [Worldgen] 读档：检测到本 MOD 世界生成标记（fixedLayout=1 rareFilter=1 starCount=64 homePlanetCount=6）。
+[Info   :Mechanical Dawn] [Worldgen] CreateGalaxy 调用栈：WorldgenFeature.DescribeCallStack <- WorldgenFeature.OnGalaxyCreationStarting <- WorldgenPatches.CreateGalaxyPrefix <- UniverseGen.DMD<UniverseGen::CreateGalaxy> <- GameData.DMD<GameData::Import> <- GameSave.DMD<GameSave::LoadCurrentGame> <- GameMain.Start；判定=读档；存档标记 fixedLayout=1
+[Info   :Mechanical Dawn] [Worldgen] 读档：检测到本 MOD 存档标记（homePlanetCount=6）→ 按存档标记重建固定 6 轨（与新建档同一套 BirthGalaxy/主题解析）。当前配置 Table=Full Mode=Replace ThemeOverrides=""；若改过配置，矿脉/主题可能与存档时不同（矿脉以存档工厂数据为准）。
+[Info   :Mechanical Dawn] [Worldgen] 主题表（LDB.themes，25 条，星数 64）：1:地中海(Ocean,Birth,T=0,常见矿=4,稀有矿=1) | 2:气态巨星(Gas,Default,T=2,常见矿=0,稀有矿=0) | 3:气态巨星(Gas,Default,T=1,常见矿=0,稀有矿=0) | 4:冰巨星(Gas,Default,T=-1,常见矿=0,稀有矿=0) | 5:冰巨星(Gas,Default,T=-2,常见矿=0,稀有矿=0) | 6:干旱荒漠(Desert,Default,T=2,常见矿=4,稀有矿=1) | 7:灰烬冻土(Desert,Default,T=-1,常见矿=5,稀有矿=2) | 8:海洋丛林(Ocean,Interstellar,T=0,常见矿=5,稀有矿=2) | 9:熔岩(Vocano,Default,T=5,常见矿=5,稀有矿=3) | 10:冰原冻土(Ice,Default,T=-5,常见矿=5,稀有矿=3) | 11:贫瘠荒漠(Desert,Default,T=-2,常见矿=4,稀有矿=4) | 12:戈壁(Desert,Default,T=1,常见矿=4,稀有矿=3) | 13:火山灰(Vocano,Interstellar,T=4,常见矿=5,稀有矿=0) | 14:红石(Ocean,Interstellar,T=0,常见矿=4,稀有矿=3) | 15:草原(Ocean,Interstellar,T=0,常见矿=6,稀有矿=2) | 16:水世界(Ocean,Interstellar,T=0,常见矿=2,稀有矿=1) | 17:红土荒漠(Desert,Default,T=1,常见矿=5,稀有矿=2) | 18:白色海洋(Ocean,Interstellar,T=0,常见矿=5,稀有矿=2) | 19:三色荒漠(Desert,Interstellar,T=1,常见矿=5,稀有矿=3) | 20:红冰荒漠(Desert,Default,T=-2,常见矿=5,稀有矿=3) | 21:气态巨星(Gas,Interstellar,T=1,常见矿=0,稀有矿=0) | 22:草原荒漠(Ocean,Interstellar,T=0,常见矿=6,稀有矿=2) | 23:橙晶荒漠(Desert,Interstellar,T=0.08,常见矿=3,稀有矿=2) | 24:极寒荒漠(Ice,Default,T=-4,常见矿=5,稀有矿=3) | 25:潘多拉荒漠(Ocean,Interstellar,T=0,常见矿=6,稀有矿=3)
+[Info   :Mechanical Dawn] [Worldgen] 第 1 轨（熔岩）主题 → 9（熔岩/熔岩）
+[Info   :Mechanical Dawn] [Worldgen] 第 2 轨（气态巨星）主题 → 2（气态巨星/气态巨星）
+[Info   :Mechanical Dawn] [Worldgen] 第 3 轨（地中海）主题 → 1（地中海/地中海）
+[Info   :Mechanical Dawn] [Worldgen] 第 4 轨（月球）主题 → 7（灰烬冻土/灰烬冻土）
+[Info   :Mechanical Dawn] [Worldgen] 第 5 轨（极寒冻土）主题 → 24（极寒荒漠/极寒冻土）
+[Info   :Mechanical Dawn] [Worldgen] 第 6 轨（飓风石林）主题 → 19（三色荒漠/飓风石林）
+[Info   :Mechanical Dawn] [Worldgen] 固定开局星系重建完成：6 轨（原版 4 颗 → 6 颗）；小行星带 旧 0/5 → 新 0/6。
+[Info   :Mechanical Dawn] [Worldgen] 轨道明细：1:熔岩 id=101 type=Vocano orbit=1 theme=9(熔岩/Vocano) | 2:气态巨星 id=102 type=Gas orbit=2 theme=2(气态巨星/Gas) | 3:地中海 id=103 type=Ocean orbit=3 theme=1(地中海/Ocean) | 4:月球 id=104 type=Desert orbit=1(卫星) theme=7(灰烬冻土/Desert) | 5:极寒冻土 id=105 type=Ice orbit=4 theme=24(极寒荒漠/Ice) | 6:飓风石林 id=106 type=Desert orbit=5 theme=19(三色荒漠/Desert)
+[Info   :Mechanical Dawn] [Worldgen] 出生星球（地中海）id=103；galaxy.birthPlanetId 会在 CreateGalaxy 末尾按「Birth 分布主题」重新扫描确定。
+[Info   :Mechanical Dawn] [Worldgen] 读档：按存档标记重建固定 6 轨完成（当前 ThemeOverrides=""；若改过主题/矿表配置，星球主题与矿脉可能与存档时不同——矿脉以存档工厂数据为准）。
+[Info   :Mechanical Dawn] [Worldgen] 读档：本 MOD 存档标记允许继续做稀有矿过滤（只删非地中海星球的稀有矿；不重新注入 §6.5 矿表，矿脉以存档为准）。
+[Info   :Mechanical Dawn] [Worldgen] 读档：固定 6 轨布局已重建，等待存档 runtime/工厂数据导入。
+[Info   :Mechanical Dawn] [MaterialReformer] 存档私有段已恢复：空段（本工厂没有留下重组炉状态）
+[Info   :Mechanical Dawn] [MassDriver] 存档私有段：OK，待恢复 0 台
+[Info   :Mechanical Dawn] [Slingshot] 存档私有段：读取 1 条 2715 记录（待实体扫描时恢复）
+[Info   :DispenserEverywhere] [DBG] [VirtualStorage] 登记绑定 host=18 kind=Assembler storage=9
+[Info   :DispenserEverywhere] [Placement] 配送器 19 迁移到宿主 18（proto=2308）的新位置：(-100.63, -53.98, 176.89) -> (-100.34, -53.82, 176.39)
+[Info   :DispenserEverywhere] [DBG] [VirtualStorage] 登记绑定 host=21 kind=Assembler storage=10
+[Info   :DispenserEverywhere] [Placement] 配送器 22 迁移到宿主 21（proto=2310）的新位置：(-110.08, -49.15, 175.88) -> (-104.83, -50.59, 171.49)
+[Info   :DispenserEverywhere] [DBG] [VirtualStorage] 登记绑定 host=20 kind=Assembler storage=4
+[Info   :DispenserEverywhere] [Placement] 配送器 26 迁移到宿主 18（proto=2308）的新位置：(-100.63, -53.98, 176.89) -> (-100.34, -53.82, 176.39)
+[Info   :DispenserEverywhere] [Placement] 配送器 27 迁移到宿主 21（proto=2310）的新位置：(-110.08, -49.15, 175.88) -> (-104.83, -50.59, 171.49)
+[Info   :DispenserEverywhere] [DBG] [VirtualStorage] 登记绑定 host=100 kind=Assembler storage=19
+[Info   :DispenserEverywhere] [DBG] [VirtualStorage] 登记绑定 host=103 kind=Assembler storage=20
+[Info   :DispenserEverywhere] [DBG] [VirtualStorage] 登记绑定 host=106 kind=Assembler storage=21
+[Info   :DispenserEverywhere] [HiddenDispenser] 读档重建：隐藏 6 台，待补建/同步队列 6/6
+[Info   :Mechanical Dawn] [MaterialReformer] 存档私有段已恢复：空段（本工厂没有留下重组炉状态）
+[Info   :Mechanical Dawn] [MassDriver] 存档私有段：OK，待恢复 0 台
+[Info   :Mechanical Dawn] [Slingshot] 存档私有段：本工厂没有 2715 记录
+[Info   :DispenserEverywhere] [HiddenDispenser] 读档重建：隐藏 0 台，待补建/同步队列 6/6
+[Info   :DSP Quality System] [QSystem][save] no embedded quality trailer ('TESTMD'): no trailer found, vanilla save
+[Info   :Mechanical Dawn] [Relic] 已从存档读取遗迹标志位 0 条（尾窗扫描 offset=10751178）：(空)
+[Info   :DSP Quality System] [QSystem][save] no quality data for 'TESTMD' (C:\Games\Steam\steamapps\common\Dyson Sphere Program\BepInEx\config\DSPQualitySystem\saves\TESTMD.json), starting fresh
+[Info   :DSP Mod Save] Post Load!
+[Error  :   DSPCore] DSPCore.BirthResourcePoints IntoOtherSave failed: System.TypeInitializationException: The type initializer for 'DSPCore.BirthResourcePointFields' threw an exception. ---> System.Reflection.AmbiguousMatchException: Ambiguous match found.
+  at System.RuntimeType.GetField (System.String name, System.Reflection.BindingFlags bindingAttr) [0x0006c] in <1071a2cb0cb3433aae80a793c277a048>:IL_006C 
+  at DSPCore.BirthResourcePointFields.Resolve (System.Type targetType) [0x00034] in <6da1059946934bd4a7461a269228e2f0>:IL_0034 
+  at DSPCore.BirthResourcePointFields..cctor () [0x00000] in <6da1059946934bd4a7461a269228e2f0>:IL_0000 
+   --- End of inner exception stack trace ---
+  at DSPCore.SaveRuntime.SafeIntoOtherSave (DSPCore.SaveRegistration registration, GameData newGame) [0x00021] in <6da1059946934bd4a7461a269228e2f0>:IL_0021 
+[Info   :   DSPCore] Applied build bar slot category 4, row 1, index 10 -> item 6009.
+[Info   :   DSPCore] DSPCore IconSet generated: 691/1024 icons (32x32, 2560x2560, 3D shaders patched=8) in 0.259s.
+[Info   :DispenserEverywhere] [MD] MultipleDelivery 已加载，6 格智能猜测=启用
+[Info   :Mechanical Dawn] [Worldgen] 稀有矿过滤（生成阶段）：星球 id=101 theme=9(熔岩/Vocano) 类型=Vocano 是否地中海=否（主题9(熔岩/Vocano) 非地中海：分布=Default，名称未命中关键词）→ 移除稀有矿 0 组 / 0 细胞 / 0；保留普通矿 46 组 / 897 细胞。（本次生成没有稀有矿，raw 未改动）
+[Info   :Mechanical Dawn] [Worldgen] 稀有矿过滤（生成阶段）：星球 id=104 theme=7(灰烬冻土/Desert) 类型=Desert 是否地中海=否（主题7(灰烬冻土/Desert) 非地中海：分布=Default，名称未命中关键词）→ 移除稀有矿 0 组 / 0 细胞 / 0；保留普通矿 30 组 / 544 细胞。（本次生成没有稀有矿，raw 未改动）
+[Info   :Mechanical Dawn] [Worldgen] 稀有矿过滤（生成阶段）：星球 id=105 theme=24(极寒荒漠/Ice) 类型=Ice 是否地中海=否（主题24(极寒荒漠/Ice) 非地中海：分布=Default，名称未命中关键词）→ 移除稀有矿 0 组 / 0 细胞 / 0；保留普通矿 27 组 / 472 细胞。（本次生成没有稀有矿，raw 未改动）
+[Info   :Mechanical Dawn] [Worldgen] 稀有矿过滤（生成阶段）：星球 id=106 theme=19(三色荒漠/Desert) 类型=Desert 是否地中海=否（主题19(三色荒漠/Desert) 非地中海：分布=Interstellar，名称未命中关键词）→ 移除稀有矿 0 组 / 0 细胞 / 0；保留普通矿 24 组 / 528 细胞。（本次生成没有稀有矿，raw 未改动）

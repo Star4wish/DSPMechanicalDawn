@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace DSPMechDawn
 {
-    /// <summary>把原 CommonAPI LocalizationModule 的调用统一转到 DSPCore.ModLocalization / ModResources。</summary>
+    /// <summary>把原 CommonAPI LocalizationModule 的调用统一转到 DSPCore 0.3.0 的 ModLocalization。</summary>
     internal static class DspCoreLocalization
     {
         internal static void Register(string key, string en, string cn)
@@ -13,11 +13,11 @@ namespace DSPMechDawn
             }
             if (!string.IsNullOrEmpty(en))
             {
-                Plugin.Mod.Resources.Text(key, "en-US", en);
+                Plugin.Mod.Localization.SetText(key, "en-US", en);
             }
             if (!string.IsNullOrEmpty(cn))
             {
-                Plugin.Mod.Resources.Text(key, "zh-CN", cn);
+                Plugin.Mod.Localization.SetText(key, "zh-CN", cn);
             }
         }
 
@@ -31,7 +31,7 @@ namespace DSPMechDawn
             {
                 if (!string.IsNullOrEmpty(kv.Value))
                 {
-                    Plugin.Mod.Resources.Text(key, kv.Key, kv.Value);
+                    Plugin.Mod.Localization.SetText(key, kv.Key, kv.Value);
                 }
             }
         }

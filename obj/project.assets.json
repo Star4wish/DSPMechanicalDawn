@@ -452,15 +452,15 @@
     ]
   },
   "packageFolders": {
-    "C:\\WorkWork\\DSP MOD\\DSP-MPD-runtime-debug\\tools\\nuget-packages": {}
+    "C:\\Users\\徐春明\\.nuget\\packages": {}
   },
   "project": {
-    "version": "0.14.1",
+    "version": "0.15.0",
     "restore": {
       "projectUniqueName": "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
       "projectName": "DSP-MechDawn",
       "projectPath": "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
-      "packagesPath": "C:\\WorkWork\\DSP MOD\\DSP-MPD-runtime-debug\\tools\\nuget-packages",
+      "packagesPath": "C:\\Users\\徐春明\\.nuget\\packages",
       "outputPath": "C:\\WorkWork\\DSP MOD\\DSPMechanicalDawn\\obj\\",
       "projectStyle": "PackageReference",
       "configFilePaths": [

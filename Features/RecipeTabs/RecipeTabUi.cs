@@ -46,6 +46,8 @@ namespace DSPMechDawn.Features.RecipeTabs
         private static readonly MethodInfo MRefresh = AccessTools.Method(typeof(UIReplicatorWindow), "RefreshRecipeIcons");
         private static readonly MethodInfo MSelectIndex = AccessTools.Method(typeof(UIReplicatorWindow), "SetSelectedRecipeIndex");
 
+        private static UIButton _tabItems;
+        private static UIButton _tabBuildings;
         private static UIButton _tabSmelt;
         private static UIButton _tabChemical;
         private static UIReplicatorWindow _window;
@@ -56,7 +58,10 @@ namespace DSPMechDawn.Features.RecipeTabs
         private static int _cacheFrame = -1;
         private static bool _cacheInstant;
 
-        internal static bool TabInjected { get { return _tabSmelt != null && _tabChemical != null; } }
+        internal static bool TabInjected
+        {
+            get { return _tabItems != null && _tabBuildings != null && _tabSmelt != null && _tabChemical != null; }
+        }
 
         /// <summary>v1.1 P3：配置应用后对已创建的窗口做一次幂等重刷（名称/图标/可见）。</summary>
         internal static void ReapplyLayout()
@@ -65,12 +70,14 @@ namespace DSPMechDawn.Features.RecipeTabs
             {
                 if (_window != null && TabInjected)
                 {
-                    EditorTabs.ApplyReplicator(_window, _tabSmelt, _tabChemical);
+                    DspCoreTabPolicy.ShowOnly(_window,
+                        RecipeTabsFeature.TabIdRecipeItems, RecipeTabsFeature.TabIdRecipeBuildings,
+                        RecipeTabsFeature.TabIdSmelt, RecipeTabsFeature.TabIdChemical);
                 }
             }
             catch (Exception ex)
             {
-                Plugin.Log.LogWarning("[EditorTabs] 合成器页签重刷失败：" + ex.Message);
+                Plugin.Log.LogWarning("[RecipeTabs] DSPCore 合成器页签显隐刷新失败：" + ex.Message);
             }
         }
 
@@ -82,74 +89,54 @@ namespace DSPMechDawn.Features.RecipeTabs
 
         internal static void EnsureTabs(UIReplicatorWindow win)
         {
-            if (win == null || _tabSmelt != null || !RecipeTabsFeature.Enabled)
+            if (win == null || !RecipeTabsFeature.Enabled)
             {
                 return;
             }
-            UIButton template = win.typeButton2 != null ? win.typeButton2 : win.typeButton1;
-            if (template == null)
+            if (_window == win && TabInjected)
             {
-                WarnMissing("[RecipeTabs] 合成窗口没有 typeButton1/typeButton2，无法克隆自定义页签。");
+                ShowOwnRecipeTabs(win);
                 return;
             }
             try
             {
-                Vector3 delta = Vector3.zero;
-                if (win.typeButton1 != null && win.typeButton2 != null)
+                if (!RecipeTabsFeature.TabsRegistered)
                 {
-                    delta = win.typeButton2.transform.localPosition - win.typeButton1.transform.localPosition;
+                    WarnMissing("[RecipeTabs] DSPCore TabRegistry 尚未注册页签，跳过合成器原生页签绑定。");
+                    return;
                 }
-                _tabSmelt = CloneTab(win, template, PageSmelt, RecipeCategory.Smelt, delta, 1);
-                _tabChemical = CloneTab(win, template, PageChemical, RecipeCategory.Chemical, delta, 2);
+                // DSPCore 0.3.0 TabRuntime 已在本窗口 _OnCreate 后置创建了 dspcore-tab-<id> 按钮；
+                // 这里只取得 DSPCore 创建的按钮引用用于刷新/选中，绝不自行克隆按钮。
+                _tabItems = DspCoreTabPolicy.Find(win, RecipeTabsFeature.TabIdRecipeItems);
+                _tabBuildings = DspCoreTabPolicy.Find(win, RecipeTabsFeature.TabIdRecipeBuildings);
+                _tabSmelt = DspCoreTabPolicy.Find(win, RecipeTabsFeature.TabIdSmelt);
+                _tabChemical = DspCoreTabPolicy.Find(win, RecipeTabsFeature.TabIdChemical);
+                if (!TabInjected)
+                {
+                    WarnMissing("[RecipeTabs] 未找到 DSPCore 创建的合成器页签按钮（TabSlot=" + RecipeTabsFeature.RecipeItemsTab.Value + "/" + RecipeTabsFeature.RecipeBuildingsTab.Value
+                        + "/" + RecipeTabsFeature.SmeltTab.Value + "/" + RecipeTabsFeature.ChemicalTab.Value
+                        + "；按钮=" + DspCoreTabPolicy.DumpButtons(win) + "）。请确认 DSPCore 0.3.0 已加载。");
+                    return;
+                }
                 _window = win;
+                ShowOwnRecipeTabs(win);
                 for (int i = 0; i <= PageCount; i++)
                 {
                     _subPage[i] = 1;
                 }
-                // 原版两个页签的文案就是「物品」「建筑」，与我们的页 1/2 语义一致，保留不动。
-                if (TabInjected)
-                {
-                    Plugin.Log.LogInfo(string.Format(
-                        "[RecipeTabs] 已注入 4 页签：物品 / 建筑 / 「{0}」 / 「{1}」（克隆 {2}，无新美术资源）",
-                        RecipeCategoryLayout.Label(RecipeCategory.Smelt),
-                        RecipeCategoryLayout.Label(RecipeCategory.Chemical),
-                        template.name));
-                }
-                // v1.1 P3：编辑器页签配置（名称/图标/可见/数量收缩）
-                EditorTabs.ApplyReplicator(win, _tabSmelt, _tabChemical);
+                Plugin.Log.LogInfo(string.Format(
+                    "[RecipeTabs] 已绑定 4 个 DSPCore RegisterTab 返回的 TabSlot：{0}=slot {1} / {2}=slot {3} / {4}=slot {5} / {6}=slot {7}；物品筛选器专用 {8}=slot {9} 在合成器隐藏。按钮={10}",
+                    RecipeTabsFeature.TabIdRecipeItems, RecipeTabsFeature.RecipeItemsTab.Value,
+                    RecipeTabsFeature.TabIdRecipeBuildings, RecipeTabsFeature.RecipeBuildingsTab.Value,
+                    RecipeTabsFeature.TabIdSmelt, RecipeTabsFeature.SmeltTab.Value,
+                    RecipeTabsFeature.TabIdChemical, RecipeTabsFeature.ChemicalTab.Value,
+                    RecipeTabsFeature.TabIdItemPicker, RecipeTabsFeature.ItemPickerTab.Value,
+                    DspCoreTabPolicy.DumpButtons(win)));
             }
             catch (Exception ex)
             {
-                Plugin.Log.LogError("[RecipeTabs] 注入自定义页签失败（已隔离，原 UI 不受影响）：" + ex);
+                Plugin.Log.LogError("[RecipeTabs] 绑定 DSPCore 页签失败（已隔离，原 UI 不受影响）：" + ex);
             }
-        }
-
-        private static UIButton CloneTab(UIReplicatorWindow win, UIButton template, int data,
-            RecipeCategory category, Vector3 delta, int step)
-        {
-            GameObject clone = UnityEngine.Object.Instantiate(template.gameObject, template.transform.parent);
-            clone.name = "MechDawnTab" + data;
-            if (win.typeButton1 != null && win.typeButton2 != null)
-            {
-                clone.transform.localPosition = win.typeButton2.transform.localPosition + delta * step;
-            }
-            UIButton button = clone.GetComponent<UIButton>();
-            if (button == null)
-            {
-                UnityEngine.Object.Destroy(clone);
-                WarnMissing("[RecipeTabs] 克隆出的对象上没有 UIButton 组件，放弃该页签。");
-                return null;
-            }
-            button.data = data;
-            button.onClick += OnTabClicked;
-            SetTabText(button, RecipeCategoryLayout.Label(category));
-            SetTabIcon(button, RecipeCategoryLayout.Icon(category));
-            button.highlighted = false;
-            if (button.button != null)
-            {
-                button.button.interactable = true;
-            }
-            return button;
         }
 
         internal static void SetTabText(UIButton button, string text)
@@ -183,6 +170,13 @@ namespace DSPMechDawn.Features.RecipeTabs
             {
                 Plugin.Log.LogDebug("[RecipeTabs] 设置页签文案失败：" + ex.Message);
             }
+        }
+
+        private static void ShowOwnRecipeTabs(UIReplicatorWindow win)
+        {
+            DspCoreTabPolicy.ShowOnly(win,
+                RecipeTabsFeature.TabIdRecipeItems, RecipeTabsFeature.TabIdRecipeBuildings,
+                RecipeTabsFeature.TabIdSmelt, RecipeTabsFeature.TabIdChemical);
         }
 
         internal static void SetTabIcon(UIButton button, Sprite sprite)
@@ -293,21 +287,41 @@ namespace DSPMechDawn.Features.RecipeTabs
             return null;
         }
 
-        private static void OnTabClicked(int data)
+        internal static RecipeCategory CategoryOfLogicalPage(int logicalPage)
         {
-            try
+            switch (logicalPage)
             {
-                UIReplicatorWindow win = _window != null ? _window : ResolveWindow();
-                if (win == null || MTypeClick == null)
-                {
-                    return;
-                }
-                MTypeClick.Invoke(win, new object[] { data });
+                case PageItems: return RecipeCategory.Items;
+                case PageBuildings: return RecipeCategory.Buildings;
+                case PageSmelt: return RecipeCategory.Smelt;
+                case PageChemical: return RecipeCategory.Chemical;
+                default: throw new InvalidOperationException("未知配方逻辑页 " + logicalPage);
             }
-            catch (Exception ex)
+        }
+
+        internal static int PageOf(RecipeCategory category)
+        {
+            switch (category)
             {
-                Plugin.Log.LogError("[RecipeTabs] 切换页失败：" + ex.Message);
+                case RecipeCategory.Items: return PageItems;
+                case RecipeCategory.Buildings: return PageBuildings;
+                case RecipeCategory.Smelt: return PageSmelt;
+                case RecipeCategory.Chemical: return PageChemical;
+                default: throw new InvalidOperationException("类别 " + category + " 没有配方页。");
             }
+        }
+
+        /// <summary>内部逻辑页(1..4) → 注册时保存的目标 TabSlot.Value。只取 TabSlot.Value，绝不回退裸数字。</summary>
+        internal static int ToRuntimeType(int logicalPage)
+        {
+            return RecipeTabsFeature.RecipeTabFor(CategoryOfLogicalPage(logicalPage)).Value;
+        }
+
+        /// <summary>引擎 currentType / GridIndex 高位 → 本 MOD 的内部逻辑页；原版或其它 MOD 页返回0。</summary>
+        internal static int ToLogicalPage(int runtimeType)
+        {
+            RecipeCategory category;
+            return RecipeTabsFeature.TryGetRecipeCategory(runtimeType, out category) ? PageOf(category) : 0;
         }
 
         private static UIReplicatorWindow ResolveWindow()
@@ -474,44 +488,30 @@ namespace DSPMechDawn.Features.RecipeTabs
             _cacheFrame = Time.frameCount;
         }
 
-        internal static int PageOf(RecipeCategory category)
-        {
-            switch (category)
-            {
-                case RecipeCategory.Buildings:
-                    return PageBuildings;
-                case RecipeCategory.Smelt:
-                    return PageSmelt;
-                case RecipeCategory.Chemical:
-                    return PageChemical;
-                default:
-                    return PageItems;
-            }
-        }
-
         // ==================================================================
         // 4. 按钮高亮 / 可交互
         // ==================================================================
 
-        internal static void AfterTypeClick(UIReplicatorWindow win, int type)
+        internal static void AfterTypeClick(UIReplicatorWindow win, int runtimeType)
         {
-            if (win == null || _tabSmelt == null || _tabChemical == null)
+            if (win == null || !TabInjected)
             {
                 return;
             }
-            ApplyButtonState(win.typeButton1, PageItems, type);
-            ApplyButtonState(win.typeButton2, PageBuildings, type);
-            ApplyButtonState(_tabSmelt, PageSmelt, type);
-            ApplyButtonState(_tabChemical, PageChemical, type);
+            // 原版两个按钮属于引擎原生页，不参与本 MOD 自定义页高亮；DSPCore.TabRuntime 负责全局绑定。
+            ApplyButtonState(_tabItems, ToRuntimeType(PageItems), runtimeType);
+            ApplyButtonState(_tabBuildings, ToRuntimeType(PageBuildings), runtimeType);
+            ApplyButtonState(_tabSmelt, ToRuntimeType(PageSmelt), runtimeType);
+            ApplyButtonState(_tabChemical, ToRuntimeType(PageChemical), runtimeType);
         }
 
-        private static void ApplyButtonState(UIButton button, int page, int currentType)
+        private static void ApplyButtonState(UIButton button, int runtimeSlot, int currentRuntimeType)
         {
             if (button == null)
             {
                 return;
             }
-            bool selected = page == currentType;
+            bool selected = runtimeSlot == currentRuntimeType;
             button.highlighted = selected;
             if (button.button != null)
             {
@@ -533,12 +533,13 @@ namespace DSPMechDawn.Features.RecipeTabs
             {
                 return false;
             }
-            RecipeCategory? cat = RecipeCategoryLayout.Classify(recipe);
-            if (cat == null)
+            RecipeCategory category;
+            // 归属只看最终 GridIndex 的真实高位是否等于某个注册 TabSlot，不再按 Type/产物猜页。
+            if (recipe.GridIndex < 1101 || !RecipeTabsFeature.TryGetRecipeCategory(recipe.GridIndex / 1000, out category))
             {
                 return false;
             }
-            int page = PageOf(cat.Value);
+            int page = PageOf(category);
             List<List<RecipeProto>> pages = GetPages(page, win.isInstantItem);
             int foundPage = -1;
             int foundSlot = -1;
@@ -565,7 +566,7 @@ namespace DSPMechDawn.Features.RecipeTabs
                 _subPage[page] = foundPage + 1;
                 if (GetCurrentType(win) != page && MTypeClick != null)
                 {
-                    MTypeClick.Invoke(win, new object[] { page });
+                    MTypeClick.Invoke(win, new object[] { ToRuntimeType(page) });
                 }
                 else if (MRefresh != null)
                 {
@@ -590,19 +591,16 @@ namespace DSPMechDawn.Features.RecipeTabs
 
         internal static int GetCurrentType(UIReplicatorWindow win)
         {
-            if (win == null || FCurrentType == null)
-            {
-                return PageItems;
-            }
+            if (win == null || FCurrentType == null) return 0;
             object value = FCurrentType.GetValue(win);
-            return value is int ? (int)value : PageItems;
+            return value is int ? ToLogicalPage((int)value) : 0;
         }
 
         internal static void SetCurrentType(UIReplicatorWindow win, int page)
         {
             if (win != null && FCurrentType != null)
             {
-                FCurrentType.SetValue(win, page);
+                FCurrentType.SetValue(win, ToRuntimeType(page));
             }
         }
 
@@ -639,7 +637,7 @@ namespace DSPMechDawn.Features.RecipeTabs
             {
                 return "  用法：uitab 1|2|3|4（1=物品 2=建筑 3=熔炼 4=化工）";
             }
-            if (!TabInjected && page > PageBuildings)
+            if (!TabInjected)
             {
                 return "  自定义页签未注入（Features/EnableRecipeTabs 被关？）";
             }
@@ -653,8 +651,9 @@ namespace DSPMechDawn.Features.RecipeTabs
                 {
                     return "  找不到 OnTypeButtonClick";
                 }
-                MTypeClick.Invoke(win, new object[] { page });
-                AfterTypeClick(win, page);
+                int runtimeType = ToRuntimeType(page);
+                MTypeClick.Invoke(win, new object[] { runtimeType });
+                AfterTypeClick(win, runtimeType);
                 return string.Format("  已切到第 {0} 页「{1}」：currentType={2} 非空格={3} 页内页={4}/{5}",
                     page, CategoryName(page), GetCurrentType(win), CountNonEmpty(win),
                     _subPage[page], RecipeCategoryLayout.PageCount(GetPages(page, win.isInstantItem)));
@@ -1129,6 +1128,3 @@ namespace DSPMechDawn.Features.RecipeTabs
         }
     }
 }
-
-
-

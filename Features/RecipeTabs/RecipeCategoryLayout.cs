@@ -1,26 +1,19 @@
 using System;
 using System.Collections.Generic;
+using DSPCore;
+using DSPMechDawn.Data;
 using UnityEngine;
 
 namespace DSPMechDawn.Features.RecipeTabs
 {
     /// <summary>
-    /// 0.8.5：配方页分类 + GridIndex 精确落格（用户要求恢复游戏原生 page/row/col）。
+    /// DSPCore GridIndex 规范的布局消费/诊断层（2026-12-20）。
     ///
-    /// 分类（互斥、无重复）：
-    /// - 熔炼 Smelt    = Type ∈ {Smelt(1), 元素熔炉(20)}
-    /// - 化工 Chemical = Type ∈ {Chemical(2), Refine(3), Particle(5), Fractionate(8)}
-    /// - 建筑 Buildings = 产物是**可建造建筑**（详见 <see cref="IsBuildingItem"/>）
-    /// - 物品 Items    = 制造台配方：Type==Assemble(4) 且产物不是建筑；以及其它未归类类型兜底
-    /// - **排除**：Exchange(6) / PhotonStore(7) / Research(15) 不进任何页签（加载时 WARN 列出）
-    ///
-    /// 落格（0.8.5 起，**不再排序/分组/重排**）：
-    /// - 页号 = GridIndex/1000，行 = (GridIndex%1000)/100-1，列 = GridIndex%100-1；
-    /// - 页 1/2 交回原版引擎；页 3/4 由 <see cref="BuildGridPages"/> 直接按 row/col 填格；
-    /// - 生产建筑选择器由 <see cref="BuildGridPagesForPicker"/> 按实际 GridIndex 页建页/落格。
-    ///
-    /// 引擎事实：`ERecipeType` 实测枚举为
-    /// None=0, Smelt=1, Chemical=2, Refine=3, Assemble=4, Particle=5, Exchange=6, PhotonStore=7, Fractionate=8, Research=15。
+    /// - 页签归属只认启动时 AddTab 返回的 TabSlot：最终 GridIndex/1000 == TabSlot.Value；
+    /// - 每条配方在生成表里只有语义目标 + 自己的 row/index，运行时由 GridLayoutAllocator 选择稀疏空闲格并编码；
+    /// - 本类不再按 ERecipeType、标题或产物类型推断/写入页号，只按最终 GridIndex 精确呈现；
+    /// - 旧的原版1/2/3/4 页分类、BuildPickerPage、BuildGridPagesForPicker、LogClassificationsOnce 已删除。
+    /// ERecipeType 只保留给机器兼容判断（SmeltRecipeClassifier/元素熔炉等）。
     /// </summary>
     internal enum RecipeCategory
     {
@@ -43,10 +36,6 @@ namespace DSPMechDawn.Features.RecipeTabs
 
         /// <summary>明确不进任何页签的类型（Exchange=6 / PhotonStore=7 / Research=15）。</summary>
         internal static readonly byte[] ExcludedTypes = new byte[] { 6, 7, 15 };
-
-        private static bool _loggedExcluded;
-        private static bool _loggedFallback;
-        private static bool _loggedBuildingRule;
 
         // ==================================================================
         // 类别（族）表 —— 列顺序 = 族顺序；同族的列横向紧邻
@@ -190,7 +179,7 @@ namespace DSPMechDawn.Features.RecipeTabs
 
         internal static bool IsSmeltingType(byte type)
         {
-            return type == 1 || type == 20;
+            return type == 1 || type == SmeltRecipeClassifier.TypeElementFurnace;
         }
 
         internal static bool IsChemicalType(byte type)
@@ -201,33 +190,6 @@ namespace DSPMechDawn.Features.RecipeTabs
         internal static bool IsExcludedType(byte type)
         {
             return Array.IndexOf(ExcludedTypes, type) >= 0;
-        }
-
-        /// <summary>配方 → 页签（互斥）。排除类型返回 null。</summary>
-        internal static RecipeCategory? Classify(RecipeProto recipe)
-        {
-            if (recipe == null)
-            {
-                return null;
-            }
-            byte type = (byte)recipe.Type;
-            if (IsSmeltingType(type))
-            {
-                return RecipeCategory.Smelt;
-            }
-            if (IsChemicalType(type))
-            {
-                return RecipeCategory.Chemical;
-            }
-            if (IsExcludedType(type))
-            {
-                return null;
-            }
-            if (IsBuildingResult(recipe))
-            {
-                return RecipeCategory.Buildings;
-            }
-            return RecipeCategory.Items;
         }
 
         /// <summary>解锁顺序 rank：recipe.preTech 的科技 ID；无 preTech 视为 0（初始）。</summary>
@@ -292,228 +254,49 @@ namespace DSPMechDawn.Features.RecipeTabs
         // 收集 + 分组排序
         // ==================================================================
 
-        /// <summary>某一页签的全部配方（已解锁；沙盒即时物品除外），保持 LDB 原始顺序（不再排序）。</summary>
+        /// <summary>
+        /// 某个语义类别在其 DSPCore TabSlot 上的实际配方（正常模式只取已解锁）。
+        /// 归属完全由最终 GridIndex / 1000 == TabSlot.Value 判定，不按 ERecipeType、标题或产物反推页签。
+        /// </summary>
         internal static List<RecipeProto> Collect(RecipeCategory category, bool instantItem)
         {
-            return CollectRaw(category, instantItem);
+            return CollectOnTab(RecipeTabsFeature.RecipeTabFor(category), instantItem);
         }
 
-        /// <summary>机器选择器用：指定 Type 集合的全部配方（已解锁），保持 LDB 原始顺序。</summary>
-        internal static List<RecipeProto> CollectTypes(byte[] types, bool instantItem)
+        internal static List<RecipeProto> CollectOnTab(TabSlot tab, bool instantItem)
         {
-            return CollectTypesRaw(types, instantItem);
-        }
-
-        internal static List<RecipeProto> CollectRaw(RecipeCategory category, bool instantItem)
-        {
-            List<RecipeProto> list = new List<RecipeProto>(160);
+            List<RecipeProto> list = new List<RecipeProto>(112);
             RecipeProto[] all = LDB.recipes != null ? LDB.recipes.dataArray : null;
-            if (all == null)
-            {
-                return list;
-            }
+            if (all == null || tab.Value <= 0) return list;
             GameHistoryData history = GameMain.history;
             for (int i = 0; i < all.Length; i++)
             {
                 RecipeProto recipe = all[i];
-                if (recipe == null || recipe.GridIndex < 1101)
-                {
-                    continue;
-                }
-                if (!instantItem && history != null && !history.RecipeUnlocked(recipe.ID))
-                {
-                    continue;
-                }
-                RecipeCategory? cat = Classify(recipe);
-                if (cat == null)
-                {
-                    continue;
-                }
-                if (category != RecipeCategory.All && cat.Value != category)
-                {
-                    continue;
-                }
+                if (recipe == null || recipe.GridIndex < 1101 || recipe.GridIndex / 1000 != tab.Value) continue;
+                if (!IsOwnPlacedRecipe(recipe.ID, tab.Value)) continue;
+                if (!instantItem && history != null && !history.RecipeUnlocked(recipe.ID)) continue;
                 list.Add(recipe);
             }
             return list;
         }
 
-        internal static List<RecipeProto> CollectTypesRaw(byte[] types, bool instantItem)
+        internal static bool IsOwnPlacedRecipe(int recipeId, int runtimeSlot)
         {
-            List<RecipeProto> list = new List<RecipeProto>(160);
-            RecipeProto[] all = LDB.recipes != null ? LDB.recipes.dataArray : null;
-            if (all == null || types == null || types.Length == 0)
+            for (int i = 0; i < GeneratedRecipes.NewRecipes.Length; i++)
             {
-                return list;
+                RecipeDef def = GeneratedRecipes.NewRecipes[i];
+                if (def.Id != recipeId) continue;
+                if (def.Retired || def.Placement == RecipePlacement.None) return false;
+                return RecipeTabsFeature.RecipeTabFor(def.Placement).Value == runtimeSlot;
             }
-            GameHistoryData history = GameMain.history;
-            for (int i = 0; i < all.Length; i++)
-            {
-                RecipeProto recipe = all[i];
-                if (recipe == null || recipe.GridIndex < 1101)
-                {
-                    continue;
-                }
-                if (Array.IndexOf(types, (byte)recipe.Type) < 0)
-                {
-                    continue;
-                }
-                if (!instantItem && history != null && !history.RecipeUnlocked(recipe.ID))
-                {
-                    continue;
-                }
-                list.Add(recipe);
-            }
-            return list;
+            return false;
         }
 
-        internal static int PageOfCategory(RecipeCategory category)
-        {
-            switch (category)
-            {
-                case RecipeCategory.Buildings: return 2;
-                case RecipeCategory.Smelt: return 3;
-                case RecipeCategory.Chemical: return 4;
-                case RecipeCategory.Items: return 1;
-                default: return 0;
-            }
-        }
-
-        /// <summary>
-        /// 页号（GridIndex 千位）→ 页签类别：1 物品 / 2 建筑 / 3 熔炼 / 4 化工。
-        /// 〔task-17〕机器选择器页签完全按 GridIndex 页建，标签/图标由本方法映射。
-        /// </summary>
-        internal static RecipeCategory CategoryOfPage(int page)
-        {
-            switch (page)
-            {
-                case 1: return RecipeCategory.Items;
-                case 2: return RecipeCategory.Buildings;
-                case 3: return RecipeCategory.Smelt;
-                case 4: return RecipeCategory.Chemical;
-                default: return RecipeCategory.All;
-            }
-        }
-
-        // ==================================================================
-        // 〔task-17〕机器配方选择器：页签 = GridIndex 千位，单页严格落格（无页内分页）
-        // ==================================================================
-
-        /// <summary>机器选择器的一个 GridIndex 页：槽位数组 + 统计（供 UI 渲染与诊断命令）。</summary>
-        internal sealed class PickerPage
-        {
-            /// <summary>GridIndex 千位（1..4）。</summary>
-            internal int PageNo;
-            /// <summary>14×8 槽位；null = 空格。</summary>
-            internal List<RecipeProto> Slots;
-            /// <summary>该页「机器可接受且已解锁」的配方数（落格前）。</summary>
-            internal int Accepted;
-            /// <summary>实际落格数（碰撞/越界 fallback 后）。</summary>
-            internal int Placed;
-        }
-
-        /// <summary>
-        /// 机器选择器单页构建：收集 GridIndex 千位 == <paramref name="pageNo"/> 且机器可接受的配方，
-        /// 严格按 `gridIndex%1000` 的 row=(rem/100)-1、col=(rem%100)-1 落 14×8；
-        /// 碰撞/越界 fallback 到同页第一个空格（与合成器 <see cref="BuildGridPages"/> 规则一致）。
-        ///
-        /// <paramref name="types"/> == null 表示通用机（filter=None）：接受全部可显示配方
-        /// （<see cref="Classify"/> != null，即排除 Exchange/PhotonStore/Research）。
-        /// </summary>
-        internal static PickerPage BuildPickerPage(int pageNo, byte[] types, bool instantItem)
-        {
-            PickerPage page = new PickerPage
-            {
-                PageNo = pageNo,
-                Slots = NewPage(),
-            };
-            RecipeProto[] all = LDB.recipes != null ? LDB.recipes.dataArray : null;
-            if (all == null || pageNo <= 0)
-            {
-                return page;
-            }
-            GameHistoryData history = GameMain.history;
-            for (int i = 0; i < all.Length; i++)
-            {
-                RecipeProto recipe = all[i];
-                if (recipe == null || recipe.GridIndex < 1101 || recipe.GridIndex / 1000 != pageNo)
-                {
-                    continue;
-                }
-                if (!PickerAccepts(recipe, types))
-                {
-                    continue;
-                }
-                if (!instantItem && history != null && !history.RecipeUnlocked(recipe.ID))
-                {
-                    continue;
-                }
-                page.Accepted++;
-                int rem = recipe.GridIndex % 1000;
-                int row = rem / 100 - 1;
-                int col = rem % 100 - 1;
-                if (row < 0 || row >= Rows || col < 0 || col >= Cols)
-                {
-                    int fallback = FindFreeSlot(page.Slots);
-                    if (fallback >= 0)
-                    {
-                        page.Slots[fallback] = recipe;
-                        page.Placed++;
-                        Plugin.Log.LogWarning("[RecipePicker] 配方 " + recipe.ID + " GridIndex=" + recipe.GridIndex
-                            + " 越界，改落同页 slot=" + fallback);
-                    }
-                    else
-                    {
-                        Plugin.Log.LogWarning("[RecipePicker] 配方 " + recipe.ID + " GridIndex=" + recipe.GridIndex + " 越界且同页无空格，跳过");
-                    }
-                    continue;
-                }
-                int slot = row * Cols + col;
-                if (page.Slots[slot] != null)
-                {
-                    int fallback = FindFreeSlot(page.Slots);
-                    if (fallback >= 0)
-                    {
-                        page.Slots[fallback] = recipe;
-                        page.Placed++;
-                        Plugin.Log.LogWarning("[RecipePicker] 配方 " + recipe.ID + " GridIndex=" + recipe.GridIndex
-                            + " 与 " + page.Slots[slot].ID + " 撞格，改落同页 slot=" + fallback);
-                    }
-                    else
-                    {
-                        Plugin.Log.LogWarning("[RecipePicker] 配方 " + recipe.ID + " GridIndex=" + recipe.GridIndex + " 撞格且同页无空格，跳过");
-                    }
-                    continue;
-                }
-                page.Slots[slot] = recipe;
-                page.Placed++;
-            }
-            return page;
-        }
-
-        /// <summary>机器是否接受该配方：types==null → 全部可显示配方；否则 Type ∈ types。</summary>
-        internal static bool PickerAccepts(RecipeProto recipe, byte[] types)
-        {
-            if (recipe == null)
-            {
-                return false;
-            }
-            if (types == null)
-            {
-                return Classify(recipe) != null;
-            }
-            return Array.IndexOf(types, (byte)recipe.Type) >= 0;
-        }
-
-        /// <summary>
-        /// 〔0.8.5 严格 GridIndex 落格〕每个页签只看 `GridIndex/1000`：
-        /// 页 1/2/3/4 = 所有 GridIndex 千位为该数字的配方，不再按物品/建筑/冶炼/化工分类过滤。
-        /// row/col 由 GridIndex 精确决定（row=(g%1000)/100-1, col=g%100-1，14×8），不排序、不重排。
-        /// </summary>
+        /// <summary>按目标 TabSlot 精确呈现：只收最终 GridIndex/1000 == TabSlot.Value 的机械黎明配方，按 row/col 落格。</summary>
         internal static List<List<RecipeProto>> BuildGridPages(RecipeCategory category, bool instantItem)
         {
-            int page = PageOfCategory(category);
-            List<RecipeProto> list = CollectAllForPage(page, instantItem);
+            TabSlot target = RecipeTabsFeature.RecipeTabFor(category);
+            List<RecipeProto> list = CollectOnTab(target, instantItem);
             List<RecipeProto> pageData = NewPage();
             int placed = 0;
             for (int i = 0; i < list.Count; i++)
@@ -583,94 +366,6 @@ namespace DSPMechDawn.Features.RecipeTabs
                 }
             }
             return -1;
-        }
-
-        /// <summary>全部有效配方里 GridIndex 千位 = page 的配方；不做分类/解锁过滤（文档视图与游戏一致）。</summary>
-        private static List<RecipeProto> CollectAllForPage(int page, bool instantItem)
-        {
-            List<RecipeProto> list = new List<RecipeProto>(160);
-            RecipeProto[] all = LDB.recipes != null ? LDB.recipes.dataArray : null;
-            if (all == null || page <= 0)
-            {
-                return list;
-            }
-            for (int i = 0; i < all.Length; i++)
-            {
-                RecipeProto recipe = all[i];
-                if (recipe == null || recipe.GridIndex < 1101 || recipe.GridIndex / 1000 != page)
-                {
-                    continue;
-                }
-                list.Add(recipe);
-            }
-            return list;
-        }
-
-        /// <summary>生产建筑选择器：页签内容按实际 GridIndex 页落格；返回非空页（页签与 GridIndex 页号对齐）。</summary>
-        internal static List<List<RecipeProto>> BuildGridPagesForPicker(RecipeCategory category, byte[] types, bool instantItem)
-        {
-            List<RecipeProto> list = category == RecipeCategory.All
-                ? CollectTypesRaw(types, instantItem)
-                : CollectRaw(category, instantItem);
-            List<RecipeProto> filtered = new List<RecipeProto>();
-            for (int i = 0; i < list.Count; i++)
-            {
-                RecipeProto r = list[i];
-                if (r == null)
-                {
-                    continue;
-                }
-                if (types != null && Array.IndexOf(types, (byte)r.Type) < 0)
-                {
-                    continue;
-                }
-                filtered.Add(r);
-            }
-            // 按实际出现的 GridIndex 页号升序建页；空页不返回（否则单页签会先落在空白页）。
-            List<int> pageNos = new List<int>();
-            for (int i = 0; i < filtered.Count; i++)
-            {
-                int p = filtered[i].GridIndex / 1000;
-                if (!pageNos.Contains(p))
-                {
-                    pageNos.Add(p);
-                }
-            }
-            pageNos.Sort();
-            List<List<RecipeProto>> pages = new List<List<RecipeProto>>(pageNos.Count);
-            for (int pi = 0; pi < pageNos.Count; pi++)
-            {
-                int pageNo = pageNos[pi];
-                List<RecipeProto> pageData = NewPage();
-                for (int i = 0; i < filtered.Count; i++)
-                {
-                    RecipeProto r = filtered[i];
-                    if (r.GridIndex / 1000 != pageNo)
-                    {
-                        continue;
-                    }
-                    int rem = r.GridIndex % 1000;
-                    int row = rem / 100 - 1;
-                    int col = rem % 100 - 1;
-                    if (row < 0 || row >= Rows || col < 0 || col >= Cols)
-                    {
-                        continue;
-                    }
-                    int slot = row * Cols + col;
-                    if (pageData[slot] != null)
-                    {
-                        Plugin.Log.LogWarning("[RecipePicker] 配方 " + r.ID + " GridIndex 撞格，跳过");
-                        continue;
-                    }
-                    pageData[slot] = r;
-                }
-                pages.Add(pageData);
-            }
-            if (pages.Count == 0)
-            {
-                pages.Add(NewPage());
-            }
-            return pages;
         }
 
         private static List<RecipeProto> NewPage()
@@ -769,7 +464,7 @@ namespace DSPMechDawn.Features.RecipeTabs
             switch (category)
             {
                 case RecipeCategory.Buildings:
-                    return Translate("建筑", "建筑");
+                    return Translate("MechDawn_Tab_Buildings", "机械建筑");
                 case RecipeCategory.Smelt:
                     return Translate("MechDawn_Tab_Smelt", "熔炼");
                 case RecipeCategory.Chemical:
@@ -777,7 +472,30 @@ namespace DSPMechDawn.Features.RecipeTabs
                 case RecipeCategory.All:
                     return Translate("MechDawn_Tab_All", "全部");
                 default:
-                    return Translate("物品", "物品");
+                    return Translate("MechDawn_Tab_Items", "机械物品");
+            }
+        }
+
+        /// <summary>加载完成：直接报告各注册 TabSlot 上实际落格的机械黎明原型及占用格。</summary>
+        internal static void LogPlacedSummary()
+        {
+            Plugin.Log.LogInfo("[RecipeTabs] DSPCore TabSlot 实际布局（非类型推断）：");
+            foreach (RecipeCategory category in new RecipeCategory[] { RecipeCategory.Items, RecipeCategory.Buildings, RecipeCategory.Smelt, RecipeCategory.Chemical })
+            {
+                TabSlot slot = RecipeTabsFeature.RecipeTabFor(category);
+                List<RecipeProto> list = CollectOnTab(slot, true);
+                int placed = 0;
+                string cells = "";
+                for (int i = 0; i < list.Count; i++)
+                {
+                    int g = list[i].GridIndex;
+                    if (g / 1000 != slot.Value) continue;
+                    placed++;
+                    if (cells.Length > 0) cells += ",";
+                    cells += "r" + ((g % 1000) / 100) + "c" + (g % 100);
+                }
+                Plugin.Log.LogInfo(string.Format("  {0}：tab={1} TabSlot={2} 已落格={3}/{4} 占用格=[{5}]",
+                    category, RecipeTabsFeature.TabIdFor(category), slot.Value, placed, PageSize, cells));
             }
         }
 
@@ -832,147 +550,8 @@ namespace DSPMechDawn.Features.RecipeTabs
         // 启动日志（分类统计 / 排除类型 / #5 建筑判定前后差异）
         // ==================================================================
 
-        internal static void LogClassificationsOnce(bool verbose)
-        {
-            RecipeProto[] all = LDB.recipes != null ? LDB.recipes.dataArray : null;
-            if (all == null)
-            {
-                return;
-            }
-            if (!_loggedExcluded)
-            {
-                _loggedExcluded = true;
-                Dictionary<int, List<int>> excluded = new Dictionary<int, List<int>>();
-                for (int i = 0; i < all.Length; i++)
-                {
-                    RecipeProto recipe = all[i];
-                    if (recipe == null || recipe.GridIndex < 1101)
-                    {
-                        continue;
-                    }
-                    byte type = (byte)recipe.Type;
-                    if (!IsExcludedType(type))
-                    {
-                        continue;
-                    }
-                    List<int> ids;
-                    if (!excluded.TryGetValue(type, out ids))
-                    {
-                        ids = new List<int>();
-                        excluded[type] = ids;
-                    }
-                    ids.Add(recipe.ID);
-                }
-                foreach (KeyValuePair<int, List<int>> kv in excluded)
-                {
-                    Plugin.Log.LogWarning(string.Format(
-                        "[RecipeTabs] 类型 {0}（Exchange/PhotonStore/Research）不进入任何页签：{1} 条配方被排除 [IDs={2}]",
-                        kv.Key, kv.Value.Count, string.Join(",", kv.Value.ConvertAll(x => x.ToString()).ToArray())));
-                }
-                if (excluded.Count == 0)
-                {
-                    Plugin.Log.LogInfo("[RecipeTabs] 没有 Exchange/PhotonStore/Research 类型配方需要排除。");
-                }
-            }
-            if (!_loggedBuildingRule)
-            {
-                _loggedBuildingRule = true;
-                LogBuildingRuleFix(all);
-            }
-            if (verbose && !_loggedFallback)
-            {
-                _loggedFallback = true;
-                int items = 0;
-                int buildings = 0;
-                int smelt = 0;
-                int chemical = 0;
-                int fallback = 0;
-                for (int i = 0; i < all.Length; i++)
-                {
-                    RecipeProto recipe = all[i];
-                    if (recipe == null || recipe.GridIndex < 1101)
-                    {
-                        continue;
-                    }
-                    byte type = (byte)recipe.Type;
-                    if (type != 4 && !IsSmeltingType(type) && !IsChemicalType(type) && !IsExcludedType(type))
-                    {
-                        fallback++;
-                    }
-                    RecipeCategory? cat = Classify(recipe);
-                    if (cat == null)
-                    {
-                        continue;
-                    }
-                    switch (cat.Value)
-                    {
-                        case RecipeCategory.Items: items++; break;
-                        case RecipeCategory.Buildings: buildings++; break;
-                        case RecipeCategory.Smelt: smelt++; break;
-                        case RecipeCategory.Chemical: chemical++; break;
-                    }
-                }
-                Plugin.Log.LogInfo(string.Format(
-                    "[RecipeTabs] 分类统计：物品 {0} / 建筑 {1} / 熔炼 {2} / 化工 {3}（其它类型兜底进物品页 {4} 条）",
-                    items, buildings, smelt, chemical, fallback));
-            }
-        }
-
-        /// <summary>#5：打印「旧判据 → 新判据」被移出建筑页的产物（舰船/无人机/弹药等），供证据用。</summary>
-        private static void LogBuildingRuleFix(RecipeProto[] all)
-        {
-            List<string> moved = new List<string>();
-            int newBuildings = 0;
-            int oldBuildings = 0;
-            Dictionary<int, bool> seen = new Dictionary<int, bool>();
-            for (int i = 0; i < all.Length; i++)
-            {
-                RecipeProto recipe = all[i];
-                if (recipe == null || recipe.GridIndex < 1101 || recipe.Results == null || recipe.Results.Length == 0)
-                {
-                    continue;
-                }
-                if (IsSmeltingType((byte)recipe.Type) || IsChemicalType((byte)recipe.Type) || IsExcludedType((byte)recipe.Type))
-                {
-                    continue;
-                }
-                int itemId = recipe.Results[0];
-                bool oldB;
-                if (!seen.TryGetValue(itemId, out oldB))
-                {
-                    ItemProto item = LDB.items.Select(itemId);
-                    oldB = IsBuildingItemLegacy(item);
-                    seen[itemId] = oldB;
-                }
-                ItemProto proto = LDB.items.Select(itemId);
-                bool newB = IsBuildingItem(proto);
-                if (oldB)
-                {
-                    oldBuildings++;
-                }
-                if (newB)
-                {
-                    newBuildings++;
-                }
-                if (oldB && !newB && proto != null)
-                {
-                    PrefabDesc desc = proto.prefabDesc;
-                    moved.Add(string.Format("{0}({1}) [IsEntity={2} CanBuild={3} BuildIndex={4} hasBuildCollider={5}]",
-                        itemId, proto.Name.Translate(), proto.IsEntity, proto.CanBuild, proto.BuildIndex,
-                        desc == null ? "-" : desc.hasBuildCollider.ToString()));
-                }
-            }
-            Plugin.Log.LogInfo(string.Format(
-                "[RecipeTabs] #5 建筑判定修正：旧判据产物 {0} 个 → 新判据 {1} 个；移出建筑页 {2} 个（舰船/无人机/弹药等）",
-                oldBuildings, newBuildings, moved.Count));
-            for (int i = 0; i < moved.Count; i++)
-            {
-                Plugin.Log.LogInfo("    [移出建筑页] " + moved[i]);
-            }
-        }
-
         // ==================================================================
-        // 本地化（en/zh/fr + de/es/ja/ko/ru；缺失回退中文/英文）
+        // 本地化（DSPCore 0.3.0：全模组统一声明 zh-CN / en-US；其它语言交给框架回退链）
         // ==================================================================
 
         private static bool _textRegistered;
@@ -986,6 +565,8 @@ namespace DSPMechDawn.Features.RecipeTabs
             bool ok = true;
             ok &= Register("MechDawn_Tab_Smelt", "Smelting", "熔炼", "Fonte", "Schmelzen", "Fundición", "製錬", "제련", "Плавка");
             ok &= Register("MechDawn_Tab_Chemical", "Chemicals", "化工", "Chimie", "Chemie", "Química", "化学", "화학", "Химия");
+            ok &= Register("MechDawn_Tab_Items", "Mech Items", "机械物品", "Objets mécaniques", "Maschinengüter", "Objetos mecánicos", "機械物品", "기계 물품", "Мех. предметы");
+            ok &= Register("MechDawn_Tab_Buildings", "Mech Buildings", "机械建筑", "Bâtiments mécaniques", "Maschinenbauten", "Edificios mecánicos", "機械建築", "기계 건축물", "Мех. здания");
             ok &= Register("MechDawn_Tab_All", "All", "全部", "Tout", "Alle", "Todo", "すべて", "전체", "Все");
             ok &= Register("MechDawn_ItemPickerTab", "Mechanical Dawn", "机械黎明", "Aube Mécanique",
                 "Mechanische Dämmerung", "Amanecer Mecánico", "機械の夜明け", "기계의 새벽", "Механический рассвет");
@@ -994,7 +575,7 @@ namespace DSPMechDawn.Features.RecipeTabs
             _textRegistered = ok;
             if (ok)
             {
-                Plugin.Log.LogInfo("[RecipeTabs] 页签/页码文案本地化已注册（en/zh/fr/de/es/ja/ko/ru）");
+                Plugin.Log.LogInfo("[RecipeTabs] 页签/页码文案本地化已注册（zh-CN / en-US；其它语言由 DSPCore 回退）");
             }
             else
             {
@@ -1006,16 +587,10 @@ namespace DSPMechDawn.Features.RecipeTabs
         {
             try
             {
-                Dictionary<string, string> map = new Dictionary<string, string>(8);
-                map["enUS"] = en;
-                map["zhCN"] = zh;
-                map["frFR"] = fr;
-                map["1031"] = de;   // deDE
-                map["3082"] = es;   // esES
-                map["1041"] = ja;   // jaJP
-                map["1042"] = ko;   // koKR
-                map["1049"] = ru;   // ruRU
-                DspCoreLocalization.Register(key, map);
+                // DSPCore 0.3.0 会检查「同模组已声明语言集合」内每个词条是否齐全；
+                // 全模组内容只有 zh-CN/en-US 两套，故此处只声明这两套，避免上百条
+                // localization.language.incomplete 告警；其它语言的页签文本由框架回退链提供。
+                DspCoreLocalization.Register(key, en, zh);
                 return true;
             }
             catch (Exception ex)

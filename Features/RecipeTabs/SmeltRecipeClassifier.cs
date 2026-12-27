@@ -17,8 +17,8 @@ namespace DSPMechDawn.Features.RecipeTabs
         /// <summary>ERecipeType.Smelt。</summary>
         internal const byte TypeSmelt = 1;
 
-        /// <summary>本 MOD 元素熔炉专属类型（文档 Type=20）。</summary>
-        internal const byte TypeElementFurnace = 20;
+        /// <summary>本 MOD 元素熔炉专属类型（运行期旧式槽 26；数据表标记 20 由 Injector 映射）。</summary>
+        internal const byte TypeElementFurnace = DSPMechDawn.Features.ElementFurnace.ElementFurnaceConsts.CustomRecipeType;
 
         /// <summary>本 MOD 配方运行期 ID 区间（文档 46xxx → 运行期 8001–8999）。</summary>
         internal const int ModRecipeIdMin = 8001;

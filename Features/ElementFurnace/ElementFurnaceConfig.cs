@@ -52,7 +52,7 @@ namespace DSPMechDawn.Features.ElementFurnace
                 return;
             }
             Enabled = config.Bind("Features", "EnableElementFurnace", true,
-                "启用 2713 元素熔炉特性（让 2713 接受 Type=20 专属配方并显示配方选择器）。").Value;
+                "启用 2713 元素熔炉特性（让 2713 接受 Type=26 专属配方并显示配方选择器）。").Value;
             SpeedMultiplier = config.Bind("Features", "ElementFurnaceSpeedMultiplier", 4,
                 "2713 工作速度倍率（1 = 与克隆基准同速；4 = 规格 §1.5 的 4×，写 prefabDesc.assemblerSpeed = 10000×倍率）。").Value;
             VerboseLog = config.Bind("Features", "ElementFurnaceVerboseLog", true,
@@ -69,7 +69,7 @@ namespace DSPMechDawn.Features.ElementFurnace
             InputBufferPerType = config.Bind("Features", "ElementFurnaceInputBufferPerType", 100,
                 "2713 输入缓冲每类原料的件数（设计 §10.5 表：每类 100）。").Value;
             LargeOutputBuffer = config.Bind("Features", "ElementFurnaceLargeOutputBuffer", true,
-                "放大 2713 输出缓冲（把 Type=20 配方改走原版 Smelt 上限分支：单产物 ≈100 / 双产物合计 ≈200）。").Value;
+                "放大 2713 输出缓冲（把 Type=26 配方改走原版 Smelt 上限分支：单产物 ≈100 / 双产物合计 ≈200）。").Value;
 
             if (SpeedMultiplier < 1)
             {

@@ -5,6 +5,57 @@
 
 ---
 
+## 0.15.0（2026-12-28）〔DSPCore 0.3.0 迁移〕
+
+### 依赖与版本
+
+- 底层框架由 DSPCore 0.2.0 升级到 **0.3.0**（`lib\DSPCore.dll` / `DSPCore.xml`；SHA256 `47654DC8470826BDB4648B1E735C8A4829368491DBDE6490558E075AED3D7C2F`）；`manifest.json` 依赖改为 `DSPModding-DSPCore-0.3.0`，版本 0.15.0（保留 BepInEx 5.4.17 运行时）。本 MOD 不再硬依赖 CommonAPI / LDBTool / DSP_RecipeSlots。
+- 本地化/资源/数据阶段改用 0.3.0 公开接口：`mod.Localization.SetText`、`Mod.Resources.MountIconDirectory`、`mod.Data/DataFinalFixes/DataPostLoad` 的 options 回调；移除 `DSPCore.Icons.Atlas*` 等不可公开访问的自检统计。`Plugin.Awake` 声明 `SetDefaultLanguage("zh-CN")`；页签文案原 8 语言声明收敛为 zh-CN/en-US（避免 0.3.0 对仅双语词条逐条报 `localization.language.incomplete`，其它语言由框架回退）。
+
+### 页签与配方/物品格位
+
+- 所有 `mod.AddTab` 改为 `mod.RegisterTab(本地 Id, titleKey, iconPath)`；本地 Id 不含冒号，现为 `mechdawn.recipe.smelt` / `mechdawn.recipe.chemical` / `mechdawn.recipe.items` / `mechdawn.recipe.buildings` / `mechdawn.item-picker.items`。显示顺序 = 首次注册顺序：**熔炼 → 化工 → 配方·机械物品 → 配方·机械建筑 → 物品筛选器**。
+- 图标：熔炼/化工用原版 `Icons/ItemRecipe/smelter`、`Icons/ItemRecipe/chemical-plant`；其余用已挂载虚拟路径 `mechdawn/item_2710`、`mechdawn/item_2705`、`mechdawn/item_6100`。旧 `DSPCore.Icons.FromFile/FromResources` 不再使用。
+- 格位改用 `tab.GridIndex(row,index)`；DataFinalFixes 仍由 `GridLayoutAllocator` 用 `SetGridIndex(tab,row,index)` 一次落格，数据表保留 **8×14 稀疏** preferred 行列（不扩到 0.3.0 允许的 9×99）。**不再写死 1xxx 物品 / 2xxx 建筑 / 3xxx 熔炼 / 4xxx 化工页号**；运行期实际页号由 DSPCore 动态分配（本次运行日志：熔炼=4、化工=5、配方·机械物品=6、配方·机械建筑=7、物品筛选器=8；随安装集合变化，不是常量）。
+- 合成器/物品页签：移除 MOD 旧 `RefreshRecipeIcons` 全量接管前缀与 `SetSelectedRecipe` 前缀，交回 DSPCore 0.3.0 原生按 GridIndex 动态行列填充/跳页；保留 `dspcore-tab-<localId>` 按钮绑定、高亮修正与 `DspCoreTabPolicy` 显隐过滤。物品选择器旧 Fill 先运行，0.3.0 原生 RefreshIcons 后置覆盖。
+
+### 构建器与数据注册
+
+- `CreateItem` 迁移到 0.3.0 公开签名：`ProtoStableId`（稳定键 `item.<id>`、`preferredId=def.Id`）+ `EItemType` + 堆叠 + 图标 + `iconTag`（`md<id>`，1–6 位字母数字）+ `gridIndex=0`；克隆时校验实际 ID 与 `def.Id` 一致。
+- `CloneItem` / `CloneBuilding` 改用 `ProtoStableId`、移除 `.Build()`、补 `IconTag`，模板继承的 `GridIndex` 清 0；2715 继续共享原版模型 72。
+- `CreateRecipe` 改用 `(ProtoStableId, RecipeType, seconds, ItemAmount[] inputs, ItemAmount[] outputs)`；`CreateTech` 改用 `(ProtoStableId, ResearchCost.Hash(HashNeeded, ItemAmount[]))`。
+
+### 配方 8216 耗时调整（DSPCore 0.3.0 上限）
+
+- DSPCore 0.3.0 的 `RecipeProtoBuilder.MaxTimeSpend = int.MaxValue / 100000 = 21474` tick；超过会在发布校验被**硬拒绝，并连带拒绝依赖它的科技**。
+- 无人机采矿基站配方 **8216** 的 `Time` 由 36000 tick（600 s）改为 **21474 tick（约 357.9 s）**；科技 1983 恢复可发布。设计文档中的旧 600 s 记录属历史，以本条为准。
+
+### 元素熔炉：数据仍写 20，运行时使用 26
+
+- DSPCore 0.3.0 把数值 **20** 保留为自定义配方类型的投影标记，并禁止以 20 注册 matcher；公开 API 也无法把已存在的原版配方追加进自定义 `RecipeType` 的 `RecipeIds`。因此数据表的 `Type=20` **保留为「元素熔炉专属」语义标记（数据文件不改）**，运行时统一映射到旧式独立枚举槽 **26**（`ElementFurnaceConsts.DataMarkerRecipeType=20`、`CustomRecipeType=26`、`MechDawnConst.ElementFurnaceRecipeType=26`）。
+- 6 条新专属配方（8163/8164/8174–8177）在 Data 阶段以原生 `Smelt(1)` 登记，避免被 0.3.0 发布检查拒绝，DataFinalFixes 再切到 26；8 条原版编辑配方（1/2/3/4/17/34/59/65）同样落 26；`8214`/`8215` 仍为 `Type=1`。
+- `ElementFurnaceFeature` 注册公开 matcher：机器类型 26 接受 26，并按 `ElementFurnaceShowSmeltRecipes`（默认开）决定是否接受普通 `Smelt(1)`；`Injector` 在 Data 阶段提前写 2713 `assemblerRecipeType=26 / isAssembler=true`、2705 `21 / isAssembler=true`，供 0.3.0 `RecipeTypeRuntime.Apply` 重建机器类型表。`SmeltRecipeClassifier`/`RecipeCategoryLayout` 识别 26；物质重组炉保持 21。
+- 兼容性：配方 ID、数据文件与存档结构不变；2713 的 14 条专属配方清单不变；旧存档无需迁移（旧 `.dspcore` 档实机加载受其它未迁移 MOD 原型快照限制，见基线 §6）。
+
+### 界面（质量驱动器）
+
+- `MassDriverPanel` 重写为 0.3.0 公开 UI：`Ui.FlatButton`、链式 `GridDsl`（`.At/.Span/.Name`）、`GridDsl.ComboBoxNode(fontSize).OnBuilt(...)`、`UiComboBox.WithItems/WithIndex/OnSelChanged`；窗口改用 `Plugin.Mod.CreateWindow<MassDriverPanel>(name, title)`。
+- 0.3.0 收回 `UiTextTone/UiTextStyle/UiPageLayout/UiRoundedSpriteFactory/UiWindowManager`，改用 MOD 自带 `FeTextTone/FeUiText/FeRoundedSprite/FeRect`；`MassDriverUiModel` 色调字段由 `UiTextTone` 改为 `FeTextTone`。
+- 装填货物选择器由 `DSPCore.Pickers.OpenItem` 改为 `Plugin.Mod.PickItem().Position(...).Filter(...).OnSelected(...).Open()`。
+
+### 存档 / 旧版保存兼容
+
+- 配方、物品、科技运行期 ID 不变（`ProtoStableId` 以 `def.Id` 为 preferredId，启动校验实际 ID）；存档不写入页签编号或 `GridIndex`。
+- `GridIndex` 仍由运行期 `TabSlot` 生成，不固化进存档或静态表；页签本地 Id 变更只影响页签身份，不影响原型 ID。
+- 本轮未改玩法数据（仅 8216 Time）；编辑器载体现只回放数值/科技位置，不再用旧 GridIndex 覆盖布局；旧 `editor-config.json` 中的页签/页号配置不再对应 0.3.0 动态页签（编辑器交互兼容性待确认）。
+
+### 构建与验证状态
+
+- 构建：Release，**0 警告 / 0 错误**；DLL **1,018,880 B**，SHA256 `B52F50E7CCD1360A56562C1CF3ACBC52B1B5F7B97EB6D7EE7ED80B210801D8A7`（FileVersion 0.15.0.0；`bin\Release`，2026-12-28 00:34:50）；游戏目录部署 DLL 哈希相同。
+- 运行期验证（最终构建，2026-12-28 00:37 日志 + DevConsole + 截图）：加载 DSPCore 0.3.0 + Mechanical Dawn 0.15.0，`TESTMD` 读档成功；五页签 TabSlot=4/5/6/7/8；落格校验 PASS（物品 81/81、启用配方 142/142；Items 32 / Buildings 15 / Smelt 72 / Chemical 23；越界/页签错配/涉及本 MOD 重复均 0）；`proto.gridIndex.duplicate` / `tabMissing` 0 条；本地化配对告警 0 条；2713 类型 26、Type=26 专属配方 14 条；合成器 4 页签、`uitab 3` 切页、`jumptest 8163` 跳转选中 PASS；2713 `pickeropen 26` 选择器返回 14 条候选；物品筛选器「机械黎明」页签可见；质量驱动器 0.3.0 面板创建/打开成功（built=True active=True 580x414）。证据：`DSP-runtime-debug\logs\LogOutput-20261228_003702-ready-pid27348.log` 与 `DSPMechanicalDawn\_analysis\round-150\`（日志副本、截图、devout/recipepages/gridindex 报告）。**未完成**：旧 `.dspcore` 存档含其它未迁移 MOD 原型快照（DSPCore 拒载，待那些 MOD 迁移后复验）；未生成 `dist` 0.15.0 打包产物。
+
+---
+
 ## 0.9.0（2026-12-10）〔引力弹弓 + 无人机采矿基站修复〕
 
 ### 新增：引力弹弓（建筑 2715 / 配方 8219 / 科技 1984）
@@ -777,10 +828,6 @@ recipeIconIndex[recipe.ID] = ...;     // ← 按配方 ID 直接下标
 - 2713 元素熔炉（4× 速度 / 14 条专属）、2710 黎明引擎（燃料档位）、2711 黎明之光（10× 输出 / 极点限制雏形）。
 - 2701–2706 建筑与配方入口；2705 物质重组炉转化机；2706 质量驱动器 M0 形态。
 - 遗迹注入（2713 / 6007）与存档标志位；1976 手搓链路。
-
-
-
-
 
 
 

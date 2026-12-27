@@ -1,0 +1,37 @@
+[Info   :Mechanical Dawn] [DSPCore/Injector] DSPCore 本地化注册完成：614/614 键（zh-CN / en-US；默认回退 zh-CN）
+[Info   :Mechanical Dawn] [DSPCore/Injector] 原版名词条已登记 DSPCore 本地化：7 条
+[Info   :Mechanical Dawn] [RecipeTabs] 页签/页码文案本地化已注册（zh-CN / en-US；其它语言由 DSPCore 回退）
+[Info   :Mechanical Dawn] [RecipeTabs] DSPCore RegisterTab 注册完成（返回值均为 TabSlot）：mechdawn.recipe.smelt=slot 4（熔炼） / mechdawn.recipe.chemical=slot 5（化工） / mechdawn.recipe.items=slot 6（配方·机械物品） / mechdawn.recipe.buildings=slot 7（配方·机械建筑） / mechdawn.item-picker.items=slot 8（物品筛选器）
+[Info   :Mechanical Dawn] [RecipeTabs] 已加载（DSPCore 原生页签）：Enabled=True 熔炼="熔炼" 化工="化工" Registered=True
+[Info   :Mechanical Dawn] [元素熔炉] 已向 DSPCore 注册机器类型26的公开 matcher（旧式独立枚举槽；旧数据标记20已由框架保留）：接受专属Type26 + 普通Smelt(1)。
+[Info   :Mechanical Dawn] [元素熔炉] 特性已挂载：2713 接受 Type=26 专属配方；工作速度 4×（assemblerSpeed=40000）；物理接口 2 个（slotPoses，1 进 1 出）；输入缓冲每类 100；输出缓冲走 Smelt 上限分支。
+[Info   :Mechanical Dawn] [RecipeTabs] 已绑定 4 个 DSPCore RegisterTab 返回的 TabSlot：mechdawn.recipe.items=slot 6 / mechdawn.recipe.buildings=slot 7 / mechdawn.recipe.smelt=slot 4 / mechdawn.recipe.chemical=slot 5；物品筛选器专用 mechdawn.item-picker.items=slot 8 在合成器隐藏。按钮=dspcore-tab-market:slot=3:active=True, dspcore-tab-mechdawn.recipe.smelt:slot=4:active=True, dspcore-tab-mechdawn.recipe.chemical:slot=5:active=True, dspcore-tab-mechdawn.recipe.items:slot=6:active=True, dspcore-tab-mechdawn.recipe.buildings:slot=7:active=True, dspcore-tab-mechdawn.item-picker.items:slot=8:active=False
+[Info   :Mechanical Dawn] [DSPCore/Injector] 材料注册完成：70/70
+[Info   :Mechanical Dawn] [DSPCore/Injector] 建筑 2715 共享原版模型 72（源物品 2311；DSPCore CloneItem，无新模型 ID）
+[Info   :Mechanical Dawn] [DSPCore/Injector] 建筑注册完成：11/11（DSPCore CloneBuilding 深克隆模型；2715 共享原版模型 72；旧档兼容壳 4 个）
+[Info   :Mechanical Dawn] [DSPCore/Injector] 配方注册完成：新增 147/147（DSPCore 原生多产物/宽输入投影；本 MOD 不再依赖 DSP-RecipeSlots）
+[Info   :Mechanical Dawn] [DSPCore/Injector] 科技注册完成：44/44
+[Info   :Mechanical Dawn] [DSPCore/Injector] 原版配方编辑完成：12/12
+[Info   :Mechanical Dawn] [DSPCore/Injector] 原版高效配方停用完成：5/5
+[Info   :Mechanical Dawn] [DSPCore/Injector] 被取代的 MOD 配方停用完成：4/4
+[Info   :Mechanical Dawn] [DSPCore/Injector] 磁线圈工业改到 1981 完成：从原版科技移除 9 条、向 1981 补 0 条
+[Info   :Mechanical Dawn] [DSPCore/Injector] [解锁闭环] 从科技解锁列表移除已停用配方 5 处
+[Info   :Mechanical Dawn] [DSPCore/Injector] [解锁闭环] 配方→科技 UnlockRecipes 补入 10 条
+[Info   :Mechanical Dawn] [DSPCore/Injector] [Editor/DSPCore] GeneratedEditorOverrides 应用：recipes=10 skip=0（GeneratedAt=2026-12-18T12:59:44+08:00）
+[Info   :Mechanical Dawn] [DSPCore/Injector] 加载完成自检：LDB items=259 recipes=311 techs=360 models=695；缺失物品 0 / 缺失配方 0 / 缺失科技 0；建筑 11（兼容壳 4，兼容壳可建造 0）
+[Info   :Mechanical Dawn] [DSPCore/Injector] DSPCore DataFinalFixes 完成；随后由 DSPCore 重建派生缓存，再进入 DataPostLoad 执行依赖 prefabDesc 的玩法收尾。
+[Info   :Mechanical Dawn] [DSPCore/Injector] 建筑配方类型（DSPCore 重建后）：2705=21（2701–2704 兼容壳不分配；2713 由元素熔炉特性接管）
+[Info   :Mechanical Dawn] [RecipeTabs] DSPCore TabSlot 实际布局（非类型推断）：
+[Info   :Mechanical Dawn] [元素熔炉] 2713 物理接口 slotPoses：12 个 → 2 个（1 进 1 出，设计 §10.5；来源：从克隆源挑朝向相反的两点）
+[Info   :Mechanical Dawn] [元素熔炉] 已配置 2713：assemblerRecipeType=26（旧式独立枚举槽 26；数据标记 20 由框架保留）、isAssembler=True、assemblerSpeed=40000（4×）、slotPoses=2。来源：OnLoadingFinished
+[Info   :Mechanical Dawn] [元素熔炉] 配置快照（OnLoadingFinished）：item=2713 model=708 buildIndex=0 assemblerRecipeType=26 isAssembler=True assemblerSpeed=40000 slotPoses=2
+[Info   :Mechanical Dawn] [元素熔炉] 接口快照（OnLoadingFinished）：slotPoses[0]=(1,-0.01,-1) 朝向(1,-0.01,0)；slotPoses[1]=(-1,-0.01,1) 朝向(-1,-0.01,0)（共 2 个，设计 §10.5 要求 2 个 = 1 进 1 出）
+[Info   :Mechanical Dawn] [元素熔炉] 星球级观测：当前无本地星球（主菜单/加载中），产能修正 1×（设计未定义星球级数值）
+[Info   :Mechanical Dawn] [元素熔炉] 专属配方核查通过：LDB 中 Type=26 配方共 14 条 [1, 2, 3, 4, 17, 34, 59, 65, 8163, 8164, 8174, 8175, 8176, 8177]；2713 专属 14 条全部就位。
+[Info   :Mechanical Dawn] [元素熔炉] 配方分页核查通过：14/14 专属配方均为 Type=26 且 GridIndex>=1101（0.4.0 起页②按类型填充，不再要求 2xxx）⇒ 页①Smelt / 页②专属 成立。
+[Info   :Mechanical Dawn] [DSPCore/Injector] [幽灵清理] maincraft 重指 3 条、置空 0 条
+[Info   :Mechanical Dawn] [DSPCore/Injector] DSPCore 图标自检 PASS：物品 81/81、科技 44/44 均为独立自定义 PNG 精灵；LDB 最终精灵名 item_* 物品 83 个（含原版复用位）、tech_* 科技 44 个。
+[Info   :Mechanical Dawn] [DSPCore/Injector] DSPCore DataPostLoad 完成：特性收尾、科技关系、图标与 maincraft 已全部落地。
+[Info   :Mechanical Dawn] [ItemPicker] 已绑定 DSPCore RegisterTab 返回 TabSlot「mechdawn.item-picker.items」=slot 8，筛选界面可看到 81 件 MOD 物品；按钮=dspcore-tab-market:slot=3:active=True, dspcore-tab-mechdawn.recipe.smelt:slot=4:active=False, dspcore-tab-mechdawn.recipe.chemical:slot=5:active=False, dspcore-tab-mechdawn.recipe.items:slot=6:active=False, dspcore-tab-mechdawn.recipe.buildings:slot=7:active=False, dspcore-tab-mechdawn.item-picker.items:slot=8:active=True
+[Info   :Mechanical Dawn] [元素熔炉] 2713 选择器打开（统一自定义页签按 DSPCore 0.3.0 动态 GridIndex 展示；专属类型槽 26）
+[Info   :Mechanical Dawn] [元素熔炉] 2713 配方选择器打开：filter 保持 26；由 DSPCore 原生 TabSlot 选择器展示 = 普通 Smelt(1) + Type26 专属 + 14 条 Type=26 专属。

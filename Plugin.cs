@@ -12,8 +12,8 @@ using UnityEngine;
 namespace DSPMechDawn
 {
     /// <summary>
-    /// 机械黎明 0.14.1 · DSPCore 0.2.0 原生版。
-    /// DSPCore 是数据/本地化/图标/存档/配置的底层框架；其 0.2.0 发行版自身运行在固定
+    /// 机械黎明 0.15.0 · DSPCore 0.3.0 原生版。
+    /// DSPCore 是数据/本地化/图标/存档/配置的底层框架；其 0.3.0 发行版自身运行在固定
     /// BepInEx 5.4.17 上，因此这里只保留 DSPCore 所要求的插件宿主入口，不再依赖 CommonAPI / LDBTool / RecipeSlots。
     /// </summary>
     [BepInPlugin(MechDawnConst.Guid, MechDawnConst.Name, MechDawnConst.Version)]
@@ -37,6 +37,7 @@ namespace DSPMechDawn
             {
                 Mod = DspCore.Bind(this);
                 ResourcesRoot = Mod.RootPath;
+                Mod.Localization.SetDefaultLanguage("zh-CN");
             }
             catch (Exception ex)
             {
@@ -50,8 +51,8 @@ namespace DSPMechDawn
                 MechDawnConst.Name, MechDawnConst.Version, DspCore.Version, ResourcesRoot));
 
             // ---- DSPCore 本地化：显示名与全部生成文案 ----
-            Mod.Resources.Text("MechDawn.DisplayName", "zh-CN", "机械黎明");
-            Mod.Resources.Text("MechDawn.DisplayName", "en-US", "Mechanical Dawn");
+            Mod.Localization.SetText("MechDawn.DisplayName", "zh-CN", "机械黎明");
+            Mod.Localization.SetText("MechDawn.DisplayName", "en-US", "Mechanical Dawn");
             Mod.SetDisplayName("MechDawn.DisplayName");
             Injector.RegisterLocalization(Mod);
 
@@ -61,7 +62,7 @@ namespace DSPMechDawn
                 string iconDir = Path.Combine(ResourcesRoot, "Resources", "icons");
                 if (Directory.Exists(iconDir))
                 {
-                    Mod.MountIconDirectory(iconDir, "mechdawn/");
+                    Mod.Resources.MountIconDirectory(iconDir, "mechdawn/");
                     Log.LogInfo("[DSPCore/图标] 已挂载虚拟图标目录 Resources/icons → mechdawn/（DSPCore 自动按需管理图集）");
                 }
                 else
@@ -75,9 +76,21 @@ namespace DSPMechDawn
             }
 
             // ---- DSPCore 原型阶段：Data 注册、FinalFixes 旧数据改造/玩法收尾、PostLoad 图标落地 ----
-            Mod.Data(Injector.RegisterAll, priority: 0, purpose: "Mechanical Dawn items/buildings/recipes/techs");
-            Mod.DataFinalFixes(Injector.FinalizeData, priority: 0, purpose: "Mechanical Dawn vanilla edits, technology graph and features");
-            Mod.DataPostLoad(Injector.PostLoad, priority: 0, purpose: "Mechanical Dawn icon/maincraft post load");
+            Mod.Data(Injector.RegisterAll, o =>
+            {
+                o.Priority = 0;
+                o.Purpose = "Mechanical Dawn items/buildings/recipes/techs";
+            });
+            Mod.DataFinalFixes(Injector.FinalizeData, o =>
+            {
+                o.Priority = 0;
+                o.Purpose = "Mechanical Dawn vanilla edits, technology graph and features";
+            });
+            Mod.DataPostLoad(Injector.PostLoad, o =>
+            {
+                o.Priority = 0;
+                o.Purpose = "Mechanical Dawn icon/maincraft post load";
+            });
 
             // ---- 游戏底层玩法补丁仍由本程序集的自有 Harmony 补丁完成（DSPCore 不替代具体玩法补丁） ----
             try

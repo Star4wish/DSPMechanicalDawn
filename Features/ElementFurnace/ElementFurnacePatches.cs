@@ -124,22 +124,20 @@ namespace DSPMechDawn.Features.ElementFurnace
                         return;
                     }
 
-                    bool rewriteToSmelt = ElementFurnaceConfig.ShowSmeltRecipes;
-                    ElementFurnacePickerLayer.OnFurnacePickerOpening(rewriteToSmelt);
-                    if (rewriteToSmelt)
-                    {
-                        // 让原版用自己的等值过滤把「全部已解锁 Smelt 配方」铺满第 1 页（零反射）。
-                        _filter = (ERecipeType)ElementFurnaceConsts.SmeltRecipeType;
-                    }
+                    bool includeSmelt = ElementFurnaceConfig.ShowSmeltRecipes;
+                    ElementFurnacePickerLayer.OnFurnacePickerOpening(includeSmelt);
+                    // GridIndex 规范迁移：不再把 filter=20 改写成1。DSPCore 原生 UIRecipePicker 按实际 TabSlot 展示；
+                    // ElementFurnaceFeature 在启动时注册 matcher 使机器类型20接受普通 Smelt(1)，并精确接受 Type20 专属。
 
                     if (!_loggedPickerOpen && ElementFurnaceConfig.VerboseLog)
                     {
                         _loggedPickerOpen = true;
                         Plugin.Log.LogInfo(string.Format(
-                            "[元素熔炉] 2713 配方选择器打开：filter={0} → {1}；0.5.0 起统一由 `RecipePicker` 接管为单页签「熔炼」= "
-                            + "Type1（全部冶炼）+ {2} 条 Type={3} 专属（页②补位逻辑已停用）。",
+                        "[元素熔炉] 2713 配方选择器打开：filter 保持 {0}；由 DSPCore 原生 TabSlot 选择器展示 = "
+                            + "{1} + {2} 条 Type={3} 专属。",
                             originalFilter,
-                            rewriteToSmelt ? "Smelt(1)" : "20（ShowSmeltRecipes=false，仅专属层）",
+                            includeSmelt ? "普通 Smelt(1) + Type" + ElementFurnaceConsts.CustomRecipeType + " 专属"
+                                : "仅 Type" + ElementFurnaceConsts.CustomRecipeType + " 专属（ShowSmeltRecipes=false）",
                             ElementFurnaceConsts.SpecExclusiveRecipeIds.Length,
                             ElementFurnaceConsts.CustomRecipeType));
                     }

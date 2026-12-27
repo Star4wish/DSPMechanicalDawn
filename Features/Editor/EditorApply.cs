@@ -7,8 +7,9 @@ using UnityEngine;
 namespace DSPMechDawn.Features.Editor
 {
     /// <summary>
-    /// 把 editor-config.json 的应用到 LDB / UI：
-    /// 配方数值与 GridIndex、科技位置、建造栏 protos、筛选器 GridIndex、页签配置（暂存）。
+    /// 把旧 editor-config.json 的非布局字段应用到 LDB / UI：配方耗时/数量/手搓、科技位置、建造栏 protos。
+    /// 自 DSPCore GridIndex 规范迁移起，旧编辑器的 recipe.gridIndex / enabled=2 / itemGrid 一律不再写入原型；
+    /// 自定义布局只由启动时 TabSlot + row/index 在 Injector.DataFinalFixes 的 GridLayoutAllocator 生成。
     /// 启动期调用一次（Injector 后置编辑完成之后），运行期可用 eapply 强制重放。
     /// </summary>
     internal static class EditorApply
@@ -178,22 +179,13 @@ namespace DSPMechDawn.Features.Editor
                     {
                         Array.Copy(o.resultCounts, r.ResultCounts, o.resultCounts.Length);
                     }
-                    if (o.gridIndex > 0)
-                    {
-                        r.GridIndex = o.gridIndex;
-                    }
                     if (o.applyHandcraft == 1)
                     {
                         r.Handcraft = o.handcraft != 0;
                     }
-                    if (o.enabled == 2)
+                    if (o.gridIndex > 0 || o.enabled != 0)
                     {
-                        r.GridIndex = 0;
-                        r.Handcraft = false;
-                    }
-                    else if (o.enabled == 1 && r.GridIndex <= 0)
-                    {
-                        log.Append("\n  [warn] 配方 ").Append(o.id).Append(" enabled=1 但 gridIndex 未给出，保持原值");
+                        log.Append("\n  [ignored-layout] 配方 ").Append(o.id).Append(" 的旧 gridIndex/enabled 布局字段已忽略；布局归 DSPCore TabSlot。");
                     }
                     AppliedRecipes++;
                     if (EditorConfig.Verbose != null && EditorConfig.Verbose.Value)
@@ -311,55 +303,10 @@ namespace DSPMechDawn.Features.Editor
             {
                 return;
             }
-            for (int i = 0; i < list.Length; i++)
-            {
-                ItemGridDto o = list[i];
-                if (o == null || o.itemId <= 0)
-                {
-                    Skipped++;
-                    continue;
-                }
-                ItemProto item = LDB.items != null ? LDB.items.Select(o.itemId) : null;
-                if (item == null)
-                {
-                    Skipped++;
-                    log.Append("\n  [skip] 物品 ").Append(o.itemId).Append(" 不存在");
-                    continue;
-                }
-                if (o.visible == 0)
-                {
-                    item.GridIndex = 0;
-                    AppliedItemGrid++;
-                    continue;
-                }
-                if (o.page < 0 || o.row < 0 || o.row >= 8 || o.col < 0 || o.col >= 14)
-                {
-                    Skipped++;
-                    log.Append("\n  [skip] 筛选器格位越界：item=").Append(o.itemId)
-                       .Append(" page=").Append(o.page).Append(" row=").Append(o.row).Append(" col=").Append(o.col);
-                    continue;
-                }
-                item.GridIndex = o.page * 1000 + (o.row + 1) * 100 + (o.col + 1);
-                AppliedItemGrid++;
-            }
-            // 尝试刷新选择器（UI 未创建时无副作用）
-            try
-            {
-                UIItemPicker picker = UIRoot.instance != null && UIRoot.instance.uiGame != null
-                    ? UIRoot.instance.uiGame.itemPicker : null;
-                if (picker != null)
-                {
-                    MethodInfo refresh = typeof(UIItemPicker).GetMethod("RefreshIcons",
-                        BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
-                    if (refresh != null)
-                    {
-                        refresh.Invoke(picker, null);
-                    }
-                }
-            }
-            catch
-            {
-            }
+            // 旧 itemGrid 保存的是 page/row/col 裸页号；会覆盖 ItemPickerTab 的 TabSlot 派生结果，整体停用。
+            Skipped += list.Length;
+            AppliedItemGrid = 0;
+            log.Append("\n  [ignored-layout] itemGrid=").Append(list.Length).Append(" 条已忽略：物品布局归 mechdawn:item-picker.items TabSlot。");
         }
     }
 }
