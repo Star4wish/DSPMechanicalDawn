@@ -1,0 +1,49 @@
+# 0.16.0 发布态（关闭调试输出）无调试启动自检证据
+
+- 日期：2026-12-28（启动日志 09:43:36 / 09:43:52，进程 pid 26720；检查时游戏已关闭、无进程）
+- 目标 DLL（最终）：`DSPMechanicalDawn\bin\Release\DSP-MechDawn.dll`
+  - 大小 **1,209,856 B**
+  - SHA256 `08AE94ED679517327DC80A264C6E947059D5337604B818C7C8A87C2A9D82B764`
+  - FileVersion **0.16.0.0**；构建时间 2026-12-28 09:41:38（`_tooling\mechdawn-build.ps1 -Tag lead-nodebug`，0 警告 0 错误）
+- 部署：`C:\Games\Steam\steamapps\common\Dyson Sphere Program\BepInEx\plugins\DSP-MechDawn\DSP-MechDawn.dll`
+  - 同大小同哈希（1,209,856 B / `08AE94ED…B764`，本代理复核）；`manifest.json` version=0.16.0
+- 启动场景：主菜单启动（未进入存档；未执行 Mechanical Dawn 的 Dev 命令）
+- 本机 cfg 最终值（`BepInEx\config\org.xcm.dsp.mechdawn.cfg`）：
+  - `[Dev]`：`EnableDevConsole=false`、`RunInBackground=false`、`AutoLoadSave=`（空）、`AutoTestScript=`（空）、`DevDir=`（空）、`VeinDiagFrame=false`、`VeinDiagLanguageProbe=false`
+  - `[Features]`：`Worldgen.Verbose=false`、`ElementFurnaceVerboseLog=false`、`ElementFurnacePlanetWideDiagnostics=false`、`MaterialReformerVerboseLog=false`、`LogisticsPanelVerbose=false`、`Relic.Verbose=false`、`SlingshotPowerGW=0.8`
+  - `[Editor]`：`Verbose=false`
+- 日志来源：
+  - `C:\WorkWork\DSP MOD\DSP-runtime-debug\logs\LogOutput-20261228_094352-final-pid26720.log`（54,592 B，411 行，09:43:49）
+  - `C:\WorkWork\DSP MOD\DSP-runtime-debug\logs\LogOutput-20261228_094336-ready-pid26720.log`（52,958 B，399 行，09:43:35）
+
+## 关键行（两份日志相同，行号来自 094352-final / 094336-ready）
+
+```
+160: [Info   :   BepInEx] Loading [Mechanical Dawn 0.16.0]
+161: [Info   :Mechanical Dawn] Mechanical Dawn 0.16.0 loading on DSPCore 0.3.0... | 路径=C:/Games/Steam/steamapps/common/Dyson Sphere Program/BepInEx/plugins/DSP-MechDawn
+162: [Info   :Mechanical Dawn] [DSPCore/Injector] DSPCore 本地化注册完成：732/732 键（zh-CN / en-US；默认回退 zh-CN）
+165: [Info   :Mechanical Dawn] [DSPCore/矩阵] 6011 化工矩阵已登记：矩阵槽 6，矩阵总数 7。
+178: [Info   :Mechanical Dawn] [Worldgen] 安装中：Table=Full（14 组 / 112 细胞，总储量 806,800（…））Mode=Replace Verbose=False
+196: [Info   :Mechanical Dawn] [Slingshot] 配置: Enabled=True Speed=4AU/s(160000u/s) Charge=3s Trigger=3m EnergyInjection=True CruiseInvincible=True PowerGW=0.8 ArriveThreshold=8000u
+213: [Info   :Mechanical Dawn] [Relic] 安装中：EnableRelic=True HubIntegration=True Verbose=False | 前置：MolecularHub=无 QualitySystem=有(0.21.0) StockExchange=有(0.3.0) Nebula=有 | LDB:6007=无 1993=无
+222: [Info   :Mechanical Dawn] [RecipeTabs] DSPCore RegisterTab 注册完成（返回值均为 TabSlot）：mechdawn.recipe.smelt=slot 4（熔炼） / mechdawn.recipe.chemical=slot 5（化工） / mechdawn.recipe.items=slot 6（配方·机械物品） / mechdawn.recipe.buildings=slot 7（配方·机械建筑） / mechdawn.item-picker.items=slot 8（物品筛选器）
+232: [Info   :Mechanical Dawn] [MaterialReformer] 功耗规则（v3.0 §2.6，线性）：运行功耗 = 基础 20 MW × 有效速度倍率（…）；每 tick 写入实体 PowerConsumerComponent.workEnergyPerTick（基础 333333 J/tick）…；待机保持 33333 J/tick（2 MW）不缩放。
+256: [Info   :Mechanical Dawn] [元素熔炉] 特性已挂载：2713 接受 Type=26 专属配方；工作速度 4×（assemblerSpeed=40000）…工作功耗 5.4 MW（workEnergyPerTick=90000）/ 待机 240 kW（idleEnergyPerTick=4000，方案 §2.6）。
+```
+
+## 检查结果
+
+| 检查项 | 结果 | 说明 |
+|---|---|---|
+| 加载 `Mechanical Dawn 0.16.0` + DSPCore 0.3.0 | **PASS** | 两份日志第 49/160/161 行 |
+| 6011 矩阵登记（槽 6 / 总数 7） | **PASS** | 两份日志第 165 行 |
+| 无 Mechanical Dawn `[Error]` | **PASS** | MD 错误计数 0；全日志 3 条 `[Error  :` 严重级日志均为外部（BuildBarTool 缺依赖 1 条、Icarus II sidecar EPERM 2 条），与 MD 无关；另有 `Loading [ErrorAnalyzer 1.3.3]` 为模块名，不是错误 |
+| 无 Mechanical Dawn `[Dev]` 命令通道 / 后台保活日志 | **PASS** | MD 侧 `[Dev]` 行 0 条；无「命令通道目录」「已开启后台运行」行。全日志仅有的 3 条 `[Dev]` 行（293/306/307）属于其它 MOD `DispenserEverywhere`，非 Mechanical Dawn |
+| 启动后未创建 `_dev` | **PASS** | `Test-Path <BepInEx\plugins\DSP-MechDawn>\_dev` = False；插件目录只有 `DSP-MechDawn.dll`、`manifest.json`、`icon.png`、`Resources\icons`（128 张）；未生成 `gridindex-runtime-report*`。注：`BepInEx\config\DSP-RecipeEditor\_dev` 与 `BepInEx\config\MechDawn\editor\_dev` 为 2026-12-06/07 的编辑器旧目录，与插件 `_dev` 无关 |
+| 无调试输出（cfg 已关闭） | **PASS** | 启动日志 `Worldgen … Verbose=False`、`Relic … Verbose=False`，无 MD `[Dev]` 行；cfg 值见上 |
+
+## 注册 / 落格计数说明（诚实记录）
+
+- 本轮为**主菜单启动自检**，未进入存档，因此日志**没有**打印 `材料注册完成 / 建筑注册完成 / 配方注册完成 / 科技注册完成 / 原版配方编辑完成 / NonProductive / 图标自检 / [DSPCore/GridIndex] 最终落格校验 / 加载完成自检` 等行（这些由 `OnLoadingFinished` 在载入存档阶段输出）。两份日志中可核对的注册类输出只有：本地化注册 732/732（162 行）、矩阵登记（165 行）、RegisterTab 5 页签槽 4/5/6/7/8（222 行）。
+- 完整的注册/落格计数以两轮实机复验为准（见同目录 `live-retest-report.md` / `live-round1-report.md`）：材料 81/81、建筑 11/11、新增配方 180/180、科技 49/49、原版配方编辑 19/19、NonProductive 10/10、图标自检物品 81/81 与科技 44/44（缺图 16 沿用原版）、最终落格 物品 92/92 / 启用配方 175/175（Items 35 / Buildings 15 / Smelt 71 / Chemical 54）。
+- 其中聚焦复验（08:50–09:22）使用的 DLL 为 **1,209,344 B / SHA256 `10B4EF72…D7E29`**，当时是最终构建、现已被本次「关闭调试输出」构建（1,209,856 B / `08AE94ED…B764`）取代，属**中间构建**。发布态最终 DLL（08AE94ED…）仅完成上述无调试主菜单启动自检，未重跑读档实机；两构建源码差异仅为调试输出默认开关与 `_dev` 写入条件，数据/逻辑/文案一致。

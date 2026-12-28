@@ -135,8 +135,11 @@ namespace DSPMechDawn
             lastReport = report.ToString() + summary;
             try
             {
-                Directory.CreateDirectory(DevConsole.DevDir);
-                File.WriteAllText(Path.Combine(DevConsole.DevDir, "gridindex-runtime-report.txt"), lastReport, new UTF8Encoding(false));
+                if (DevConsole.Enabled)
+                {
+                    Directory.CreateDirectory(DevConsole.DevDir);
+                    File.WriteAllText(Path.Combine(DevConsole.DevDir, "gridindex-runtime-report.txt"), lastReport, new UTF8Encoding(false));
+                }
             }
             catch (Exception ex)
             {

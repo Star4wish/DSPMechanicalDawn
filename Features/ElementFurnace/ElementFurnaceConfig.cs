@@ -10,8 +10,8 @@ namespace DSPMechDawn.Features.ElementFurnace
         /// <summary>工作速度倍率（写进 prefabDesc.assemblerSpeed = 10000 * 倍率）。规格 §1.5 建议 4×。</summary>
         internal static int SpeedMultiplier = 4;
 
-        /// <summary>是否输出详细诊断日志（配方清单、选择器入口等）。</summary>
-        internal static bool VerboseLog = true;
+        /// <summary>是否输出详细诊断日志（配方清单、选择器入口等）。发布默认 false。</summary>
+        internal static bool VerboseLog = false;
 
         /// <summary>是否在 2713 的配方选择器里显示「全部已解锁的 Smelt 配方」（规格 §1.4 两层白名单的冶炼层）。</summary>
         internal static bool ShowSmeltRecipes = true;
@@ -20,7 +20,7 @@ namespace DSPMechDawn.Features.ElementFurnace
         /// 星球级观测日志：打开 2713 配方选择器时，每星球打印一次「本星球已建 2713 数量 + 星球级产能修正 1×」。
         /// 只读、不改任何玩法数值（设计文档 §10.3 未定义星球级倍率，详见 ElementFurnacePlanetWide 类注释）。
         /// </summary>
-        internal static bool PlanetWideDiagnostics = true;
+        internal static bool PlanetWideDiagnostics = false;
 
         /// <summary>
         /// 是否把 2713 的物理接口收敛到 2 个（§10.5「slotPoses = 2，1 进 1 出」）。
@@ -55,12 +55,12 @@ namespace DSPMechDawn.Features.ElementFurnace
                 "启用 2713 元素熔炉特性（让 2713 接受 Type=26 专属配方并显示配方选择器）。").Value;
             SpeedMultiplier = config.Bind("Features", "ElementFurnaceSpeedMultiplier", 4,
                 "2713 工作速度倍率（1 = 与克隆基准同速；4 = 规格 §1.5 的 4×，写 prefabDesc.assemblerSpeed = 10000×倍率）。").Value;
-            VerboseLog = config.Bind("Features", "ElementFurnaceVerboseLog", true,
-                "输出 2713 元素熔炉的详细诊断日志（配方清单 / 选择器入口 / 配方选择）。").Value;
+            VerboseLog = config.Bind("Features", "ElementFurnaceVerboseLog", false,
+                "输出 2713 元素熔炉的详细诊断日志（配方清单 / 选择器入口 / 配方选择）。开发诊断用，发布默认 false。").Value;
             ShowSmeltRecipes = config.Bind("Features", "ElementFurnaceShowSmeltRecipes", true,
                 "2713 的配方选择器第 1 页是否显示全部已解锁的 Smelt 冶炼配方（规格 §1.4 两层白名单的冶炼层）。").Value;
-            PlanetWideDiagnostics = config.Bind("Features", "ElementFurnacePlanetWideDiagnostics", true,
-                "打开 2713 配方选择器时打印一次星球级观测日志（本星球已建数量；星球级产能修正恒为 1×，设计文档未定义该数值）。").Value;
+            PlanetWideDiagnostics = config.Bind("Features", "ElementFurnacePlanetWideDiagnostics", false,
+                "打开 2713 配方选择器时打印一次星球级观测日志（本星球已建数量；星球级产能修正恒为 1×，设计文档未定义该数值）。开发诊断用，发布默认 false。").Value;
 
             TwoSlotInterface = config.Bind("Features", "ElementFurnaceTwoSlotInterface", true,
                 "把 2713 的物理接口收敛到 2 个（设计 §10.5「1 进 1 出」；关闭则保持克隆源 2315 位面熔炉的接口数）。").Value;

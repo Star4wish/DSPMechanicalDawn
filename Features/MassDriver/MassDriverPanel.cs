@@ -91,7 +91,7 @@ namespace DSPMechDawn.Features.MassDriver
             base._OnCreate();
             RectTransform root = GetComponent<RectTransform>();
             root.sizeDelta = new Vector2(PanelWidth, PanelHeight);
-            SetTitle("质量驱动器 · 物流调度");
+            SetTitle(UiText.T("质量驱动器 · 物流调度", "Mass Driver · Logistics Dispatch"));
             StyleNativeTitle();
             AddOpaqueBackdrop();
             BuildLayout();
@@ -170,20 +170,20 @@ namespace DSPMechDawn.Features.MassDriver
                 columnGap: 12f,
                 children:
                 [
-                    LabelNode("目标星系", "md-star-label").At(0, 0),
+                    LabelNode(UiText.T("目标星系", "Target system"), "md-star-label").At(0, 0),
                     GridDsl.Node(build: (wnd, cell) =>
                     {
                         PaintRounded(cell.gameObject, FieldFill, true);
-                        _starValue = CreateText(cell, "（读取中）", 15, FeTextTone.Body, TextAnchor.MiddleLeft,
+                        _starValue = CreateText(cell, UiText.T("（读取中）", "(loading)"), 15, FeTextTone.Body, TextAnchor.MiddleLeft,
                             14f, 0f, Math.Max(80f, cell.sizeDelta.x - 28f), cell.sizeDelta.y, "md-star-value", false);
                     }).At(0, 1).Name("md-star-field"),
-                    LabelNode("目标行星", "md-planet-label").At(1, 0),
+                    LabelNode(UiText.T("目标行星", "Target planet"), "md-planet-label").At(1, 0),
                     GridDsl.ComboBoxNode(fontSize: 15).OnBuilt(combo =>
                     {
                         _planetCombo = combo;
                         if (combo != null) combo.OnSelChanged += HandlePlanetComboChanged;
                     }).At(1, 1).Name("md-planet-combo"),
-                    LabelNode("目标物流塔", "md-station-label").At(2, 0),
+                    LabelNode(UiText.T("目标物流塔", "Target station"), "md-station-label").At(2, 0),
                     GridDsl.ComboBoxNode(fontSize: 15).OnBuilt(combo =>
                     {
                         _stationCombo = combo;
@@ -191,7 +191,7 @@ namespace DSPMechDawn.Features.MassDriver
                     }).At(2, 1).Name("md-station-combo"),
                     GridDsl.Node(build: BuildActions).At(3, 0).Span(1, 2).Name("md-actions"),
                     GridDsl.Node(build: BuildStatusCard).At(4, 0).Span(1, 2).Name("md-status-card"),
-                    LabelNode("供电", "md-power-label").At(5, 0),
+                    LabelNode(UiText.T("供电", "Power"), "md-power-label").At(5, 0),
                     GridDsl.TextNode("—", 15, FeUiText.Resolve(FeTextTone.Body), TextAnchor.MiddleLeft)
                         .OnBuilt(text =>
                         {
@@ -238,7 +238,7 @@ namespace DSPMechDawn.Features.MassDriver
                 _loadImage = StyleRoundedButton(_loadButton, GoldButtonFill, FeTextTone.Gold, 17, true);
             }
 
-            _returnButton = Ui.FlatButton(cell, width - returnWidth, height * 0.5f, "全部取回",
+            _returnButton = Ui.FlatButton(cell, width - returnWidth, height * 0.5f, UiText.T("全部取回", "Return all"),
                 () => ReturnCargoRequested?.Invoke(), 15, "md-return-button");
             if (_returnButton != null)
             {
@@ -312,7 +312,13 @@ namespace DSPMechDawn.Features.MassDriver
         private void BuildStatusCard(UiWindow wnd, RectTransform cell)
         {
             PaintRounded(cell.gameObject, CardFill, true);
-            string[] labels = ["阶段", "目标", "货物", "提示"];
+            string[] labels =
+            [
+                UiText.T("阶段", "Phase"),
+                UiText.T("目标", "Target"),
+                UiText.T("货物", "Cargo"),
+                UiText.T("提示", "Hint")
+            ];
             float width = cell.sizeDelta.x;
             float height = cell.sizeDelta.y;
             for (int i = 0; i < labels.Length; i++)
@@ -417,7 +423,8 @@ namespace DSPMechDawn.Features.MassDriver
             if (_hintValue != null && !string.Equals(_hintValue.text, model.HintText, StringComparison.Ordinal))
                 _hintValue.text = model.HintText ?? string.Empty;
             SetButtonState(_loadButton, _loadImage, GoldButtonFill, FeTextTone.Gold, model.LoadButtonText, model.CanLoad, ref _loadEnabled);
-            SetButtonState(_returnButton, _returnImage, SecondaryButtonFill, FeTextTone.Body, "全部取回", model.CanReturn, ref _returnEnabled);
+            SetButtonState(_returnButton, _returnImage, SecondaryButtonFill, FeTextTone.Body,
+                UiText.T("全部取回", "Return all"), model.CanReturn, ref _returnEnabled);
         }
 
         private static void SetToneText(Text text, string value, FeTextTone tone, ref FeTextTone currentTone)

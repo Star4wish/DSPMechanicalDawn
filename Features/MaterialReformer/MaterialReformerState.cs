@@ -198,6 +198,33 @@ namespace DSPMechDawn.Features.MaterialReformer
             }
             return false;
         }
+
+        /// <summary>
+        /// 与 <see cref="TryTakeConvertible"/> 相同的确定性顺序（可转化物品里 ID 最小者），但只读取不消耗、
+        /// 也不分配 List（字典枚举器是值类型）。功耗缩放用它取“当前正在处理的原料”的增产剂等级，
+        /// 保证与生产循环实际加速倍数一致。
+        /// </summary>
+        internal int PeekNextConvertibleInputId()
+        {
+            int best = 0;
+            foreach (KeyValuePair<int, int> kv in Input)
+            {
+                if (kv.Value <= 0)
+                {
+                    continue;
+                }
+                int nextId;
+                if (!MaterialReformerMapping.CanConvert(kv.Key, out nextId))
+                {
+                    continue;
+                }
+                if (best == 0 || kv.Key < best)
+                {
+                    best = kv.Key;
+                }
+            }
+            return best;
+        }
     }
 
     /// <summary>一个星球工厂（FactorySystem）下所有 2705 状态的容器。</summary>

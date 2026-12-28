@@ -1,5 +1,7 @@
 # 世界生成：稀有矿只在「地中海类型」星球生成（§6.2 / §22.8 ⑦ / E.1 v1.8⑤、v1.11①）
 
+> **2026-12-28 后续变更**：`RareVeinPolicy.FilterRaw` 已扩展为“稀有矿过滤 + v3.0 §1.2 按行星 id 禁产表 + 出生恒星系钛兜底”（签名改为 `FilterRaw(raw, removeRare, planetBans, removeHomeTitanium)`），新增统计/日志/`veins` 自检；存档标记新增 `FlagBanTable=0x04`：§1.2 只在新宇宙与带该位的 v0.16 存档执行，0.15.0 旧 MOD 档（仅 `rareFilter`）读档只沿用本文的稀有矿过滤，旧档不追溯、重存不升级。详见 `IMPLEMENTATION-20261228-删矿表与母星系钛兜底.md`、`IMPLEMENTATION-读档重建.md` 与 `NOTES.md` §14。本文其余内容保留作 2026-11-10 稀有矿过滤的历史记录。
+
 > 实现日期：2026-11-10
 > 负责范围：`Features/Worldgen/`（本轮只改这个目录：`RareVeinPolicy.cs` 新增，`WorldgenFeature.cs` / `WorldgenPatches.cs` 修改，本文件新增）
 > 对应审计：`_analysis/audit-20261110/设计实现差距报告.md` §2.6 v1.8⑤、§5.7（P1）

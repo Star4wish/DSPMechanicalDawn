@@ -156,7 +156,7 @@ namespace DSPMechDawn.Features.Slingshot
 
         /// <summary>
         /// 炮口本地朝向：45° 仰角 + 目标行星方位（建筑本地 Y = 地表法线，与 2311 一致）。
-        /// 目标只在其他恒星系，方向投影到当地切平面后取方位角。
+        /// 目标可在同星系或其它恒星系，方向投影到当地切平面后取方位角（同星系近距同样适用）。
         /// </summary>
         private static bool TryGetAimLocalDir(PlanetFactory factory, SlingshotBuildingState st, out Vector3 localDir)
         {

@@ -7,8 +7,8 @@ namespace DSPMechDawn.Features.MaterialReformer
     {
         internal static bool Enabled = true;
 
-        /// <summary>是否输出详细诊断日志（映射表抽样、状态切换等）。</summary>
-        internal static bool VerboseLog = true;
+        /// <summary>是否输出详细诊断日志（映射表抽样、状态切换等）。发布默认 false。</summary>
+        internal static bool VerboseLog = false;
 
         /// <summary>输入缓冲容量覆盖（0 = 用 Consts.InputCapacity）。仅调试用。</summary>
         internal static int InputCapacityOverride;
@@ -51,8 +51,8 @@ namespace DSPMechDawn.Features.MaterialReformer
             }
             Enabled = config.Bind("Features", "EnableMaterialReformer", true,
                 "启用 2705 物质重组炉特性（不设配方，按物品 ID 后继映射表把物品 1:1 转化成下一个物品，每 8 件消耗 1 个黎明核心）。").Value;
-            VerboseLog = config.Bind("Features", "MaterialReformerVerboseLog", true,
-                "输出 2705 物质重组炉的详细诊断日志（映射表抽样 / 状态切换 / 存档侧表读写）。").Value;
+            VerboseLog = config.Bind("Features", "MaterialReformerVerboseLog", false,
+                "输出 2705 物质重组炉的详细诊断日志（映射表抽样 / 状态切换 / 存档侧表读写）。开发诊断用，发布默认 false。").Value;
             SelfHeal = config.Bind("Features", "MaterialReformerSelfHeal", true,
                 "每帧把 2705 的 assemblerRecipeType 校准回 21（自定义装配器类型）、并清掉可能被误设的配方。").Value;
             InputCapacityOverride = config.Bind("Features", "MaterialReformerInputCapacity", 0,

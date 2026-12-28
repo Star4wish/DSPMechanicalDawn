@@ -13,7 +13,7 @@ namespace DSPMechDawn
     /// DSPCore 0.3.0 原生内容注入层。
     ///
     /// 数据流：
-    ///   Awake: DspCore.Bind(this) → 注册本地化/图标目录 → mod.Data(...) / mod.DataFinalFixes(...) / mod.DataPostLoad(...)
+    ///   Awake: DspCore.Bind(this) → 注册本地化/图标目录 → mod.RegisterMatrix(6011) → mod.Data(...) / mod.DataFinalFixes(...) / mod.DataPostLoad(...)
     ///   VFPreload Prefix: DSPCore 按阶段调用 Data → 构建器注册物品/建筑/配方/科技（使用 preferredId 保持玩法代码使用的运行期 ID）
     ///   VFPreload Postfix: DSPCore 执行 DataFinalFixes → 本类完成原版编辑、停用、解锁闭环与各特性收尾 → DSPCore 统一重建派生缓存
     ///   DataPostLoad: DSPCore 重建完成后应用自定义图标、修复 maincraft 并启用无人值守自动读档。
@@ -24,6 +24,9 @@ namespace DSPMechDawn
     {
         private const string IconPrefix = "mechdawn/";
         private const string Tag = "[DSPCore/Injector]";
+        /// <summary>〔v3.0〕6011 化工矩阵：必须在 Plugin.Awake 中调用 mod.RegisterMatrix 登记（见 Plugin.Awake）。</summary>
+        internal const int ChemicalMatrixItemId = 6011;
+        private const int ChemicalMatrixSourceItemId = 6003;
         // DSPCore 0.3.0 RecipeProtoBuilder.MaxTimeSpend（int.MaxValue / 100000）；CreateRecipe 的秒数参数超限会抛异常。
         private const int MaxRecipeTicks = 21474;
 
@@ -37,6 +40,19 @@ namespace DSPMechDawn
         private static readonly int[] DisabledVanillaRecipes = new int[] { 32, 29, 35, 69, 100 };
         private static readonly int[] RetiredModRecipes = new int[] { 8002, 8035, 8037, 8042 };
         private static readonly int[] CoilIndustryRecipes = new int[] { 7, 8, 10, 12, 48, 56, 64, 105, 125 };
+        /// <summary>
+        /// 〔v3.0 防永动机铁律〕必须禁止增产额外产出的 10 条 MOD 配方；
+        /// 由 ApplyRecipeFlags 写入原版 RecipeProto.NonProductive（Preload 据此把 productive 置 false）。
+        /// </summary>
+        private static readonly int[] NonProductiveRecipes = new int[]
+        {
+            8029, 8032, 8033, // 钙原子 1:1 循环
+            8244, 8024,       // 硅氢氯化 ↔ 改良西门子法 6 HCl 闭环
+            8234,             // 迪肯法 4 HCl + O2 → 2 Cl2 氯再生闭环
+            8218, 8217,       // 铁泥浆 / 硅渣废料回收
+            8226,             // SOEC 碳氧共电解防碳刷物
+            8251              // 再生金属分选回收
+        };
 
         private static bool finalFixesApplied;
         private static bool postLoadApplied;
@@ -183,19 +199,42 @@ namespace DSPMechDawn
         private static void RegisterMaterials(ProtoPhaseContext ctx)
         {
             int ok = 0;
+            int matrixItems = 0;
             foreach (ItemDef def in materialDefs)
             {
                 try
                 {
-                    ItemProtoBuilder b = ctx.CreateItem(
-                            new ProtoStableId(StableKey("item", def.Id), def.Id),
-                            EItemType.Material,
-                            def.Stack,
-                            def.Icon ?? string.Empty,
-                            IconTagFor(def.Id),
-                            0)
-                        .Name(def.NameKey)
-                        .Description(def.DescKey);
+                    ItemProtoBuilder b;
+                    if (def.Id == ChemicalMatrixItemId)
+                    {
+                        // 〔v3.0〕6011 化工矩阵：克隆原版 6003 结构矩阵，继承 EItemType.Matrix 与研究站/上传/消耗语义；
+                        // 再覆写显示信息与格位，仍走 materialDefs / registeredItemIds 的统一落格、图标与计数路径。
+                        if (!Matrices.TryGetIndex(def.Id, out _))
+                        {
+                            Plugin.Log.LogError(string.Format("{0} 物品 {1} 未在 Awake 阶段登记为研究矩阵（RegisterMatrix 缺失或失败），研究站将无法识别该矩阵。", Tag, def.Id));
+                        }
+                        b = ctx.CloneItem(
+                                new ProtoStableId(StableKey("item", def.Id), def.Id),
+                                ChemicalMatrixSourceItemId)
+                            .Name(def.NameKey)
+                            .Description(def.DescKey)
+                            .StackSize(def.Stack)
+                            .Type(EItemType.Matrix)
+                            .IconTag(IconTagFor(def.Id));
+                        b.Proto.IconPath = def.Icon ?? string.Empty;
+                    }
+                    else
+                    {
+                        b = ctx.CreateItem(
+                                new ProtoStableId(StableKey("item", def.Id), def.Id),
+                                EItemType.Material,
+                                def.Stack,
+                                def.Icon ?? string.Empty,
+                                IconTagFor(def.Id),
+                                0)
+                            .Name(def.NameKey)
+                            .Description(def.DescKey);
+                    }
                     if (HasOwnIcon("item_" + def.Id))
                     {
                         b.Icon(IconPath("item_" + def.Id), def.Icon);
@@ -204,11 +243,25 @@ namespace DSPMechDawn
                     {
                         // 唯一最终落格由 GridLayoutAllocator 在 DataFinalFixes 用 ItemPickerTab TabSlot 写入。
                         p.GridIndex = 0;
+                        if (def.Id == ChemicalMatrixItemId)
+                        {
+                            // CloneItem 会继承 6003 的 PreTechOverride：按本 MOD 数据清零，类型再次锁定为 Matrix。
+                            p.PreTechOverride = def.PreTech;
+                            p.Type = EItemType.Matrix;
+                        }
                         if (def.Fluid)
                         {
                             p.IsFluid = true;
                         }
                     });
+                    if (def.Id == ChemicalMatrixItemId)
+                    {
+                        if (b.Proto.Type != EItemType.Matrix)
+                        {
+                            throw new InvalidOperationException("chemical matrix item " + def.Id + " must use EItemType.Matrix, got " + b.Proto.Type);
+                        }
+                        matrixItems++;
+                    }
                     if (b.Id != def.Id)
                     {
                         throw new InvalidOperationException("preferred item id " + def.Id + " unavailable, got " + b.Id);
@@ -221,7 +274,7 @@ namespace DSPMechDawn
                     Plugin.Log.LogError(string.Format("{0} 注册材料 {1} 失败：{2}", Tag, def.Id, ex));
                 }
             }
-            Plugin.Log.LogInfo(string.Format("{0} 材料注册完成：{1}/{2}", Tag, ok, materialDefs.Count));
+            Plugin.Log.LogInfo(string.Format("{0} 材料注册完成：{1}/{2}（其中研究矩阵 {3} 个；6011=CloneItem(6003)/EItemType.Matrix）", Tag, ok, materialDefs.Count, matrixItems));
         }
 
         private static void RegisterBuildings(ProtoPhaseContext ctx)
@@ -512,7 +565,7 @@ namespace DSPMechDawn
 
         /// <summary>
         /// DSPCore 虚拟图标挂载 + CustomIcons 最终落地的双重自检：逐项确认物品/科技实际 iconSprite 为自定义纹理。
-        /// 2715 与 1984 没有独立 PNG，按设计沿用原版电磁轨道弹射器图标，不在此告警。
+        /// 无独立 PNG 的项（如物品 2715、新矩阵 6011）按设计沿用原版复用图标（6011 用 Icons/ItemRecipe/t-matrix），不在此告警。
         /// </summary>
         private static void VerifyCustomIconBindings()
         {
@@ -618,6 +671,7 @@ namespace DSPMechDawn
 
         private static void ApplyRecipeFlags()
         {
+            int flagsApplied = 0;
             foreach (RecipeDef def in newRecipeList)
             {
                 RecipeProto p = LDB.recipes != null ? LDB.recipes.Select(def.Id) : null;
@@ -628,7 +682,34 @@ namespace DSPMechDawn
                 }
                 p.Handcraft = def.Handcraft;
                 p.Type = FinalRecipeType(def.Type);
+                flagsApplied++;
             }
+
+            // 防永动机：NonProductive=true 后原版 RecipeProto.Preload 把 productive 置 false，只允许增产剂加速、禁止额外产出。
+            // 必须在 DataFinalFixes 写入：随后 DSPCore 重建派生缓存会重新调用 Preload。
+            int found = 0;
+            int marked = 0;
+            int already = 0;
+            foreach (int id in NonProductiveRecipes)
+            {
+                RecipeProto p = LDB.recipes != null ? LDB.recipes.Select(id) : null;
+                if (p == null)
+                {
+                    Plugin.Log.LogWarning(string.Format("{0} 防永动机标记找不到配方 {1}", Tag, id));
+                    continue;
+                }
+                found++;
+                if (p.NonProductive)
+                {
+                    already++;
+                    continue;
+                }
+                p.NonProductive = true;
+                marked++;
+            }
+            Plugin.Log.LogInfo(string.Format(
+                "{0} 配方标志回填完成：新配方类型/手搓 {1}/{2}；防永动机 NonProductive=true 实际设置 {3} 条、原已为 true {4} 条、找到 {5}/{6} 条",
+                Tag, flagsApplied, newRecipeList.Count, marked, already, found, NonProductiveRecipes.Length));
         }
 
         private static void ApplyBuildingRecipeTypes()
@@ -823,8 +904,13 @@ namespace DSPMechDawn
                     continue;
                 }
                 RecipeProto current = item.maincraft;
-                bool needsRepair = current != null &&
-                    (Array.IndexOf(RetiredModRecipes, current.ID) >= 0 || current.GridIndex < 1101);
+                // 矩阵研究站（UILabWindow/LabComponent）只按 ItemProto.maincraft 选择 Type=15 的科研配方，
+                // 不依赖菜谱页 GridIndex；8252 等 Research 配方不入页（GridIndex=0），
+                // 不能因此被当成幽灵主配方清空，否则 6011 会在研究站变成不可生产。
+                bool currentRetired = current != null && Array.IndexOf(RetiredModRecipes, current.ID) >= 0;
+                bool currentUsable = current != null &&
+                    (current.GridIndex >= 1101 || current.Type == ERecipeType.Research);
+                bool needsRepair = current != null && (currentRetired || !currentUsable);
                 if (!needsRepair)
                 {
                     continue;
@@ -834,7 +920,11 @@ namespace DSPMechDawn
                 for (int i = 0; i < LDB.recipes.dataArray.Length; i++)
                 {
                     RecipeProto r = LDB.recipes.dataArray[i];
-                    if (r == null || r.Results == null || Array.IndexOf(RetiredModRecipes, r.ID) >= 0 || r.GridIndex < 1101)
+                    if (r == null || r.Results == null || Array.IndexOf(RetiredModRecipes, r.ID) >= 0)
+                    {
+                        continue;
+                    }
+                    if (r.GridIndex < 1101 && r.Type != ERecipeType.Research)
                     {
                         continue;
                     }

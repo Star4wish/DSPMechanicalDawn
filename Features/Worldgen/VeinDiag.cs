@@ -152,6 +152,30 @@ namespace DSPMechDawn.Features.Worldgen
                 "  [矿脉诊断] 星球 {0}(id={1}) theme={2} type={3} 半径={4:F1} 出生点纬度={5:F1}° 经度={6:F1}°",
                 planet.displayName, planet.id, planet.theme, planet.type, radius,
                 Lat(birthDir), Lon(birthDir)));
+            bool rareFilterActive = WorldgenFeature.IsVeinFilterActiveForPlanet(planet);
+            bool banActive = WorldgenFeature.IsBanTableActiveForPlanet(planet);
+            string effectiveBansText;
+            string filterStateText;
+            if (!rareFilterActive)
+            {
+                effectiveBansText = "无（§1.2 删矿表未启用）";
+                filterStateText = "未生效（旧档/未启用）";
+            }
+            else if (banActive)
+            {
+                effectiveBansText = RareVeinPolicy.DescribeEffectiveBans(planet);
+                filterStateText = "稀有矿过滤+§1.2删矿表生效";
+            }
+            else
+            {
+                effectiveBansText = "无（§1.2 删矿表未启用：旧 MOD 存档标记不含删矿表位，v0.16 新增，旧档不追溯）";
+                filterStateText = "稀有矿过滤生效；§1.2 删矿表未启用（旧档不追溯）";
+            }
+            output.AppendLine(string.Format(
+                "  [禁产规则] 母星系={0} 生效禁产={1} 过滤={2}",
+                RareVeinPolicy.IsInBirthStarSystem(planet) ? "是" : "否",
+                effectiveBansText,
+                filterStateText));
             output.AppendLine(string.Format("  矿组 {0} 组 / 细胞 {1} 个：", groupOrder.Count, cursor - 1));
 
             groupOrder.Sort();
@@ -234,6 +258,50 @@ namespace DSPMechDawn.Features.Worldgen
                     "    产物={0}({1}) 总储量={2:N0} 组数={3} 类型={4}({5}) 单个矿簇名「{6}」",
                     kv.Key, ItemName(kv.Key), kv.Value, groups,
                     (int)typeByProduct[kv.Key], typeByProduct[kv.Key], VeinName(typeByProduct[kv.Key])));
+            }
+
+            // §1.2 删矿表自检：只有本档执行删矿表（新宇宙 / 带 banTable 位的 v0.16 存档）才判 PASS/FAIL；
+            // 旧 MOD 档（只有 rareFilter）与原版旧档不追溯，不判 PASS/FAIL。
+            if (!rareFilterActive)
+            {
+                output.AppendLine("  [禁产自检] 过滤未生效（旧档/未启用，§16.1 旧档不追溯）：不判 PASS/FAIL；§1.2 规则未执行。");
+            }
+            else if (!banActive)
+            {
+                output.AppendLine("  [禁产自检] §1.2 删矿表未启用（旧 MOD 存档标记不含删矿表位，v0.16 新增，旧档不追溯）：不判 PASS/FAIL；稀有矿过滤=生效。");
+            }
+            else
+            {
+                List<int> effectiveBans = RareVeinPolicy.EffectiveBanList(planet);
+                if (effectiveBans.Count == 0)
+                {
+                    output.AppendLine("  [禁产自检] 生效禁产=无（非母星系且无行星 id 禁产规则，普通矿保持原版分布）");
+                }
+                else
+                {
+                    StringBuilder residual = new StringBuilder();
+                    for (int b = 0; b < effectiveBans.Count; b++)
+                    {
+                        int banId = effectiveBans[b];
+                        long banAmount;
+                        if (!amountByProduct.TryGetValue(banId, out banAmount) || banAmount <= 0)
+                        {
+                            continue;
+                        }
+                        int banGroups;
+                        groupsByProduct.TryGetValue(banId, out banGroups);
+                        if (residual.Length > 0)
+                        {
+                            residual.Append(" | ");
+                        }
+                        residual.Append("产物").Append(banId).Append('(').Append(ItemName(banId)).Append(")=")
+                            .Append(banAmount.ToString("N0")).Append("（").Append(banGroups).Append(" 组）");
+                    }
+                    output.AppendLine(string.Format(
+                        "  [禁产自检] 生效禁产={0}：残留 {1}",
+                        RareVeinPolicy.DescribeEffectiveBans(planet),
+                        residual.Length == 0 ? "无（PASS）" : (residual.ToString() + "（FAIL）")));
+                }
             }
 
             output.AppendLine(string.Format(

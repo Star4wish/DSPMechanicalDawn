@@ -29,7 +29,7 @@ namespace DSPMechDawn.Features.MassDriver
         private const int DriverProtoId = 2706;
         private const string UiTag = "[MassDriver/UI]";
         private const string PanelObjectName = "mechdawn-mass-driver-panel";
-        private const string PanelTitle = "质量驱动器 · 物流调度";
+        private static string PanelTitle => UiText.T("质量驱动器 · 物流调度", "Mass Driver · Logistics Dispatch");
 
         private static MassDriverPanel _panel;
         private static UIEjectorWindow _boundWindow;
@@ -361,43 +361,47 @@ namespace DSPMechDawn.Features.MassDriver
             switch (st.Status)
             {
                 case MassDriverStatus.Idle:
-                    model.PhaseText = st.CargoCount > 0 ? "空闲 · 已装填" : "空闲 · 待装填";
+                    model.PhaseText = st.CargoCount > 0
+                        ? UiText.T("空闲 · 已装填", "Idle · Loaded")
+                        : UiText.T("空闲 · 待装填", "Idle · Awaiting cargo");
                     model.PhaseTone = st.CargoCount > 0 ? FeTextTone.Accent : FeTextTone.Body;
                     break;
                 case MassDriverStatus.WaitCargo:
-                    model.PhaseText = st.CargoCount > 0 ? "等待发射窗口" : "空闲 · 待装填";
+                    model.PhaseText = st.CargoCount > 0
+                        ? UiText.T("货物不足一堆叠", "Cargo below one stack")
+                        : UiText.T("空闲 · 待装填", "Idle · Awaiting cargo");
                     model.PhaseTone = st.CargoCount > 0 ? FeTextTone.Accent : FeTextTone.Body;
                     break;
                 case MassDriverStatus.WaitSail:
-                    model.PhaseText = "等待太阳帆";
+                    model.PhaseText = UiText.T("等待太阳帆", "Waiting for solar sails");
                     model.PhaseTone = FeTextTone.Warning;
                     break;
                 case MassDriverStatus.WaitWindow:
-                    model.PhaseText = "等待发射窗口";
+                    model.PhaseText = UiText.T("等待投送", "Waiting to deliver");
                     model.PhaseTone = FeTextTone.Accent;
                     break;
                 case MassDriverStatus.Launching:
-                    model.PhaseText = "发射中…";
+                    model.PhaseText = UiText.T("发射中…", "Launching…");
                     model.PhaseTone = FeTextTone.Accent;
                     break;
                 case MassDriverStatus.TargetMissing:
-                    model.PhaseText = "无可用目标物流塔";
+                    model.PhaseText = UiText.T("无可用目标物流塔", "No target station available");
                     model.PhaseTone = FeTextTone.Warning;
                     break;
                 case MassDriverStatus.NoSlot:
-                    model.PhaseText = "目标塔槽位不足";
+                    model.PhaseText = UiText.T("目标塔槽位不足", "Target station has no free capacity");
                     model.PhaseTone = FeTextTone.Warning;
                     break;
                 case MassDriverStatus.LaunchTimeout:
-                    model.PhaseText = "发射超时取消";
+                    model.PhaseText = UiText.T("发射超时取消", "Launch cancelled (timeout)");
                     model.PhaseTone = FeTextTone.Warning;
                     break;
                 case MassDriverStatus.NoNet:
-                    model.PhaseText = "目标塔不接收 / 缺减速网";
+                    model.PhaseText = UiText.T("目标塔不接收该货物", "Target station refuses this cargo");
                     model.PhaseTone = FeTextTone.Warning;
                     break;
                 case MassDriverStatus.LaunchBlocked:
-                    model.PhaseText = "发射受阻 · 等待窗口";
+                    model.PhaseText = UiText.T("发射受阻 · 等待窗口", "Launch blocked · waiting for window");
                     model.PhaseTone = FeTextTone.Warning;
                     break;
                 default:
@@ -408,22 +412,25 @@ namespace DSPMechDawn.Features.MassDriver
 
             if (st.TargetStationId > 0)
             {
-                model.TargetText = StationLabel(st.TargetStationId, st.TargetPlanetId) + " @ " + PlanetName(st.TargetPlanetId) + "（手选）";
+                model.TargetText = StationLabel(st.TargetStationId, st.TargetPlanetId) + " @ " + PlanetName(st.TargetPlanetId)
+                    + UiText.T("（手选）", " (manual)");
                 model.TargetTone = FeTextTone.Body;
             }
             else if (st.LastResolvedStationId > 0)
             {
-                model.TargetText = "自动 → " + StationLabel(st.LastResolvedStationId, st.LastResolvedPlanetId) + " @ " + PlanetName(st.LastResolvedPlanetId);
+                model.TargetText = UiText.T("自动 → ", "Auto → ")
+                    + StationLabel(st.LastResolvedStationId, st.LastResolvedPlanetId) + " @ " + PlanetName(st.LastResolvedPlanetId);
                 model.TargetTone = FeTextTone.Body;
             }
             else if (st.CargoItemId > 0)
             {
-                model.TargetText = "自动选择 · 暂无可用目标塔";
+                model.TargetText = UiText.T("自动选择 · 暂无可用目标塔", "Auto · no target station available");
                 model.TargetTone = FeTextTone.Warning;
             }
             else
             {
-                model.TargetText = "自动选择 · 装填后匹配最近可用物流塔";
+                model.TargetText = UiText.T("自动选择 · 装填后匹配目标行星内最近可用物流塔",
+                    "Auto · matches the nearest usable station on the target planet after loading");
                 model.TargetTone = FeTextTone.Muted;
             }
 
@@ -431,40 +438,47 @@ namespace DSPMechDawn.Features.MassDriver
             {
                 int cap = MassDriverConsts.CargoCapacity(st.CargoItemId);
                 int perShot = MassDriverConsts.ShotStackSize(st.CargoItemId);
-                model.CargoText = MassDriverConsts.ItemName(st.CargoItemId) + " ×" + st.CargoCount + " / " + cap + "（每发 " + perShot + "）";
+                model.CargoText = MassDriverConsts.ItemDisplayName(st.CargoItemId) + " ×" + st.CargoCount + " / " + cap
+                    + UiText.T("（每发 " + perShot + "）", " (per shot " + perShot + ")");
                 model.CargoTone = st.CargoCount >= cap ? FeTextTone.Gold : FeTextTone.Body;
                 model.CanReturn = !st.LaunchPending;
                 model.CanLoad = !st.LaunchPending && st.CargoCount < cap;
-                model.LoadButtonText = st.LaunchPending ? "发射中…" : (st.CargoCount >= cap ? "货舱已满" : "继续装填");
+                model.LoadButtonText = st.LaunchPending
+                    ? UiText.T("发射中…", "Launching…")
+                    : (st.CargoCount >= cap ? UiText.T("货舱已满", "Cargo hold full") : UiText.T("继续装填", "Load more"));
             }
             else
             {
-                model.CargoText = "（空）· 点击主按钮从背包装填";
+                model.CargoText = UiText.T("（空）· 点击主按钮从背包装填", "(empty) · Click the main button to load from inventory");
                 model.CargoTone = FeTextTone.Muted;
                 model.CanReturn = false;
                 model.CanLoad = !st.LaunchPending;
-                model.LoadButtonText = st.LaunchPending ? "发射中…" : "装填货物";
+                model.LoadButtonText = st.LaunchPending
+                    ? UiText.T("发射中…", "Launching…")
+                    : UiText.T("装填货物", "Load cargo");
             }
 
             model.HintText = hint;
             if (powerPercent < 0)
             {
-                model.PowerText = "无法读取电网";
+                model.PowerText = UiText.T("无法读取电网", "Power grid unreadable");
                 model.PowerTone = FeTextTone.Warning;
             }
             else if (powerPercent < 10)
             {
-                model.PowerText = "未供电";
+                model.PowerText = UiText.T("未供电", "No power");
                 model.PowerTone = FeTextTone.Warning;
             }
             else if (powerPercent < 100)
             {
-                model.PowerText = "供电不足 " + powerPercent + "%";
+                model.PowerText = UiText.T("供电不足 " + powerPercent + "%", "Low power " + powerPercent + "%");
                 model.PowerTone = FeTextTone.Warning;
             }
             else
             {
-                model.PowerText = (st.LaunchPending || st.Status == MassDriverStatus.Launching) ? "发射供电中 100%" : "供电正常 100%";
+                model.PowerText = (st.LaunchPending || st.Status == MassDriverStatus.Launching)
+                    ? UiText.T("发射供电中 100%", "Launch power 100%")
+                    : UiText.T("供电正常 100%", "Power OK 100%");
                 model.PowerTone = FeTextTone.Positive;
             }
             return model;
@@ -474,16 +488,16 @@ namespace DSPMechDawn.Features.MassDriver
         {
             switch (status)
             {
-                case MassDriverStatus.Idle: return "空闲";
-                case MassDriverStatus.WaitCargo: return "待料";
-                case MassDriverStatus.WaitSail: return "等待太阳帆";
-                case MassDriverStatus.WaitWindow: return "待发";
-                case MassDriverStatus.Launching: return "发射中";
-                case MassDriverStatus.TargetMissing: return "无可用目标塔";
-                case MassDriverStatus.NoSlot: return "目标塔无空槽";
-                case MassDriverStatus.NoNet: return "缺减速网";
-                case MassDriverStatus.LaunchTimeout: return "超时取消";
-                case MassDriverStatus.LaunchBlocked: return "发射受阻";
+                case MassDriverStatus.Idle: return UiText.T("空闲", "Idle");
+                case MassDriverStatus.WaitCargo: return UiText.T("待料", "Awaiting cargo");
+                case MassDriverStatus.WaitSail: return UiText.T("等待太阳帆", "Waiting for solar sails");
+                case MassDriverStatus.WaitWindow: return UiText.T("待发", "Ready to launch");
+                case MassDriverStatus.Launching: return UiText.T("发射中", "Launching");
+                case MassDriverStatus.TargetMissing: return UiText.T("无可用目标塔", "No target station");
+                case MassDriverStatus.NoSlot: return UiText.T("目标塔无空槽", "No free station capacity");
+                case MassDriverStatus.NoNet: return UiText.T("目标塔不接收该货物", "Station refuses this cargo");
+                case MassDriverStatus.LaunchTimeout: return UiText.T("超时取消", "Cancelled (timeout)");
+                case MassDriverStatus.LaunchBlocked: return UiText.T("发射受阻", "Launch blocked");
                 default: return status.ToString();
             }
         }
@@ -495,25 +509,35 @@ namespace DSPMechDawn.Features.MassDriver
                 case MassDriverStatus.Idle:
                 case MassDriverStatus.WaitCargo:
                     return st.CargoItemId > 0 && st.CargoCount > 0
-                        ? "货舱已有货物：满足发射条件时将自动配送；可继续装填或全部取回。"
-                        : "点击「装填货物」从背包装填；分拣器输入仍会自动进入货舱。";
+                        ? UiText.T("货舱已有货物：攒够一个堆叠时自动投送；可继续装填或全部取回。",
+                            "Cargo loaded: it is delivered automatically once a full stack is ready; keep loading or return it all.")
+                        : UiText.T("点击「装填货物」从背包装填；分拣器输入仍会自动进入货舱。",
+                            "Click \"Load cargo\" to load from your inventory; inserter input still enters the hold automatically.");
                 case MassDriverStatus.TargetMissing:
                     return st.TargetStationId > 0
-                        ? "手选目标塔不可用；可在「目标物流塔」改回自动或改选其它塔。"
-                        : "目标行星暂无可用物流塔；请先建造星际物流塔并保留收取该货物的槽位。";
+                        ? UiText.T("手选目标塔不可用；可在「目标物流塔」改回自动或改选其它塔。",
+                            "The manually selected station is unavailable; switch \"Target station\" back to Auto or pick another station.")
+                        : UiText.T("目标行星暂无可用物流塔；请先建造物流塔并保留收取该货物的槽位。",
+                            "No usable logistics station on the target planet; build one and keep a slot set to receive this cargo.");
                 case MassDriverStatus.NoSlot:
-                    return "目标物流塔没有足够空槽；请清空容量，或在「目标物流塔」改选其它塔。";
+                    return UiText.T("目标物流塔没有足够空槽；请清空容量，或在「目标物流塔」改选其它塔。",
+                        "The target station has not enough free capacity; free some space or choose another station in \"Target station\".");
                 case MassDriverStatus.NoNet:
-                    return "目标塔不收取该货物；可配置货物减速网，或改选自动匹配的塔。";
+                    return UiText.T("目标塔不接收该货物；请改选能接收的塔，或改回自动选择。",
+                        "The target station does not accept this cargo; choose a station that accepts it or switch back to Auto.");
                 case MassDriverStatus.WaitWindow:
                 case MassDriverStatus.LaunchBlocked:
-                    return "每发蓄能完成后才交付；请保持供电并等待原版发射窗口。";
+                    return UiText.T("冷却结束且货物攒够一个堆叠时会自动投送；请保持供电。",
+                        "Once the cooldown ends and a full stack is loaded, delivery happens automatically; keep power supplied.");
                 case MassDriverStatus.LaunchTimeout:
-                    return "本次装填等待超时已取消；请检查供电与发射姿态后重试。";
+                    return UiText.T("上次发射已取消；请检查供电与目标物流塔后重试。",
+                        "The last launch was cancelled; check the power supply and target station, then try again.");
                 case MassDriverStatus.Launching:
-                    return "正在发射并投递到目标物流塔，请稍候。";
+                    return UiText.T("正在发射并投递到目标物流塔，请稍候。",
+                        "Launching and delivering to the target station, please wait.");
                 default:
-                    return "目标选择仅影响后续发射；自动模式每发重新匹配最近可用塔。";
+                    return UiText.T("目标选择仅影响后续发射；自动模式每发在目标行星内重新匹配最近可用塔。",
+                        "Target selection only affects subsequent launches; Auto re-matches the nearest usable station on the target planet for each shot.");
             }
         }
 
@@ -546,7 +570,8 @@ namespace DSPMechDawn.Features.MassDriver
             OnPlanetChanged(index);
             if (index >= 0 && index < _planets.Count)
             {
-                _lastHint = "已切换目标行星：" + PlanetName(_planets[index].id) + "；目标塔已回到自动选择。";
+                _lastHint = UiText.T("已切换目标行星：" + PlanetName(_planets[index].id) + "；目标塔已回到自动选择。",
+                    "Target planet switched to " + PlanetName(_planets[index].id) + "; target station reset to Auto.");
                 _lastViewKey = null;
             }
         }
@@ -556,12 +581,14 @@ namespace DSPMechDawn.Features.MassDriver
             OnStationChanged(index);
             if (index <= 0)
             {
-                _lastHint = "目标物流塔已设为「自动选择」：每发匹配最近可用塔。";
+                _lastHint = UiText.T("目标物流塔已设为「自动选择」：每发在目标行星内匹配最近可用塔。",
+                    "Target station set to \"Auto\": each shot matches the nearest usable station on the target planet.");
             }
             else if (index - 1 < _stations.Count)
             {
                 StationComponent station = _stations[index - 1];
-                _lastHint = "已手选目标物流塔：" + StationLabel(station.id, station.planetId) + " @ " + PlanetName(station.planetId) + "。";
+                _lastHint = UiText.T("已手选目标物流塔：" + StationLabel(station.id, station.planetId) + " @ " + PlanetName(station.planetId) + "。",
+                    "Target station set manually: " + StationLabel(station.id, station.planetId) + " @ " + PlanetName(station.planetId) + ".");
             }
             _lastViewKey = null;
         }
@@ -571,10 +598,26 @@ namespace DSPMechDawn.Features.MassDriver
             try
             {
                 DriverState st = CurrentState();
-                if (st == null) { _lastHint = "找不到质量驱动器状态，无法装填。"; _lastViewKey = null; return; }
-                if (st.LaunchPending) { _lastHint = "正在发射，请等待本次完成后再装填。"; _lastViewKey = null; return; }
+                if (st == null)
+                {
+                    _lastHint = UiText.T("找不到质量驱动器状态，无法装填。", "Cannot find the mass driver state; loading failed.");
+                    _lastViewKey = null;
+                    return;
+                }
+                if (st.LaunchPending)
+                {
+                    _lastHint = UiText.T("正在发射，请等待本次完成后再装填。", "Launch in progress; wait for it to finish before loading.");
+                    _lastViewKey = null;
+                    return;
+                }
                 int cap = st.CargoItemId > 0 ? MassDriverConsts.CargoCapacity(st.CargoItemId) : int.MaxValue;
-                if (st.CargoItemId > 0 && st.CargoCount >= cap) { _lastHint = "货舱已满（" + st.CargoCount + "/" + cap + "），可先全部取回。"; _lastViewKey = null; return; }
+                if (st.CargoItemId > 0 && st.CargoCount >= cap)
+                {
+                    _lastHint = UiText.T("货舱已满（" + st.CargoCount + "/" + cap + "），可先全部取回。",
+                        "Cargo hold full (" + st.CargoCount + "/" + cap + "); return cargo first.");
+                    _lastViewKey = null;
+                    return;
+                }
             Plugin.Log.LogInfo(UiTag + " 玩家点击「装填货物」：打开 DSPCore mod.PickItem()（仅显示背包中可用货物，当前货舱="
                 + (st.CargoItemId > 0 ? MassDriverConsts.ItemName(st.CargoItemId) + "×" + st.CargoCount : "空") + "）。");
             Plugin.Mod.PickItem()
@@ -585,7 +628,7 @@ namespace DSPMechDawn.Features.MassDriver
             }
             catch (Exception ex)
             {
-                _lastHint = "打开货物选择器失败：" + ex.Message;
+                _lastHint = UiText.T("打开货物选择器失败：", "Failed to open the item picker: ") + ex.Message;
                 _lastViewKey = null;
                 Plugin.Log.LogWarning(UiTag + " 打开货物选择器异常（已隔离）：" + ex);
             }
@@ -630,7 +673,7 @@ namespace DSPMechDawn.Features.MassDriver
             }
             catch (Exception ex)
             {
-                _lastHint = "装填货物异常：" + ex.Message;
+                _lastHint = UiText.T("装填货物异常：", "Loading cargo failed: ") + ex.Message;
                 _lastViewKey = null;
                 Plugin.Log.LogWarning(UiTag + " 装填货物回调异常（已隔离）：" + ex);
             }
@@ -642,7 +685,12 @@ namespace DSPMechDawn.Features.MassDriver
             {
                 DriverState st = CurrentState();
                 PlanetData planet = GameMain.localPlanet;
-                if (st == null || planet == null || planet.factory == null) { _lastHint = "找不到质量驱动器状态，无法取回货物。"; _lastViewKey = null; return; }
+                if (st == null || planet == null || planet.factory == null)
+                {
+                    _lastHint = UiText.T("找不到质量驱动器状态，无法取回货物。", "Cannot find the mass driver state; returning cargo failed.");
+                    _lastViewKey = null;
+                    return;
+                }
                 int returned;
                 string message;
                 bool ok = MassDriverCore.TryReturnCargoToPlayer(planet.factory, _cache.entityId, out returned, out message);
@@ -656,7 +704,7 @@ namespace DSPMechDawn.Features.MassDriver
             }
             catch (Exception ex)
             {
-                _lastHint = "取回货物异常：" + ex.Message;
+                _lastHint = UiText.T("取回货物异常：", "Returning cargo failed: ") + ex.Message;
                 _lastViewKey = null;
                 Plugin.Log.LogWarning(UiTag + " 取回货物回调异常（已隔离）：" + ex);
             }
@@ -706,8 +754,9 @@ namespace DSPMechDawn.Features.MassDriver
 
                 // ---- 行1：本星系（锁定）
                 List<string> starLabels = new List<string>(1);
-                starLabels.Add(star == null ? "（未知星系）"
-                    : ((string.IsNullOrEmpty(star.displayName) ? ("星系#" + star.id) : star.displayName) + "（本星系）"));
+                starLabels.Add(star == null ? UiText.T("（未知星系）", "(unknown system)")
+                    : ((string.IsNullOrEmpty(star.displayName) ? (UiText.T("星系#", "System #") + star.id) : star.displayName)
+                        + UiText.T("（本星系）", " (this system)")));
 
                 // ---- 行2：本星系行星
                 List<PlanetData> planets = new List<PlanetData>(8);
@@ -758,11 +807,13 @@ namespace DSPMechDawn.Features.MassDriver
                 List<string> stationLabels = new List<string>(stations.Count + 1);
                 if (autoTarget != null)
                 {
-                    stationLabels.Add("自动选择 → " + StationLabel(autoTarget.id, autoTarget.planetId));
+                    stationLabels.Add(UiText.T("自动选择 → ", "Auto → ") + StationLabel(autoTarget.id, autoTarget.planetId));
                 }
                 else
                 {
-                    stationLabels.Add(st.CargoItemId > 0 ? "自动选择（无可用目标）" : "自动选择");
+                    stationLabels.Add(st.CargoItemId > 0
+                        ? UiText.T("自动选择（无可用目标）", "Auto (no target available)")
+                        : UiText.T("自动选择", "Auto"));
                 }
                 int stationIndex = 0;
                 for (int i = 0; i < stations.Count; i++)
@@ -788,7 +839,7 @@ namespace DSPMechDawn.Features.MassDriver
                 if (_panel != null)
                 {
                     _panel.SetSelections(
-                        starLabels.Count > 0 ? starLabels[0] : "（未知星系）",
+                        starLabels.Count > 0 ? starLabels[0] : UiText.T("（未知星系）", "(unknown system)"),
                         PlanetLabels(planets).ToArray(), planetIndex,
                         stationLabels.ToArray(), stationIndex);
                 }
@@ -843,8 +894,10 @@ namespace DSPMechDawn.Features.MassDriver
             for (int i = 0; i < planets.Count; i++)
             {
                 PlanetData p = planets[i];
-                string n = string.IsNullOrEmpty(p.displayName) ? ("星球#" + p.id) : p.displayName;
-                labels.Add(n + (p.typeString != null ? ("（" + p.typeString + "）") : string.Empty));
+                string n = string.IsNullOrEmpty(p.displayName) ? (UiText.T("星球#", "Planet #") + p.id) : p.displayName;
+                labels.Add(n + (p.typeString != null
+                    ? UiText.T("（" + p.typeString + "）", " (" + p.typeString + ")")
+                    : string.Empty));
             }
             return labels;
         }
@@ -1122,7 +1175,7 @@ namespace DSPMechDawn.Features.MassDriver
             catch
             {
             }
-            return "物流塔# " + stationId;
+            return UiText.T("物流塔# ", "Station # ") + stationId;
         }
 
         internal static PlanetData PlanetById(int planetId)
@@ -1145,9 +1198,9 @@ namespace DSPMechDawn.Features.MassDriver
             PlanetData p = PlanetById(planetId);
             if (p != null)
             {
-                return string.IsNullOrEmpty(p.displayName) ? ("星球#" + p.id) : p.displayName;
+                return string.IsNullOrEmpty(p.displayName) ? (UiText.T("星球#", "Planet #") + p.id) : p.displayName;
             }
-            return planetId > 0 ? ("星球#" + planetId) : "自动";
+            return planetId > 0 ? (UiText.T("星球#", "Planet #") + planetId) : UiText.T("自动", "Auto");
         }
 
         private static bool Resolve(UIEjectorWindow win, out int entityId, out DriverState st)

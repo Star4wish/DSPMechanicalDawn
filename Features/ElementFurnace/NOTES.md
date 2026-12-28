@@ -326,3 +326,16 @@
 == GameMain
    静态属性 history（GameHistoryData，含 RecipeUnlocked(Int32)）/ 静态属性 iconSet（IconSet，含 uint[] recipeIconIndex）
 ```
+
+---
+
+## v3.0 功耗改造（2026-12-28，方案 §2.6）
+
+- **最终数值**：工作 90000 J/tick = 90000×60/1e6 = **5.4 MW**；待机 4000 J/tick = 4000×60/1e3 = **240 kW**（ElementFurnaceConsts.WorkEnergyPerTick / IdleEnergyPerTick / WorkPowerMw / IdlePowerKw）。
+- **prefab 路径**：ElementFurnaceFeature.EnsurePrefabConfigured → ApplyPowerToDesc 幂等写 2713（模型 708，由 DSPCore CloneBuilding 深克隆自模型 194 / 物品 2315 位面熔炉）的 prefabDesc.workEnergyPerTick / idleEnergyPerTick；IsSharedWithSourcePrefab 护栏确保不写源 2315/194。新机器由 PlanetFactory.BuildEntity 用 prefabDesc 建 consumer（GameFull L208469）。
+- **每实体路径（旧存档/旧实体）**：
+  - AssemblerComponent.SetPCState 前缀（ElementFurnacePatches.AssemblerSetPCStatePatch）→ ElementFurnacePower.AlignConsumer：按 speed==40000 识别 2713，写回 consumer work/idle，并按原版公式 SetRequiredEnergy(replicating, 1000 + extraPowerRatio) 重算 requiredEnergy。
+  - **内联兜底**：SetPCState 带 [MethodImpl(AggressiveInlining)]，若被 Mono 内联绕过前缀，ElementFurnacePatches.LogicFramePowerHealPatch 在 GameLogic.LogicFrame 后缀每 64 tick 调 ElementFurnacePower.AlignAllFurnaces()，按实体 protoId==2713 精确识别并校准（约 1 秒内收敛，之后引擎每 tick SetPCState 用新 work/idle 重算）。两条路径幂等、稳态零分配。
+- **UI/描述**：建筑窗口功率读 consumer.requiredEnergy × 60，随 work/idle 自动显示 5.4 MW / 240 kW；物品 tooltip 读 prefabDesc（同值）。日志换算 WorkPowerMw / IdlePowerKw 正确。
+- **挂载**：两个补丁类都在 ElementFurnacePatches 内，由 Plugin.Awake 的 harmony.PatchAll(Assembly) 统一挂载，未重复安装；ElementFurnacePower 是纯静态辅助类（无 Install），不会被 FeatureRegistry 误当特性调用。
+- **未实机验证**：按分工由 Lead 用 power 命令/建筑窗口复核。

@@ -1,0 +1,19 @@
+[1/4] 构建 Release（经共享构建锁）...
+[build][pack-0.16.0] lock acquired
+  正在确定要还原的项目…
+  所有项目均是最新的，无法还原。
+  DSP-MechDawn -> C:\WorkWork\DSP MOD\DSPMechanicalDawn\bin\Release\DSP-MechDawn.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:00.88
+[build][pack-0.16.0] OK dll=1209856 bytes
+[build][pack-0.16.0] SUCCESS
+[2/4] 暂存文件 ...
+WARNING: 未找到编辑器发布产物（跳过内置编辑器）
+[3/4] 打包（正斜杠条目）...
+[4/4] 校验 ...
+  条目 131 个；资源图标 128 张；反斜杠条目 0 个
+完成：C:\WorkWork\DSP MOD\dist\DSP_MechDawn-0.16.0.zip（1.21 MB）

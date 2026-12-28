@@ -98,17 +98,33 @@ namespace DSPMechDawn.Features.MaterialReformer
                 switch (state.Status)
                 {
                     case ReformerStatus.Running:
-                        return "运行中：映射 " + MaterialReformerMapping.PairCount + " 对｜核心 " + core + "｜" + LastPairText(state);
+                        return UiText.T(
+                            "运行中：映射 " + MaterialReformerMapping.PairCount + " 对｜核心 " + core + "｜" + LastPairText(state),
+                            "Running: " + MaterialReformerMapping.PairCount + " pairs | Core " + core + " | " + LastPairText(state));
                     case ReformerStatus.NoCore:
-                        return "等待黎明核心：每 " + MaterialReformerConfig.CorePerBatch + " 件转化消耗 1 个｜核心 " + core;
+                        return UiText.T(
+                            "等待黎明核心：每 " + MaterialReformerConfig.CorePerBatch + " 件转化消耗 1 个｜核心 " + core,
+                            "Waiting for Dawn Core: 1 consumed per " + MaterialReformerConfig.CorePerBatch + " conversions | Core " + core);
                     case ReformerStatus.NoSuccessor:
-                        return "无可转化目标：该物品在物品表上已是最后一位｜核心 " + core;
+                        return UiText.T(
+                            "无可转化目标：该物品在物品表上已是最后一位｜核心 " + core,
+                            "No conversion target: this item is last in the item table | Core " + core);
                     case ReformerStatus.OutputFull:
-                        return "输出缓冲已满（" + MaterialReformerConfig.OutputCapacity + " 件），等待下游取货｜核心 " + core;
+                        return UiText.T(
+                            "输出缓冲已满（" + MaterialReformerConfig.OutputCapacity + " 件），等待下游取货｜核心 " + core,
+                            "Output buffer full (" + MaterialReformerConfig.OutputCapacity + "), waiting for downstream pickup | Core " + core);
                     case ReformerStatus.NoPower:
-                        return "未供电：需要 " + (MaterialReformerConsts.WorkEnergyPerTick * 60 / 1000000) + " MW｜核心 " + core;
+                        // 功率与 MaterialReformerConsts.WorkEnergyPerTick 保持一致（每 tick 能量 × 60 / 1e6 = MW）；
+                        // 333333 × 60 / 1e6 = 19.99998，必须四舍五入到 20，不能直接整数相除（会显示 19）。
+                        // 如功耗侧日后提供动态功率辅助方法，只需替换此处的计算表达式。
+                        string powerMW = (MaterialReformerConsts.WorkEnergyPerTick * 60.0 / 1000000.0).ToString("0.##");
+                        return UiText.T(
+                            "未供电：需要 " + powerMW + " MW｜核心 " + core,
+                            "No power: needs " + powerMW + " MW | Core " + core);
                     default:
-                        return "待机：不设配方，按物品表顺序把物品推进一级｜核心 " + core + LastPairSuffix(state);
+                        return UiText.T(
+                            "待机：不设配方，按物品表顺序把物品推进一级｜核心 " + core + LastPairSuffix(state),
+                            "Idle: no recipe; advances items one step in item-table order | Core " + core + LastPairSuffix(state));
                 }
             }
 
@@ -116,9 +132,10 @@ namespace DSPMechDawn.Features.MaterialReformer
             {
                 if (state.LastInputId <= 0)
                 {
-                    return "尚无转化记录";
+                    return UiText.T("尚无转化记录", "no conversions yet");
                 }
-                return "最近 " + MaterialReformerMapping.Describe(state.LastInputId);
+                return UiText.T("最近 " + MaterialReformerMapping.Describe(state.LastInputId),
+                    "last " + MaterialReformerMapping.Describe(state.LastInputId));
             }
 
             private static string LastPairSuffix(ReformerState state)
@@ -127,7 +144,8 @@ namespace DSPMechDawn.Features.MaterialReformer
                 {
                     return string.Empty;
                 }
-                return "｜最近 " + MaterialReformerMapping.Describe(state.LastInputId);
+                return UiText.T("｜最近 " + MaterialReformerMapping.Describe(state.LastInputId),
+                    " | last " + MaterialReformerMapping.Describe(state.LastInputId));
             }
 
             private static Color StatusColor(UIAssemblerWindow win, ReformerStatus status)

@@ -11,7 +11,7 @@ namespace DSPMechDawn.Data
     /// <summary>
     /// 〔0.5.0 #5〕同物品多工艺配方名称/描述覆盖表：由 `Features/MaterialReformer/V050DataPostPass.cs`
     /// 在 `onLoadingFinished` 阶段写入 `RecipeProto.Name/Description` 并刷新翻译。
-    /// 14 条元素熔炉专属 + 12 条原版编辑在这里给出名称；142 条 MOD 新增配方只给描述（名称沿用 NameKey）。
+    /// 〔v3.0〕19 条原版配方编辑在这里给出名称；180 条 MOD 新增配方只给描述（名称沿用 NameKey）。
     /// </summary>
     internal static class RecipeTextOverrides
     {
@@ -175,6 +175,50 @@ namespace DSPMechDawn.Data
             new RecipeTextDef { RecipeId = 8216, NameKey = "", DescKey = "MechDawn_Recipe_8216_Desc" },
             new RecipeTextDef { RecipeId = 8217, NameKey = "", DescKey = "MechDawn_Recipe_8217_Desc" },
             new RecipeTextDef { RecipeId = 8218, NameKey = "", DescKey = "MechDawn_Recipe_8218_Desc" },
+            // 〔v3.0〕8219 与新配方 8220–8252 描述（名称沿用 GeneratedRecipes.NameKey）
+            new RecipeTextDef { RecipeId = 8219, NameKey = "", DescKey = "MechDawn_Recipe_8219_Desc" },
+            new RecipeTextDef { RecipeId = 8220, NameKey = "", DescKey = "MechDawn_Recipe_8220_Desc" },
+            new RecipeTextDef { RecipeId = 8221, NameKey = "", DescKey = "MechDawn_Recipe_8221_Desc" },
+            new RecipeTextDef { RecipeId = 8222, NameKey = "", DescKey = "MechDawn_Recipe_8222_Desc" },
+            new RecipeTextDef { RecipeId = 8223, NameKey = "", DescKey = "MechDawn_Recipe_8223_Desc" },
+            new RecipeTextDef { RecipeId = 8224, NameKey = "", DescKey = "MechDawn_Recipe_8224_Desc" },
+            new RecipeTextDef { RecipeId = 8225, NameKey = "", DescKey = "MechDawn_Recipe_8225_Desc" },
+            new RecipeTextDef { RecipeId = 8226, NameKey = "", DescKey = "MechDawn_Recipe_8226_Desc" },
+            new RecipeTextDef { RecipeId = 8227, NameKey = "", DescKey = "MechDawn_Recipe_8227_Desc" },
+            new RecipeTextDef { RecipeId = 8228, NameKey = "", DescKey = "MechDawn_Recipe_8228_Desc" },
+            new RecipeTextDef { RecipeId = 8229, NameKey = "", DescKey = "MechDawn_Recipe_8229_Desc" },
+            new RecipeTextDef { RecipeId = 8230, NameKey = "", DescKey = "MechDawn_Recipe_8230_Desc" },
+            new RecipeTextDef { RecipeId = 8231, NameKey = "", DescKey = "MechDawn_Recipe_8231_Desc" },
+            new RecipeTextDef { RecipeId = 8232, NameKey = "", DescKey = "MechDawn_Recipe_8232_Desc" },
+            new RecipeTextDef { RecipeId = 8233, NameKey = "", DescKey = "MechDawn_Recipe_8233_Desc" },
+            new RecipeTextDef { RecipeId = 8234, NameKey = "", DescKey = "MechDawn_Recipe_8234_Desc" },
+            new RecipeTextDef { RecipeId = 8235, NameKey = "", DescKey = "MechDawn_Recipe_8235_Desc" },
+            new RecipeTextDef { RecipeId = 8236, NameKey = "", DescKey = "MechDawn_Recipe_8236_Desc" },
+            new RecipeTextDef { RecipeId = 8237, NameKey = "", DescKey = "MechDawn_Recipe_8237_Desc" },
+            new RecipeTextDef { RecipeId = 8238, NameKey = "", DescKey = "MechDawn_Recipe_8238_Desc" },
+            new RecipeTextDef { RecipeId = 8239, NameKey = "", DescKey = "MechDawn_Recipe_8239_Desc" },
+            new RecipeTextDef { RecipeId = 8240, NameKey = "", DescKey = "MechDawn_Recipe_8240_Desc" },
+            new RecipeTextDef { RecipeId = 8241, NameKey = "", DescKey = "MechDawn_Recipe_8241_Desc" },
+            new RecipeTextDef { RecipeId = 8242, NameKey = "", DescKey = "MechDawn_Recipe_8242_Desc" },
+            new RecipeTextDef { RecipeId = 8243, NameKey = "", DescKey = "MechDawn_Recipe_8243_Desc" },
+            new RecipeTextDef { RecipeId = 8244, NameKey = "", DescKey = "MechDawn_Recipe_8244_Desc" },
+            new RecipeTextDef { RecipeId = 8245, NameKey = "", DescKey = "MechDawn_Recipe_8245_Desc" },
+            new RecipeTextDef { RecipeId = 8246, NameKey = "", DescKey = "MechDawn_Recipe_8246_Desc" },
+            new RecipeTextDef { RecipeId = 8247, NameKey = "", DescKey = "MechDawn_Recipe_8247_Desc" },
+            new RecipeTextDef { RecipeId = 8248, NameKey = "", DescKey = "MechDawn_Recipe_8248_Desc" },
+            new RecipeTextDef { RecipeId = 8249, NameKey = "", DescKey = "MechDawn_Recipe_8249_Desc" },
+            new RecipeTextDef { RecipeId = 8250, NameKey = "", DescKey = "MechDawn_Recipe_8250_Desc" },
+            new RecipeTextDef { RecipeId = 8251, NameKey = "", DescKey = "MechDawn_Recipe_8251_Desc" },
+            new RecipeTextDef { RecipeId = 8252, NameKey = "", DescKey = "MechDawn_Recipe_8252_Desc" },
+
+            // 〔v3.0〕原版改造 25/27/55/75/81/83/102 名称/描述
+            new RecipeTextDef { RecipeId = 25, NameKey = "MechDawn_Recipe_Edit_25_Name", DescKey = "MechDawn_Recipe_Edit_25_Desc" },
+            new RecipeTextDef { RecipeId = 27, NameKey = "MechDawn_Recipe_Edit_27_Name", DescKey = "MechDawn_Recipe_Edit_27_Desc" },
+            new RecipeTextDef { RecipeId = 55, NameKey = "MechDawn_Recipe_Edit_55_Name", DescKey = "MechDawn_Recipe_Edit_55_Desc" },
+            new RecipeTextDef { RecipeId = 75, NameKey = "MechDawn_Recipe_Edit_75_Name", DescKey = "MechDawn_Recipe_Edit_75_Desc" },
+            new RecipeTextDef { RecipeId = 81, NameKey = "MechDawn_Recipe_Edit_81_Name", DescKey = "MechDawn_Recipe_Edit_81_Desc" },
+            new RecipeTextDef { RecipeId = 83, NameKey = "MechDawn_Recipe_Edit_83_Name", DescKey = "MechDawn_Recipe_Edit_83_Desc" },
+            new RecipeTextDef { RecipeId = 102, NameKey = "MechDawn_Recipe_Edit_102_Name", DescKey = "MechDawn_Recipe_Edit_102_Desc" },
         };
     }
 }

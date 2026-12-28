@@ -1,0 +1,24 @@
+===== FLAT =====
+path   : C:\WorkWork\DSP MOD\dist\DSP_MechDawn-0.16.0.zip
+size   : 1272389 B
+sha256 : 98135B033DACEB48D826EE882CE40270345DC75AF19A37E5E23F1FF8B06D8AE7
+entries: 131
+backslash entries: 0
+icons  : 128
+dll hash/size: 08ae94ed679517327dc80a264c6e947059d5337604b818c7c8a87c2a9d82b764 / 1209856
+manifest: version=0.16.0 name=DSP_MechDawn descLen=243 deps=xiaoye97-BepInEx-5.4.17,DSPModding-DSPCore-0.3.0
+suspicious entries: 0
+===== R2 =====
+path   : C:\WorkWork\DSP MOD\dist\DSP_MechDawn-0.16.0-r2modman.zip
+size   : 1428932 B
+sha256 : A8282D4AC90E5724A4CB0DF6E8B7025EE76CC0B8BD86D52489A7D117FA092E60
+entries: 134
+backslash entries: 0
+icons  : 128
+dll hash/size: 08ae94ed679517327dc80a264c6e947059d5337604b818c7c8a87c2a9d82b764 / 1209856
+manifest: version=0.16.0 name=DSP_MechDawn descLen=149 deps=xiaoye97-BepInEx-5.4.17,DSPModding-DSPCore-0.3.0
+README.md in zip: e2b22682ccb57469a7445fda9fb6cabecc03276367faf62e00f22d07c0b78ebc | repo: e2b22682ccb57469a7445fda9fb6cabecc03276367faf62e00f22d07c0b78ebc | match=True
+CHANGELOG.md in zip: 5a00f20ff4bee09b6c380f4d12e891a9433b6887eaf8d1f9ef7acc1b6f35ff64 | repo: 5a00f20ff4bee09b6c380f4d12e891a9433b6887eaf8d1f9ef7acc1b6f35ff64 | match=True
+editor: 163328 B / 502d87a0a794466e0664899a7b093c1a45cd9d770007d2e45cf908e6ae4d6217
+suspicious entries: 0
+sha256 file: a8282d4ac90e5724a4cb0df6e8b7025ee76cc0b8bd86d52489a7d117fa092e60  DSP_MechDawn-0.16.0-r2modman.zip | match=True

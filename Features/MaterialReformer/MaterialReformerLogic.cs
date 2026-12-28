@@ -156,6 +156,31 @@ namespace DSPMechDawn.Features.MaterialReformer
         }
 
         /// <summary>
+        /// 当前应计功耗的那一件原料的增产剂等级：与生产循环同一确定性顺序（可转化物品里 ID 最小者）。
+        /// 无输入/都不可转化时为 0（未涂）。不分配内存。
+        /// </summary>
+        internal static int GetActiveSprayLevel(ReformerState state)
+        {
+            if (state == null)
+            {
+                return 0;
+            }
+            int inputId = state.PeekNextConvertibleInputId();
+            return inputId > 0 ? state.GetSprayedLevel(inputId) : 0;
+        }
+
+        /// <summary>
+        /// 物质重组炉的**有效速度倍率**（生产循环与功耗缩放共用的唯一口径）：
+        ///   (1 + 0.10 × 1982 科技等级) × (1 + Cargo.accTableMilli[当前原料的平均增产剂等级])。
+        /// 生产循环里科技倍率乘进 Accumulator、增产剂倍率除进单件耗时，二者乘积即实际吞吐倍率；
+        /// 功耗按方案 v3.0 §2.6 决策**线性**缩放：workEnergyPerTick = 基础 20 MW × 本倍率。
+        /// </summary>
+        internal static double GetEffectiveSpeedMultiplier(ReformerState state)
+        {
+            return GetTechSpeedMultiplier() * (1.0 + GetProliferatorSpeedBonus(GetActiveSprayLevel(state)));
+        }
+
+        /// <summary>
         /// 取货：从 2705 的输出缓冲里取 1 件（注入器每次取 1 件）。
         /// filter = 0 表示不限，否则只取该物品；needs 为下游缓冲需求（null = 不限）。
         /// 取到返回物品 ID（>0），取不到返回 0。
@@ -331,7 +356,6 @@ namespace DSPMechDawn.Features.MaterialReformer
             }
 
             EntityData data = factory.entityPool[entityId];
-            AlignPowerConsumer(factory, data.powerConId, state, time);
 
             long last = state.LastTickTime;
             state.LastTickTime = time;
@@ -339,11 +363,13 @@ namespace DSPMechDawn.Features.MaterialReformer
             {
                 state.Status = ReformerStatus.Idle;
                 fs.assemblerPool[assemblerId].replicating = false;
+                AlignPowerConsumer(factory, entityId, data.powerConId, state);
                 return;
             }
             long delta = time - last;
             if (delta <= 0)
             {
+                AlignPowerConsumer(factory, entityId, data.powerConId, state);
                 return;
             }
 
@@ -352,6 +378,7 @@ namespace DSPMechDawn.Features.MaterialReformer
             {
                 state.Status = ReformerStatus.NoPower;
                 fs.assemblerPool[assemblerId].replicating = false;
+                AlignPowerConsumer(factory, entityId, data.powerConId, state);
                 ApplySign(factory, entityId, state.Status);
                 return;
             }
@@ -387,6 +414,9 @@ namespace DSPMechDawn.Features.MaterialReformer
             }
 
             fs.assemblerPool[assemblerId].replicating = state.Status == ReformerStatus.Running;
+            // 本 tick 的状态/原料/科技已确定：实时把本实体 workEnergyPerTick 更新为
+            // 基础 20 MW × 有效速度倍率（线性），并同步 requiredEnergy；待机功耗不缩放。
+            AlignPowerConsumer(factory, entityId, data.powerConId, state);
             ApplySign(factory, entityId, state.Status);
         }
 
@@ -475,11 +505,20 @@ namespace DSPMechDawn.Features.MaterialReformer
             factory.entitySignPool[entityId].signType = sign;
         }
 
+        private static int _powerScaleLogCount;
+        private static bool _powerScaleVerified;
+
         /// <summary>
-        /// 旧存档里 2705 的耗电值是建机器时从克隆源（装配器 Mk1）抄下来的，
-        /// 这里按当前 prefabDesc 校准回来（同时保证 UI 显示的 20 MW 正确）。
+        /// 每 tick 校准本实体 2705 的 PowerConsumerComponent：
+        ///   workEnergyPerTick = 基础 20 MW（333333 J/tick） × 有效速度倍率（线性、四舍五入、下限基础值）
+        ///   idleEnergyPerTick = 33333 J/tick（≈2 MW，**不缩放**；文档未规定 2705 待机值，保持既有设计）
+        ///   requiredEnergy    = 运行 ? 缩放后 work（permillage=1000） : idle
+        /// 有效速度倍率 = (1 + 0.10×1982 科技等级) × (1 + 当前原料的增产剂加速)。
+        /// prefabDesc 仍保持基础 20 MW（新机器初始 consumer 即基础值，本方法随即按当前等级覆盖）。
+        /// 同时在旧存档/外部把 work 字段写回基础值（如 PowerSystem.Import 的旧档刷新）后自动恢复。
+        /// 只在数值真正变化或首次确认时打日志；稳态零分配。
         /// </summary>
-        private static void AlignPowerConsumer(PlanetFactory factory, int pcId, ReformerState state, long time)
+        private static void AlignPowerConsumer(PlanetFactory factory, int entityId, int pcId, ReformerState state)
         {
             PowerSystem ps = factory.powerSystem;
             if (ps == null || ps.consumerPool == null || pcId <= 0 || pcId >= ps.consumerPool.Length)
@@ -491,15 +530,53 @@ namespace DSPMechDawn.Features.MaterialReformer
                 return;
             }
             ref PowerConsumerComponent consumer = ref ps.consumerPool[pcId];
-            if (consumer.workEnergyPerTick != MaterialReformerConsts.WorkEnergyPerTick)
+
+            double multiplier = GetEffectiveSpeedMultiplier(state);
+            long scaledWork = MaterialReformerConsts.ScaleWorkEnergyPerTick(multiplier);
+            bool changed = false;
+            if (consumer.workEnergyPerTick != scaledWork)
             {
-                consumer.workEnergyPerTick = MaterialReformerConsts.WorkEnergyPerTick;
+                consumer.workEnergyPerTick = scaledWork;
+                changed = true;
             }
             if (consumer.idleEnergyPerTick != MaterialReformerConsts.IdleEnergyPerTick)
             {
                 consumer.idleEnergyPerTick = MaterialReformerConsts.IdleEnergyPerTick;
+                changed = true;
             }
-            consumer.SetRequiredEnergy(state.Status == ReformerStatus.Running, 1000);
+            bool running = state != null && state.Status == ReformerStatus.Running;
+            consumer.SetRequiredEnergy(running, 1000);
+
+            if (changed)
+            {
+                _powerScaleLogCount++;
+                if (_powerScaleLogCount <= 3 || (_powerScaleLogCount % 100) == 0)
+                {
+                    int sprayLevel = GetActiveSprayLevel(state);
+                    Plugin.Log.LogInfo(string.Format(
+                        "{0} 2705 运行功耗随有效速度缩放（线性）：entity={1} pcId={2} 基础 {3} J/tick（20 MW） × {4:0.###} 倍" +
+                        "（1982 科技 {5} 级 × 当前原料增产剂等级 {6}） = {7} J/tick（{8:0.##} MW）；" +
+                        "待机保持 {9} J/tick（{10:0.##} MW），不缩放。",
+                        MaterialReformerConsts.LogTag, entityId, pcId,
+                        MaterialReformerConsts.WorkEnergyPerTick, multiplier, GetSpeedTechLevel(), sprayLevel,
+                        scaledWork, MaterialReformerConsts.WorkPowerMw(multiplier),
+                        MaterialReformerConsts.IdleEnergyPerTick,
+                        MaterialReformerConsts.IdleEnergyPerTick * 60.0 / 1000000.0));
+                }
+            }
+            else if (!_powerScaleVerified)
+            {
+                _powerScaleVerified = true;
+                int sprayLevel = GetActiveSprayLevel(state);
+                Plugin.Log.LogInfo(string.Format(
+                    "{0} 2705 功耗生效确认：entity={1} pcId={2} 基础 20 MW；有效速度倍率={3:0.###}" +
+                    "（1982 科技 {4} 级 × 当前原料增产剂等级 {5}） → workEnergyPerTick={6}（{7:0.##} MW）；" +
+                    "待机={8} J/tick（{9:0.##} MW，不缩放）；状态={10}。",
+                    MaterialReformerConsts.LogTag, entityId, pcId, multiplier, GetSpeedTechLevel(), sprayLevel,
+                    consumer.workEnergyPerTick, MaterialReformerConsts.WorkPowerMw(multiplier),
+                    consumer.idleEnergyPerTick,
+                    consumer.idleEnergyPerTick * 60.0 / 1000000.0, state != null ? state.Status.ToString() : "null"));
+            }
         }
 
         internal static float GetPowerRatio(PlanetFactory factory, int pcId)
@@ -563,12 +640,15 @@ namespace DSPMechDawn.Features.MaterialReformer
             {
                 return "（无状态）";
             }
+            double multiplier = GetEffectiveSpeedMultiplier(state);
             return string.Format(
-                "状态={0} 输入={1}/{2} 输出={3}/{4} 核心={5}/{6} 批次进度={7}/{8} 最近转化={9}->{10} 科技={11}级 速度倍率={12:F2}× 映射共{13}对",
+                "状态={0} 输入={1}/{2} 输出={3}/{4} 核心={5}/{6} 批次进度={7}/{8} 最近转化={9}->{10} 科技={11}级 " +
+                "有效速度倍率={12:F2}×（增产剂等级{13}） 运行功耗={14:0.##} MW 映射共{15}对",
                 state.Status, state.InputTotal, MaterialReformerConfig.InputCapacity, state.OutputTotal,
                 MaterialReformerConfig.OutputCapacity, state.CoreCount, MaterialReformerConfig.CoreCapacity,
                 state.Progress, MaterialReformerConfig.CorePerBatch, state.LastInputId, state.LastOutputId,
-                GetSpeedTechLevel(), GetTechSpeedMultiplier(), MaterialReformerMapping.PairCount);
+                GetSpeedTechLevel(), multiplier, GetActiveSprayLevel(state),
+                MaterialReformerConsts.WorkPowerMw(multiplier), MaterialReformerMapping.PairCount);
         }
     }
 }

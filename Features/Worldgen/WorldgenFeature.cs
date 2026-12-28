@@ -55,6 +55,8 @@ namespace DSPMechDawn.Features.Worldgen
             _isSaveLoad = false;
             _rebuildSavedLayout = false;
             ModWorldgenSaveOrigin = false;
+            ModWorldgenBanOrigin = false;
+            BanTableActive = false;
             // 开新档时清掉上一次读档残留的标记状态（避免串档）。
             WorldgenSaveFlag.ResetForNewGame();
         }
@@ -88,6 +90,19 @@ namespace DSPMechDawn.Features.Worldgen
         /// </summary>
         internal static bool ModWorldgenSaveOrigin;
 
+        /// <summary>
+        /// 会话级：本局是否执行 v3.0 §1.2 删矿表 + 母星系钛兜底。
+        /// 新宇宙生成=true；读带 FlagBanTable 位的 v0.16 存档=SavedBanTable && RareVeinPolicy.Enabled；
+        /// 读 0.15.0 旧 MOD 档（只有 rareFilter 位）或原版旧档=false（旧档不追溯）。
+        /// </summary>
+        internal static volatile bool BanTableActive;
+
+        /// <summary>
+        /// 本局存档是否属于「v0.16 新宇宙生成的档」或「已确认含删矿表位的存档」→ 写标记时允许置 FlagBanTable。
+        /// 读 0.15.0 旧 MOD 档（无该位）再存盘保持 false（不把旧档升级成 v0.16 档）。
+        /// </summary>
+        internal static volatile bool ModWorldgenBanOrigin;
+
         // 落位常量已移到 VeinClusterPlanner（v0.3.5 起按原版 GenerateVeins 聚簇：
         // 旧的 NearLandingSpread=0.10 / FarSpread=0 已删除，见 VeinClusterPlanner.cs）。
 
@@ -103,8 +118,8 @@ namespace DSPMechDawn.Features.Worldgen
                 string mode = cfg.Bind("Features", "Worldgen.Mode", "Replace",
                     "Replace=先丢弃出生星球原版矿脉再按表注入（v1.11 地中海口径）；AddOnly=保留原版矿脉、只追加（调试/分步验证用）。").Value;
                 _replaceMode = !string.Equals(mode, "AddOnly", StringComparison.OrdinalIgnoreCase);
-                Verbose = cfg.Bind("Features", "Worldgen.Verbose", true,
-                    "逐组打印矿脉注入日志与汇总核对日志。").Value;
+                Verbose = cfg.Bind("Features", "Worldgen.Verbose", false,
+                    "逐组打印矿脉注入日志与汇总核对日志（开发诊断用，发布默认 false）。").Value;
 
                 bool fixedBirthSystem = cfg.Bind("Features", "Worldgen.FixedBirthSystem", true,
                     "固定开局星系（§6.3）：新宇宙的母星系重建为「熔岩/气态巨星/地中海/月球/极寒冻土/飓风石林」6 轨。只影响新档。").Value;
@@ -179,6 +194,7 @@ namespace DSPMechDawn.Features.Worldgen
                     "[Worldgen] 安装中：Table={0}（{1}）Mode={2} Verbose={3}",
                     _tableName, WorldgenRules.Describe(table), _replaceMode ? "Replace" : "AddOnly", Verbose));
                 Plugin.Log.LogInfo("[Worldgen] 稀有矿过滤（§6.2）：" + RareVeinPolicy.DescribeConfig());
+                Plugin.Log.LogInfo("[Worldgen] 固定出生星系删矿表（§1.2）：" + RareVeinPolicy.DescribeBanTable());
 
                 MethodInfo createGalaxy = null;
                 try
@@ -393,7 +409,7 @@ namespace DSPMechDawn.Features.Worldgen
                 }
                 else
                 {
-                    Plugin.Log.LogInfo("[Worldgen] 读取存档（GameMain.Import）：未检测到本 MOD 世界生成标记（原版旧档）→ 跳过开局星系重建、矿脉注入与稀有矿过滤（§16.1 旧档不补刷、不删不补），保持存档原样。");
+                    Plugin.Log.LogInfo("[Worldgen] 读取存档（GameMain.Import）：未检测到本 MOD 世界生成标记（原版旧档）→ 跳过开局星系重建、矿脉注入与稀有矿/删矿表过滤（§16.1 旧档不补刷、不删不补），保持存档原样。");
                 }
             }
             BirthGalaxy.OnNewUniverseStarting();
@@ -507,19 +523,40 @@ namespace DSPMechDawn.Features.Worldgen
 
                     // 本 MOD 存档：读档后落地/扫描会重新生成 raw（vanilla 矿脉），继续做稀有矿过滤，
                     // 让「稀有矿只在地中海」在读档后的星球上也成立；原版旧档（无标记）保持零影响（§16.1）。
-                    bool continueRareFilter = WorldgenSaveFlag.SavedRareFilter && RareVeinPolicy.Enabled;
+                    bool savedRareFilter = WorldgenSaveFlag.SavedRareFilter;
+                    bool savedBanTable = WorldgenSaveFlag.SavedBanTable;
+                    bool continueRareFilter = savedRareFilter && RareVeinPolicy.Enabled;
+                    // §1.2 删矿表/钛兜底只给带 FlagBanTable 位的 v0.16 新档；0.15.0 旧 MOD 档（只有 rareFilter）
+                    // 仍进入 _pendingGalaxy 做既有稀有矿过滤，但 BanTableActive=false → FilterRaw 不传删矿表。
+                    BanTableActive = savedBanTable && RareVeinPolicy.Enabled;
+                    ModWorldgenBanOrigin = savedBanTable;
                     if (continueRareFilter && galaxy != null)
                     {
                         _pendingGalaxy = galaxy;
                         _pendingBirthPlanetId = galaxy.birthPlanetId;
-                        Plugin.Log.LogInfo("[Worldgen] 读档：本 MOD 存档标记允许继续做稀有矿过滤（只删非地中海星球的稀有矿；不重新注入 §6.5 矿表，矿脉以存档为准）。");
+                        if (savedBanTable)
+                        {
+                            Plugin.Log.LogInfo("[Worldgen] 读档：本 MOD 存档标记含删矿表位（banTable=1）→ 继续做稀有矿过滤 + §1.2 删矿表与母星系钛兜底（只删非地中海星球的稀有矿；母星系按 id 表删 1003/1004/1006 并兜底删钛 1004；不重新注入 §6.5 矿表，矿脉以存档为准）。");
+                        }
+                        else
+                        {
+                            Plugin.Log.LogInfo("[Worldgen] 读档：旧 MOD 存档标记不含删矿表位（v0.16 新增）→ 跳过 §1.2 删矿表与母星系钛兜底，仅沿用稀有矿过滤（只删非地中海星球的稀有矿；不重新注入 §6.5 矿表，矿脉以存档为准）。");
+                        }
                     }
                     else
                     {
                         _pendingGalaxy = null;
+                        if (savedRareFilter && !savedBanTable && !RareVeinPolicy.Enabled)
+                        {
+                            Plugin.Log.LogInfo("[Worldgen] 读档：旧 MOD 存档标记不含删矿表位（v0.16 新增），且当前 Worldgen.OnlyMediterraneanRareVeins=false → §1.2 删矿表与稀有矿过滤都不执行。");
+                        }
+                        else if (savedBanTable && !RareVeinPolicy.Enabled)
+                        {
+                            Plugin.Log.LogInfo("[Worldgen] 读档：存档含删矿表位（banTable=1），但当前 Worldgen.OnlyMediterraneanRareVeins=false → 本次不执行稀有矿过滤与 §1.2 删矿表。");
+                        }
                     }
                     // 本档是否「本 MOD 世界生成的产物」：固定 6 轨重建过 或 保存时开启了稀有矿过滤。
-                    ModWorldgenSaveOrigin = requestedRebuild || WorldgenSaveFlag.SavedRareFilter;
+                    ModWorldgenSaveOrigin = requestedRebuild || savedRareFilter;
                     WorldgenSaveFlag.ClearAfterUse();
                     ResetRareState();
 
@@ -545,6 +582,8 @@ namespace DSPMechDawn.Features.Worldgen
                 _injectionAttempts = 0;
                 _pendingUniverse = true;
                 ModWorldgenSaveOrigin = true;
+                ModWorldgenBanOrigin = true;
+                BanTableActive = true;
                 ResetRareState();
 
                 if (Verbose)
@@ -564,8 +603,8 @@ namespace DSPMechDawn.Features.Worldgen
         /// Prefix PlanetData.SummarizeVeinGroups：聚合前改写 raw 矿脉池。这是本工程唯一被验证过的矿脉注入点
         /// （见 NOTES §2/§4.1）：此时工厂尚未创建，改的是 PlanetRawData.veinPool，
         /// 随后的 SummarizeVeinGroups / PlanetFactory.Init / 哈希 / 矿机 / 存档全部自动继承。
-        ///  * 出生星球（地中海）：按 §6.5 规则表注入（原有逻辑）；
-        ///  * 其他星球：§6.2 稀有矿只在地中海 → 移除稀有矿、保留普通矿（本阶段新增）。
+        ///  * 出生星球（地中海）：按 §6.5 规则表注入（原有逻辑），之后执行 §1.2 禁产过滤（母星系钛兜底）；
+        ///  * 其他星球：§6.2 稀有矿只在地中海 → 移除稀有矿、保留普通矿；另叠加 §1.2 按行星 id 禁产表与母星系钛兜底。
         /// 只处理「本次会话新建的那个 GalaxyData 实例」里的星球；读档出来的星系是另一个实例，天然跳过。
         /// </summary>
         internal static void BeforeSummarizeVeinGroups(PlanetData planet)
@@ -586,7 +625,7 @@ namespace DSPMechDawn.Features.Worldgen
                     return;
                 }
 
-                // §6.2：非出生星球 —— 稀有矿只在「地中海类型」星球生成，其他星球在这里过滤 raw 池。
+                // §6.2 + §1.2：非出生星球 —— 稀有矿只在地中海，另按行星 id 禁产表与出生恒星系钛兜底过滤 raw 池。
                 if (planet.id != _pendingBirthPlanetId)
                 {
                     TryFilterRareVeins(planet);
@@ -594,32 +633,34 @@ namespace DSPMechDawn.Features.Worldgen
                 }
 
                 // 出生星球（地中海）：§6.5 规则表注入（幂等 / 重试上限见 _pendingUniverse）。
-                if (!_pendingUniverse)
+                // 读档（_pendingUniverse=false）不重新注入，矿脉以存档工厂数据为准；但出生星仍属于母星系，
+                // 下方继续执行 §1.2 的出生星禁产过滤（兜底删钛；Replace 注入表本身无 1004，正常是 no-op）。
+                if (_pendingUniverse)
                 {
-                    return;
-                }
-
-                PlanetRawData raw = planet.data;
-                if (raw != null && HasInjectionMarker(raw))
-                {
-                    // 已经带着我们的矿脉了（幂等）；工厂创建后状态就已固化，可以停止跟踪。
-                    if (planet.factory != null)
+                    PlanetRawData raw = planet.data;
+                    bool injected = raw != null && HasInjectionMarker(raw);
+                    if (injected)
                     {
+                        // 已经带着我们的矿脉了（幂等）；工厂创建后状态就已固化，可以停止跟踪。
+                        if (planet.factory != null)
+                        {
+                            _pendingUniverse = false;
+                        }
+                    }
+                    else if (_injectionAttempts >= MaxInjectionAttempts)
+                    {
+                        Plugin.Log.LogWarning(string.Format(
+                            "[Worldgen] 出生星球 id={0} 已尝试注入 {1} 次仍未生效，停止重试。", planet.id, _injectionAttempts));
                         _pendingUniverse = false;
                     }
-                    return;
+                    else
+                    {
+                        _injectionAttempts++;
+                        InjectBirthPlanetVeins(planet);
+                    }
                 }
 
-                if (_injectionAttempts >= MaxInjectionAttempts)
-                {
-                    Plugin.Log.LogWarning(string.Format(
-                        "[Worldgen] 出生星球 id={0} 已尝试注入 {1} 次仍未生效，停止重试。", planet.id, _injectionAttempts));
-                    _pendingUniverse = false;
-                    return;
-                }
-
-                _injectionAttempts++;
-                InjectBirthPlanetVeins(planet);
+                TryFilterBirthPlanetBans(planet);
             }
             catch (Exception ex)
             {
@@ -753,10 +794,11 @@ namespace DSPMechDawn.Features.Worldgen
             }
         }
 
-        // ================= §6.2 稀有矿过滤（生成阶段）=================
+        // ================= §6.2 稀有矿过滤 + §1.2 删矿表（生成阶段）=================
 
         /// <summary>
-        /// 非出生星球：在聚合前把 raw 池里的稀有矿去掉（普通矿保留）。幂等，可被反复调用。
+        /// 非出生星球：在聚合前把 raw 池里不该存在的矿脉去掉（统一处理：稀有矿过滤 + §1.2 按行星 id 禁产 +
+        /// 出生恒星系钛兜底；其他普通矿保留）。幂等，可被反复调用。
         /// 地中海类型（非出生星球）保留其原版珍奇矿；本轮不复制 §6.5 矿表（设计参数，留待后续阶段）。
         /// 任何异常都不会让 raw 半改（两阶段提交在 RareVeinPolicy.FilterRaw 内）。
         /// </summary>
@@ -773,7 +815,13 @@ namespace DSPMechDawn.Features.Worldgen
             }
 
             RareVeinPolicy.MedVerdict verdict = RareVeinPolicy.Evaluate(planet);
-            if (verdict.Is)
+            bool removeRare = !verdict.Is;
+            // §1.2 删矿表 + 母星系钛兜底只在 BanTableActive（新宇宙 / 带 FlagBanTable 位的 v0.16 存档）时生效；
+            // 0.15.0 旧 MOD 档（只有 rareFilter 位）保持既有 §6.2 稀有矿过滤，不追溯新表（planetBans=null）。
+            int[] planetBans = BanTableActive ? RareVeinPolicy.GetPlanetBannedProducts(planet.id) : null;
+            bool removeHomeTitanium = BanTableActive && RareVeinPolicy.IsInBirthStarSystem(planet);
+            bool hasBanRule = (planetBans != null && planetBans.Length > 0) || removeHomeTitanium;
+            if (!removeRare && !hasBanRule)
             {
                 LogRareStage(planet, verdict, null);
                 return;
@@ -782,12 +830,12 @@ namespace DSPMechDawn.Features.Worldgen
             RareFilterStat stat;
             try
             {
-                stat = RareVeinPolicy.FilterRaw(raw);
+                stat = RareVeinPolicy.FilterRaw(raw, removeRare, planetBans, removeHomeTitanium);
             }
             catch (Exception ex)
             {
-                // 过滤失败时 raw 保持原样（FilterRaw 两阶段提交），稀有矿会留在该星球；只报错不崩。
-                Plugin.Log.LogError("[Worldgen] 稀有矿过滤失败（raw 未改动，游戏继续）：" + ex);
+                // 过滤失败时 raw 保持原样（FilterRaw 两阶段提交），矿脉会留在该星球；只报错不崩。
+                Plugin.Log.LogError("[Worldgen] 生成阶段删矿过滤失败（raw 未改动，游戏继续）：" + ex);
                 return;
             }
             if (stat == null || stat.OriginalCells == 0)
@@ -795,21 +843,70 @@ namespace DSPMechDawn.Features.Worldgen
                 return;
             }
 
+            stat = RecordRareStat(planet.id, stat);
+            LogRareStage(planet, verdict, stat);
+        }
+
+        /// <summary>
+        /// 出生星球（地中海）在 §6.5 注入之后/读档后仍需执行 §1.2 禁产规则：
+        /// 103 不在 id 禁产表内，但属于出生恒星系 → 兜底删钛 1004（Replace 注入表无 1004，正常无操作）。
+        /// 只删禁产矿，不参与 §6.2 稀有矿过滤（保留珍奇矿）。
+        /// 仅 `BanTableActive` 时执行：0.15.0 旧 MOD 档（无 FlagBanTable 位）读档不追溯，直接跳过。
+        /// </summary>
+        private static void TryFilterBirthPlanetBans(PlanetData planet)
+        {
+            // 旧 MOD 档（无 FlagBanTable 位）与旧原版档不追溯 §1.2 删矿表/钛兜底；新宇宙与 v0.16 存档才执行。
+            if (!RareVeinPolicy.Enabled || !BanTableActive)
+            {
+                return;
+            }
+            PlanetRawData raw = planet.data;
+            if (raw == null || raw.veinPool == null)
+            {
+                return;
+            }
+            int[] planetBans = RareVeinPolicy.GetPlanetBannedProducts(planet.id);
+            bool removeHomeTitanium = RareVeinPolicy.IsInBirthStarSystem(planet);
+            if ((planetBans == null || planetBans.Length == 0) && !removeHomeTitanium)
+            {
+                return;
+            }
+
+            RareFilterStat stat;
+            try
+            {
+                stat = RareVeinPolicy.FilterRaw(raw, false, planetBans, removeHomeTitanium);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError("[Worldgen] 出生星球禁产过滤失败（raw 未改动，游戏继续）：" + ex);
+                return;
+            }
+            if (stat == null || stat.OriginalCells == 0 || stat.BannedCells == 0)
+            {
+                return;
+            }
+
+            stat = RecordRareStat(planet.id, stat);
+            RareVeinPolicy.MedVerdict verdict = RareVeinPolicy.Evaluate(planet);
+            LogRareStage(planet, verdict, stat);
+        }
+
+        /// <summary>按星球 id 记录过滤统计（同进程多次重算/多次开档隔离；见 ResetRareState）。</summary>
+        private static RareFilterStat RecordRareStat(int planetId, RareFilterStat stat)
+        {
             lock (_rareStateLock)
             {
                 RareFilterStat existing;
-                if (_rareStats.TryGetValue(planet.id, out existing))
+                if (_rareStats.TryGetValue(planetId, out existing))
                 {
                     existing.Merge(stat);
-                    stat = existing;
+                    return existing;
                 }
-                else
-                {
-                    stat.RunCount = 1;
-                    _rareStats[planet.id] = stat;
-                }
+                stat.RunCount = 1;
+                _rareStats[planetId] = stat;
+                return stat;
             }
-            LogRareStage(planet, verdict, stat);
         }
 
         /// <summary>生成阶段过滤日志：首次必打（有移除时），其余受 Verbose 控制，避免重算刷屏。</summary>
@@ -829,8 +926,10 @@ namespace DSPMechDawn.Features.Worldgen
                 if (firstMed)
                 {
                     Plugin.Log.LogInfo(string.Format(
-                        "[Worldgen] 稀有矿过滤：星球 id={0} {1} 是否地中海=是（{2}）→ 保留珍奇矿（本轮不复制 §6.5 矿表）。",
-                        planet.id, RareVeinPolicy.DescribePlanet(planet), verdict.Reason));
+                        "[Worldgen] 稀有矿过滤：星球 id={0} {1} 是否地中海={2}（{3}）→ 保留珍奇矿（本轮不复制 §6.5 矿表）；母星系={4}；生效禁产={5}。",
+                        planet.id, RareVeinPolicy.DescribePlanet(planet), verdict.Is ? "是" : "否", verdict.Reason,
+                        RareVeinPolicy.IsInBirthStarSystem(planet) ? "是" : "否",
+                        DescribeSessionBans(planet)));
                 }
                 return;
             }
@@ -846,12 +945,19 @@ namespace DSPMechDawn.Features.Worldgen
             }
 
             string message = string.Format(
-                "[Worldgen] 稀有矿过滤（生成阶段）：星球 id={0} {1} 是否地中海=否（{2}）→ 移除稀有矿 {3} 组 / {4} 细胞 / {5:N0}；保留普通矿 {6} 组 / {7} 细胞。",
-                planet.id, RareVeinPolicy.DescribePlanet(planet), verdict.Reason,
-                stat.RemovedGroups, stat.RemovedCells, stat.RemovedAmount, stat.KeptGroups, stat.KeptCells);
-            if (stat.RemovedCells == 0)
+                "[Worldgen] 生成阶段过滤：星球 id={0} {1} 是否地中海={2}（{3}）；母星系={4}；生效禁产={5} → "
+                + "移除稀有矿 {6} 组 / {7} 细胞 / {8:N0}；移除禁产矿 {9} 组 / {10} 细胞 / {11:N0}"
+                + "（id表 {12} 细胞 / 母星系钛兜底 {13} 细胞）；保留矿 {14} 组 / {15} 细胞。",
+                planet.id, RareVeinPolicy.DescribePlanet(planet), verdict.Is ? "是" : "否", verdict.Reason,
+                RareVeinPolicy.IsInBirthStarSystem(planet) ? "是" : "否",
+                DescribeSessionBans(planet),
+                stat.RemovedGroups, stat.RemovedCells, stat.RemovedAmount,
+                stat.BannedGroups, stat.BannedCells, stat.BannedAmount,
+                stat.TableBannedCells, stat.FallbackTitaniumCells,
+                stat.KeptGroups, stat.KeptCells);
+            if (stat.RemovedCells == 0 && stat.BannedCells == 0)
             {
-                message += "（本次生成没有稀有矿，raw 未改动）";
+                message += "（本次生成没有可移除矿脉，raw 未改动）";
             }
             if (first)
             {
@@ -866,6 +972,34 @@ namespace DSPMechDawn.Features.Worldgen
             {
                 Plugin.Log.LogInfo("[Worldgen] 稀有矿明细（已移除）：" + RareVeinPolicy.DescribeRemovedProducts(stat));
             }
+            if (stat.BannedByProduct.Count > 0 && (first || Verbose))
+            {
+                Plugin.Log.LogInfo("[Worldgen] 禁产矿明细（已移除，按产物）：" + RareVeinPolicy.DescribeBannedProducts(stat));
+            }
+        }
+
+        /// <summary>工厂加载摘要：生成阶段过滤次统计（稀有矿 + 禁产矿）。</summary>
+        private static string DescribeFilterStat(RareFilterStat stat)
+        {
+            if (stat == null)
+            {
+                return "";
+            }
+            return string.Format(
+                "生成阶段已过滤 {0} 次：稀有矿 {1} 组 / {2} 细胞 / {3:N0}；禁产矿 {4} 组 / {5} 细胞 / {6:N0}",
+                stat.RunCount, stat.RemovedGroups, stat.RemovedCells, stat.RemovedAmount,
+                stat.BannedGroups, stat.BannedCells, stat.BannedAmount);
+        }
+
+        /// <summary>工厂加载摘要：只描述禁产矿移除（用于出生星/地中海星球等稀有矿未过滤的场景）。</summary>
+        private static string DescribeBannedRemoval(RareFilterStat stat)
+        {
+            if (stat == null || stat.BannedCells == 0)
+            {
+                return "";
+            }
+            return string.Format("生成阶段禁产过滤 {0} 组 / {1} 细胞 / {2:N0}",
+                stat.BannedGroups, stat.BannedCells, stat.BannedAmount);
         }
 
         /// <summary>
@@ -890,11 +1024,22 @@ namespace DSPMechDawn.Features.Worldgen
                 int normalCells;
                 RareVeinPolicy.CountFactoryVeins(planet.factory.veinPool, planet.factory.veinCursor,
                     out rareGroups, out rareCells, out rareAmount, out normalGroups, out normalCells);
+                bool isHomeSystem = RareVeinPolicy.IsInBirthStarSystem(planet);
+                // 只有 BanTableActive（新宇宙 / v0.16 存档）才统计 §1.2 禁产残留；旧 MOD 档（无 banTable 位）不误报。
+                int[] planetBans = BanTableActive ? RareVeinPolicy.GetPlanetBannedProducts(planet.id) : null;
+                bool removeHomeTitanium = BanTableActive && isHomeSystem;
+                int bannedGroups;
+                int bannedCells;
+                long bannedAmount;
+                string bannedDetail;
+                RareVeinPolicy.CountFactoryBannedVeins(planet.factory.veinPool, planet.factory.veinCursor,
+                    planetBans, removeHomeTitanium, out bannedGroups, out bannedCells, out bannedAmount, out bannedDetail);
+                string effectiveBans = DescribeSessionBans(planet);
 
                 GalaxyData galaxy = planet.galaxy;
                 GalaxyData tracked = _pendingGalaxy;
-                bool inNewUniverse = galaxy != null && tracked != null && ReferenceEquals(galaxy, tracked);
-                if (!inNewUniverse)
+                bool inFilterScope = galaxy != null && tracked != null && ReferenceEquals(galaxy, tracked);
+                if (!inFilterScope)
                 {
                     // 旧档 / 读档：完全不碰（§16.1），每个星球只提示一次，避免刷屏。
                     if (Verbose)
@@ -907,8 +1052,8 @@ namespace DSPMechDawn.Features.Worldgen
                         if (firstOther)
                         {
                             Plugin.Log.LogInfo(string.Format(
-                                "[Worldgen] 工厂加载：星球 id={0} {1} 不属于本次新宇宙（旧档/读档）→ 保持原样；factory 稀有矿 {2} 组 / {3} 细胞。",
-                                planet.id, RareVeinPolicy.DescribePlanet(planet), rareGroups, rareCells));
+                                "[Worldgen] 工厂加载：星球 id={0} {1} 不在本次过滤范围（旧档/读档）→ 保持原样；factory 稀有矿 {2} 组 / {3} 细胞；禁产矿 {4} 组 / {5} 细胞。",
+                                planet.id, RareVeinPolicy.DescribePlanet(planet), rareGroups, rareCells, bannedGroups, bannedCells));
                         }
                     }
                     return;
@@ -923,22 +1068,29 @@ namespace DSPMechDawn.Features.Worldgen
                 string action;
                 if (!RareVeinPolicy.Enabled)
                 {
-                    action = "稀有矿过滤未启用";
+                    action = "稀有矿过滤/删矿表未启用";
                 }
-                else if (verdict.Is && planet.id == _pendingBirthPlanetId)
+                else if (planet.id == _pendingBirthPlanetId)
                 {
                     action = _pendingUniverse
                         ? "出生星球：按 §6.5 注入规则表（珍奇矿允许，不参与过滤）"
                         : "出生星球（读档）：矿脉以存档为准，未重新注入 §6.5 矿表";
+                    if (stat != null && stat.BannedCells > 0)
+                    {
+                        action += "；" + DescribeBannedRemoval(stat);
+                    }
                 }
                 else if (verdict.Is)
                 {
                     action = "地中海类型：保留珍奇矿（本轮不复制 §6.5 矿表）";
+                    if (stat != null && stat.BannedCells > 0)
+                    {
+                        action += "；" + DescribeBannedRemoval(stat);
+                    }
                 }
-                else if (stat != null && stat.RunCount > 0)
+                else if (stat != null && (stat.RunCount > 0 || stat.OriginalCells > 0))
                 {
-                    action = string.Format("生成阶段已移除稀有矿 {0} 组 / {1} 细胞 / {2:N0}（过滤 {3} 次）",
-                        stat.RemovedGroups, stat.RemovedCells, stat.RemovedAmount, stat.RunCount);
+                    action = DescribeFilterStat(stat);
                 }
                 else
                 {
@@ -946,15 +1098,29 @@ namespace DSPMechDawn.Features.Worldgen
                 }
 
                 Plugin.Log.LogInfo(string.Format(
-                    "[Worldgen] 工厂加载：星球 id={0} {1} 是否地中海={2}（{3}）→ {4}；factory 稀有矿 {5} 组 / {6} 细胞 / {7:N0}；普通矿 {8} 组 / {9} 细胞。",
+                    "[Worldgen] 工厂加载：星球 id={0} {1} 是否地中海={2}（{3}）；母星系={4}；生效禁产={5} → {6}；"
+                    + "factory 稀有矿 {7} 组 / {8} 细胞 / {9:N0}；禁产矿 {10} 组 / {11} 细胞 / {12:N0}；普通矿 {13} 组 / {14} 细胞。",
                     planet.id, RareVeinPolicy.DescribePlanet(planet), verdict.Is ? "是" : "否", verdict.Reason,
-                    action, rareGroups, rareCells, rareAmount, normalGroups, normalCells));
+                    isHomeSystem ? "是" : "否", effectiveBans, action,
+                    rareGroups, rareCells, rareAmount, bannedGroups, bannedCells, bannedAmount,
+                    normalGroups, normalCells));
+
+                if (bannedCells > 0 && bannedDetail.Length > 0)
+                {
+                    Plugin.Log.LogInfo("[Worldgen] 禁产矿残留明细：星球 id=" + planet.id + " " + bannedDetail);
+                }
 
                 if (RareVeinPolicy.Enabled && !verdict.Is && rareCells > 0 && planet.type != EPlanetType.Gas)
                 {
                     Plugin.Log.LogWarning(string.Format(
                         "[Worldgen] ⚠ 星球 id={0} 非地中海但 factory 仍有 {1} 组稀有矿：若为读档前旧生成结果属预期（§16.1 旧档不回溯）；新宇宙内出现请上报 Lead。",
                         planet.id, rareGroups));
+                }
+                if (RareVeinPolicy.Enabled && BanTableActive && bannedCells > 0 && planet.type != EPlanetType.Gas)
+                {
+                    Plugin.Log.LogWarning(string.Format(
+                        "[Worldgen] ⚠ 星球 id={0} 仍有禁产矿 {1} 组 / {2} 细胞（生效禁产={3}）：若为改造前旧生成结果属预期（§16.1 旧档不追溯）；新宇宙内出现请上报 Lead。",
+                        planet.id, bannedGroups, bannedCells, effectiveBans));
                 }
             }
             catch (Exception ex)
@@ -972,6 +1138,51 @@ namespace DSPMechDawn.Features.Worldgen
                 _rareStageLogged.Clear();
                 _factoryLoggedOther.Clear();
             }
+        }
+
+        /// <summary>
+        /// 当前星球是否处于本 MOD 的矿脉过滤范围：新宇宙或带 rareFilter 标记的本 MOD 自存档
+        /// （_pendingGalaxy 指向本次重建的星系），且世界生成/过滤开关开启。旧原版档返回 false（§16.1 不追溯），
+        /// 供 `veins` 自检区分「应为 0」与「旧档保持原样」。
+        /// 注意：0.15.0 旧 MOD 档（有 rareFilter、无 banTable 位）也返回 true（既有稀有矿过滤继续）；
+        /// §1.2 删矿表/钛兜底是否生效另看 <see cref="IsBanTableActiveForPlanet"/>。
+        /// </summary>
+        internal static bool IsVeinFilterActiveForPlanet(PlanetData planet)
+        {
+            if (!Enabled || !RareVeinPolicy.Enabled || planet == null)
+            {
+                return false;
+            }
+            GalaxyData galaxy = planet.galaxy;
+            GalaxyData pending = _pendingGalaxy;
+            return galaxy != null && pending != null && ReferenceEquals(galaxy, pending);
+        }
+
+        /// <summary>当前星球是否执行 v3.0 §1.2 删矿表 + 母星系钛兜底（旧 MOD 档 / 原版旧档返回 false）。</summary>
+        internal static bool IsBanTableActiveForPlanet(PlanetData planet)
+        {
+            return BanTableActive && IsVeinFilterActiveForPlanet(planet);
+        }
+
+        /// <summary>
+        /// 日志/诊断用：本局当前生效的 §1.2 禁产规则描述。旧 MOD 档明确写「未启用/旧档不追溯」，
+        /// 避免把未执行的规则表显示成已生效。
+        /// </summary>
+        internal static string DescribeSessionBans(PlanetData planet)
+        {
+            if (BanTableActive)
+            {
+                return RareVeinPolicy.DescribeEffectiveBans(planet);
+            }
+            if (!RareVeinPolicy.Enabled)
+            {
+                return "无（Worldgen.OnlyMediterraneanRareVeins=false：§1.2 删矿表未启用）";
+            }
+            if (ModWorldgenSaveOrigin)
+            {
+                return "无（§1.2 删矿表未启用：旧 MOD 存档标记不含删矿表位，v0.16 新增，旧档不追溯）";
+            }
+            return "无（§1.2 删矿表未启用）";
         }
 
         // ================= 注入实现 =================

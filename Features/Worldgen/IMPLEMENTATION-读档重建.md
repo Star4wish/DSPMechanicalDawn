@@ -46,7 +46,7 @@ GameSave.LoadCurrentGame(200917)
 |---|---|---|---|
 | 0 | 4 | `uint magic = 0x4757444D` | 小端写出即 ASCII `M D W G` |
 | 4 | 1 | `byte version = 1` | 版本；未知版本视为无标记 |
-| 5 | 1 | `byte flags` | bit0 = fixedBirthLayout（母星固定 6 轨）；bit1 = rareVeinFilter（保存时开启了稀有矿过滤） |
+| 5 | 1 | `byte flags` | bit0 = fixedBirthLayout（母星固定 6 轨）；bit1 = rareVeinFilter（保存时开启了稀有矿过滤）；bit2 = banTable（v0.16 §1.2 删矿表/母星系钛兜底已生效） |
 | 6 | 4 | `int starCount` | 星数（上限保护 1..4096） |
 | 10 | 4 | `int homePlanetCount` | 母星行星数（上限保护 0..64；固定布局时 = 6） |
 | 14 | 4 | `uint checksum` | FNV-1a32（覆盖前 14 字节） |
@@ -62,7 +62,7 @@ GameSave.LoadCurrentGame(200917)
 `WorldgenSaveFlag.OnImportPrefix(BinaryReader __0)`（`GameData.Import` Prefix）：
 
 ```
-1. 重置本次读档结果（SavedFixedLayout / SavedRareFilter / MarkerFound = 0）
+1. 重置本次读档结果（SavedFixedLayout / SavedRareFilter / SavedBanTable / MarkerFound = 0）
 2. stream = __0.BaseStream
    - stream 非 null、CanSeek；否则 warning + 按「无标记」返回
 3. savedPosition = stream.Position;  positionSaved = true      // 原版 Import 从这里继续
@@ -72,10 +72,10 @@ GameSave.LoadCurrentGame(200917)
 5. buffer 读满 [scanStart, length)；从 buffer 末尾向前找字节 'M','D','W','G'
    对每个候选做校验（防误命中二进制数据）：
      version == 1
-     flags 只允许 bit0/bit1（未知位 → 否）
+     flags 只允许 bit0/bit1/bit2（未知位 → 否；旧标记无 bit2 仍合法）
      starCount ∈ [1,4096]，homePlanetCount ∈ [0,64]
      checksum == FNV-1a32(前 14 字节)
-   全部通过才认；命中后填充 SavedFixedLayout / SavedRareFilter / SavedStarCount / SavedHomePlanetCount
+    全部通过才认；命中后填充 SavedFixedLayout / SavedRareFilter / SavedBanTable / SavedStarCount / SavedHomePlanetCount
 6. 找不到（原版旧档）→ 全部保持 false，Verbose 时打一行提示
 7. finally：把 stream.Position 还原为 savedPosition（**无论成功/失败/异常都还原**；异常时 warning）
 ```
@@ -96,8 +96,12 @@ GameSave.LoadCurrentGame(200917)
 - `rareFilter` 判据：`RareVeinPolicy.Enabled && WorldgenFeature.ModWorldgenSaveOrigin`
   - `ModWorldgenSaveOrigin`：新宇宙=true；读本 MOD 档=沿用存档标记；读**原版旧档**=false。
   - 这样把原版旧档读进来再存盘时，不会给它打上 rareFilter 位（避免下次读档在旧档上开启过滤，违背 §16.1）；
+- `banTable` 判据：`RareVeinPolicy.Enabled && WorldgenFeature.ModWorldgenBanOrigin`
+  - `ModWorldgenBanOrigin`：新宇宙=true；读带 `FlagBanTable` 位的 v0.16 存档=true；读 0.15.0 旧 MOD 档 / 原版旧档=false。
+  - 读 0.15.0 旧档再存盘保持 `banTable=0`（不把旧档升级成 v0.16 档）；`SavedBanTable` 由读档解析 flags bit2，旧档为 false；
+  - 旧档 `rareFilter` 位仍按 `ModWorldgenSaveOrigin` 保留原意（旧 MOD 档继续带 `rareFilter=1`）。
 - 星数/行星数越界、`GameMain.data/galaxy/stars/planets` 不可用 → **不写**并 `LogWarning`（不影响存档本身，但下次读档按无标记处理）；
-- 写完后 `LogInfo`：`[Worldgen] 已写入存档标记：fixedLayout=… rareFilter=… starCount=… homePlanetCount=…（尾部 18 字节）。`
+- 写完后 `LogInfo`：`[Worldgen] 已写入存档标记：fixedLayout=… rareFilter=… banTable=… starCount=… homePlanetCount=…（尾部 18 字节）。`
 
 ## 6. 判定矩阵（新档 / 本 MOD 档 / 原版档）
 
@@ -112,15 +116,15 @@ GameSave.LoadCurrentGame(200917)
 | `EnableWorldgen=false` | 不装补丁 | 不写标记、不重建（与修改前一致） | `已禁用…不安装任何补丁` |
 | 存档标记补丁安装失败 | — | **自动关闭固定开局星系**（避免生成存盘后读不回来的宇宙） | `存档标记补丁未就绪 → 自动关闭固定开局星系` |
 
-读档后「稀有矿只在地中海」的继续生效条件：
-- 存档标记 `rareFilter=1` 且当前 `Worldgen.OnlyMediterraneanRareVeins=true` → 读档后落地/扫描重新生成 raw 时继续过滤（只删非地中海星球稀有矿；**不重跑 §6.5 规则表注入**，出生星矿脉以存档工厂数据为准）；
-- 否则（原版旧档 / 当前配置关闭）→ 不干预（§16.1）。
+读档后过滤的继续生效条件：
+- 稀有矿过滤：存档标记 `rareFilter=1` 且 `Worldgen.OnlyMediterraneanRareVeins=true` → 读档后落地/扫描重新生成 raw 时继续过滤（只删非地中海星球稀有矿；**不重跑 §6.5 规则表注入**，出生星矿脉以存档工厂数据为准）；0.15.0 旧 MOD 档同样适用于此条（既有行为）；
+- §1.2 删矿表/母星系钛兜底：仅当存档带 `FlagBanTable` 位（v0.16 新档）且配置开启（`BanTableActive=true`）；0.15.0 旧 MOD 档（只有 rareFilter）跳过，原版旧档不干预（§16.1）。
 
 ## 7. 读档重建的执行顺序
 
 ```
 GameData.Import
-  ├ [WorldgenSaveFlag.OnImportPrefix]      读尾窗标记 → SavedFixedLayout / SavedRareFilter
+  ├ [WorldgenSaveFlag.OnImportPrefix]      读尾窗标记 → SavedFixedLayout / SavedRareFilter / SavedBanTable
   ├ [WorldgenPatches.ImportPrefix]         _isSaveLoad = true（已有逻辑）
   ├ gameDesc.Import
   ├ UniverseGen.CreateGalaxy
@@ -132,7 +136,8 @@ GameData.Import
   │   │        （RenderInternal(force=true) 绕过 BirthGalaxy.Enabled，必须匹配存档）
   │   └ [WorldgenFeature.OnGalaxyCreated]
   │        _rebuildSavedLayout 置回 false；_pendingUniverse=false（不重跑注入）
-  │        rareFilter 位 → 设置 _pendingGalaxy 以继续稀有矿过滤
+  │        rareFilter 位 → 设置 _pendingGalaxy 以继续稀有矿过滤（0.15.0 旧 MOD 档也设置）
+  │        banTable 位 → BanTableActive=true 执行 §1.2；旧档无位 → 只做稀有矿过滤
   │        WorldgenSaveFlag.ClearAfterUse()
   ├ galaxy.ImportRuntimeData(r)    ← 此时母星已是 6 颗、astroId 一致 → 不再错位
   ├ statistics.Import / factory Import / …
@@ -206,17 +211,19 @@ GameData.Import
 
 1. **已坏档无法自动修复**：修复前生成的 `t2` 之类 6 轨档没有标记，无法判断原本布局 → 仍需重开新档（Lead 已确认不要求修环境遗留档）。
 2. **读档不重跑 §6.5 规则表注入**：出生星矿脉以存档工厂数据为准，避免与存档不一致；读档日志会明确说明。
-3. **读档后继续稀有矿过滤**仅当存档标记 `rareFilter=1` 且当前配置开启；读原版旧档不启用。
+3. **读档后继续稀有矿过滤**仅当存档标记 `rareFilter=1` 且当前配置开启；读原版旧档不启用；0.15.0 旧 MOD 档同样只沿用稀有矿过滤。
 4. **其它 MOD 已经在尾部追加段的顺序未知**：用尾窗 64KB 扫描 magic；若某 MOD 追加超过 64KB 的尾部段，可能找不到标记（概率极低，日志会提示「尾窗未找到」）。
 5. **`GameData.Export` 被游戏其它流程复用时**（当前版本只有 `GameSave.SaveCurrentGame` 调用）：只读 `GameMain.data` 状态，不改变游戏数据。
 6. **性能**：每次存档多写 18 字节；每次读档扫描 ≤64KB（一次 `Read` + 倒序 4 字节匹配），可忽略。
+7. **§1.2 删矿表/母星系钛兜底**仅当新宇宙或存档带 `FlagBanTable` 位（v0.16）；0.15.0 旧 MOD 档（只有 `rareFilter`）跳过，读档再存盘保持 `banTable=0`（不升级旧档）。
 
 ## 13. 变更文件清单
 
 | 文件 | 变更 |
 |---|---|
-| `Features/Worldgen/WorldgenSaveFlag.cs` | **新增**：标记格式/写标记（`GameData.Export` Postfix）/尾窗扫描与流位置还原（`GameData.Import` Prefix）/校验/状态管理 |
-| `Features/Worldgen/WorldgenFeature.cs` | 安装存档标记补丁（失败则自动关闭固定开局）；`OnGalaxyCreationStarting` 判定矩阵（读档+标记→重建）；`OnStarPlanetsCreated` 走 `RebuildForSavedLayout`；`OnGalaxyCreated` 消费标记/继续稀有矿过滤/打印重建结果；`MarkNewGame` 清理标记与状态；`ModWorldgenSaveOrigin` 存档来源标志 |
+| `Features/Worldgen/WorldgenSaveFlag.cs` | **新增**：标记格式/写标记（`GameData.Export` Postfix）/尾窗扫描与流位置还原（`GameData.Import` Prefix）/校验/状态管理；2026-12-28 修订新增 `FlagBanTable=0x04`、`SavedBanTable` 与 `banTable=0/1` 日志（仍 18 字节/version=1） |
+| `Features/Worldgen/WorldgenFeature.cs` | 安装存档标记补丁（失败则自动关闭固定开局）；`OnGalaxyCreationStarting` 判定矩阵（读档+标记→重建）；`OnStarPlanetsCreated` 走 `RebuildForSavedLayout`；`OnGalaxyCreated` 消费标记/继续稀有矿过滤/打印重建结果；`MarkNewGame` 清理标记与状态；`ModWorldgenSaveOrigin` 存档来源标志；2026-12-28 修订增加 `BanTableActive`（读档分流旧档/新档）与 `ModWorldgenBanOrigin`（写标记来源） |
+| `Features/Worldgen/VeinDiag.cs` | 2026-12-28 修订：`veins` 区分「稀有矿过滤生效」与「§1.2 删矿表未启用（旧档不追溯）」，旧档不误报 PASS |
 | `Features/Worldgen/BirthGalaxy.cs` | `RebuildInternal(force)` + `RebuildForSavedLayout`（读档强制重建，绕过 `Enabled`）；`LastRebuildSucceeded` / `LastRebuiltPlanetCount` / `LastRebuildWasForced`；`OnNewUniverseStarting` 重置重建结果 |
 | `Features/Worldgen/NOTES.md` | 追加 §12「P0 读档重建」指针与要点 |
 | `Features/Worldgen/IMPLEMENTATION-读档重建.md` | 本文件 |
@@ -228,4 +235,5 @@ GameData.Import
 - ✅ 括号/圆括号/方括号平衡扫描（跳过字符串与注释）通过：`RareVeinPolicy.cs` / `WorldgenFeature.cs` / `WorldgenPatches.cs` / `WorldgenSaveFlag.cs` / `BirthGalaxy.cs`。
 - ✅ 引擎顺序核对：`GameSave.SaveCurrentGame` 头部总长回填时机（200826-200828）、`GameData.Import` 的 `CreateGalaxy(193519) → ImportRuntimeData(193547) → statistics.Import(193563)`、`PlanetFactory.Import` 的 `PlanetById(216049)`、`GetUnloadedCopy` 共享 `GalaxyData` 引用、`Rebuild` 依赖的 `DotNet35Random(star.seed ^ 0x4D44_0007)` 确定性。
 - ✅ 新符号引用交叉核对（`WorldgenSaveFlag.*` / `RebuildForSavedLayout` / `LastRebuildSucceeded` / `ModWorldgenSaveOrigin` / `_rebuildSavedLayout`）。
-- ❌ 未 `dotnet build`（按纪律）；❌ 未启动游戏（按纪律，验证见 §10）。
+- ✅ 2026-12-28 修订后构建/校验：`mechdawn-build.ps1 -Tag worldgen-flag` 0 警告 0 错误；`mechdawn-v3-validate.ps1` exit 0（失败 0 / 既有警告 2 条）。
+- ❌ 未启动游戏（按纪律，验证见 §10）。

@@ -76,6 +76,22 @@ namespace DSPMechDawn
             }
 
             // ---- DSPCore 原型阶段：Data 注册、FinalFixes 旧数据改造/玩法收尾、PostLoad 图标落地 ----
+            // 研究矩阵必须在 Data 阶段之前登记（此时只需已知物品 ID，ItemProto 随后在 Data 阶段由 CloneItem(6003) 注册）。
+            // 橙色化工矩阵 6011：在实验室数组中占自定义槽 6（原版 6001–6006 之后）。
+            try
+            {
+                Mod.RegisterMatrix(Injector.ChemicalMatrixItemId, new Color32(255, 153, 0, 255));
+                int matrixIndex;
+                if (Matrices.TryGetIndex(Injector.ChemicalMatrixItemId, out matrixIndex))
+                {
+                    Log.LogInfo(string.Format("[DSPCore/矩阵] 6011 化工矩阵已登记：矩阵槽 {0}，矩阵总数 {1}。", matrixIndex, Matrices.Count));
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.LogError("[DSPCore/矩阵] 登记 6011 化工矩阵失败：" + ex);
+            }
+
             Mod.Data(Injector.RegisterAll, o =>
             {
                 o.Priority = 0;

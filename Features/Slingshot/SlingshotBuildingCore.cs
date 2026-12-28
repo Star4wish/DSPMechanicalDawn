@@ -16,7 +16,7 @@ namespace DSPMechDawn.Features.Slingshot
         internal int EntityId;
         internal int EjectorId;
 
-        /// <summary>目标行星 ID（0 = 未选择）。只允许其他恒星系的行星（同星系不可选）。</summary>
+        /// <summary>目标行星 ID（0 = 未选择）。同星系/其它恒星系均可，仅排除弹弓所在星球。</summary>
         internal int TargetPlanetId;
 
         /// <summary>目标行星所在星系 ID（缓存，便于日志/UI）。</summary>
@@ -41,7 +41,7 @@ namespace DSPMechDawn.Features.Slingshot
     /// 2715 引力弹弓建筑侧核心逻辑：
     ///   · 运行期状态字典（planetId+entityId → <see cref="SlingshotBuildingState"/>）；
     ///   · 实体/EjectorComponent 解析与懒注册（UI 打开、发射、帧级守卫都会用到）；
-    ///   · 目标星球校验（必须存在，且非本星系）；
+    ///   · 目标星球校验（必须存在，且不能是弹弓所在星球；同星系/跨星系均可）；
     ///   · 玩家触发距离判定（水平距离 + 高度差，坡地/建筑高度下更稳，报告 §4.3）；
     ///   · 星系/行星查询与文案辅助。
     /// 帧级行为本身在 SlingshotVoyage / SlingshotPatches（航行）与 SlingshotWindow（UI）。
@@ -397,8 +397,17 @@ namespace DSPMechDawn.Features.Slingshot
             }
         }
 
-        /// <summary>目标是否合法：必须存在、且属于其他恒星系（"弹射需要利用恒星引力，无法选择本星系目标"）。</summary>
+        /// <summary>
+        /// 目标是否合法：必须存在，且不能是弹弓所在星球（同星系/跨星系均可，v3.0 §1.4）。
+        /// <paramref name="sourcePlanetId"/> 为 0 时只做存在性校验。
+        /// </summary>
         internal static bool IsTargetValid(int planetId, out string reason)
+        {
+            return IsTargetValid(planetId, 0, out reason);
+        }
+
+        /// <summary>目标是否合法（带"弹弓所在星球"检查：同星球不可作为弹射目标）。</summary>
+        internal static bool IsTargetValid(int planetId, int sourcePlanetId, out string reason)
         {
             reason = string.Empty;
             if (planetId <= 0)
@@ -412,10 +421,9 @@ namespace DSPMechDawn.Features.Slingshot
                 reason = "目标星球不存在（可能已被移除）";
                 return false;
             }
-            StarData current = CurrentStar();
-            if (current != null && target.star != null && target.star.id == current.id)
+            if (sourcePlanetId > 0 && planetId == sourcePlanetId)
             {
-                reason = "弹射需要利用恒星引力，无法选择本星系目标";
+                reason = "目标不能是引力弹弓所在的星球";
                 return false;
             }
             return true;
@@ -453,9 +461,8 @@ namespace DSPMechDawn.Features.Slingshot
         }
 
         /// <summary>
-        /// 列出可选目标星系：除当前星系外的全部星系，按距当前星系由近到远排序。
-        /// 已 visited/有工厂的星系排在前面（更可能在玩家的认知范围内），但不做硬过滤——
-        /// 引力弹弓本来就是为了跨星系而存在。
+        /// 列出可选目标星系：**包含玩家所在星系**（距离 0，排在最前）与其余全部星系，
+        /// 按距当前星系由近到远排序。同星系目标已解除限制（v3.0 §1.4），不做访问/工厂过滤。
         /// </summary>
         internal static List<StarData> CandidateStars()
         {
@@ -468,12 +475,11 @@ namespace DSPMechDawn.Features.Slingshot
                     return list;
                 }
                 StarData current = CurrentStar();
-                int currentId = current != null ? current.id : -1;
                 List<KeyValuePair<double, StarData>> tmp = new List<KeyValuePair<double, StarData>>(galaxy.starCount);
                 for (int i = 0; i < galaxy.starCount && i < galaxy.stars.Length; i++)
                 {
                     StarData s = galaxy.stars[i];
-                    if (s == null || s.id == currentId)
+                    if (s == null)
                     {
                         continue;
                     }
@@ -496,8 +502,12 @@ namespace DSPMechDawn.Features.Slingshot
             return list;
         }
 
-        /// <summary>某星系的可选行星（排除气态巨星以外的都可选；目标可含卫星）。</summary>
-        internal static List<PlanetData> PlanetsOfStar(StarData star)
+        /// <summary>
+        /// 某星系的可选行星（气态巨星允许轨道停靠；目标可含卫星）。
+        /// 按与玩家当前位置的三维距离由近到远稳定排序；<paramref name="excludePlanetId"/>
+        /// 用于排除弹弓所在星球（同星系列表不能选自己）。
+        /// </summary>
+        internal static List<PlanetData> PlanetsOfStar(StarData star, int excludePlanetId = 0)
         {
             List<PlanetData> list = new List<PlanetData>(8);
             if (star == null || star.planets == null)
@@ -509,12 +519,36 @@ namespace DSPMechDawn.Features.Slingshot
                 for (int i = 0; i < star.planetCount && i < star.planets.Length; i++)
                 {
                     PlanetData p = star.planets[i];
-                    if (p == null)
+                    if (p == null || (excludePlanetId > 0 && p.id == excludePlanetId))
                     {
                         continue;
                     }
                     // 气态巨星允许"轨道停靠"（原版软限制可复用，报告 D7 建议）；这里不排除，仅标注类型。
                     list.Add(p);
+                }
+                // 按距玩家（站在弹弓旁）的距离由近到远做稳定插入排序；距离相同保持原轨道顺序。
+                int count = list.Count;
+                if (count > 1)
+                {
+                    double[] keys = new double[count];
+                    for (int i = 0; i < count; i++)
+                    {
+                        keys[i] = PlanetDistanceAU(list[i]);
+                    }
+                    for (int i = 1; i < count; i++)
+                    {
+                        PlanetData cur = list[i];
+                        double key = keys[i];
+                        int j = i - 1;
+                        while (j >= 0 && keys[j] > key)
+                        {
+                            list[j + 1] = list[j];
+                            keys[j + 1] = keys[j];
+                            j--;
+                        }
+                        list[j + 1] = cur;
+                        keys[j + 1] = key;
+                    }
                 }
             }
             catch (Exception ex)

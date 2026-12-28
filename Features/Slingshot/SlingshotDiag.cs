@@ -14,7 +14,7 @@ namespace DSPMechDawn.Features.Slingshot
     ///   slingvoyage                → <see cref="DumpVoyage"/>      航行细节（阶段/目标/距离/能量/速度）
     ///   slingtargets               → <see cref="DumpTargets"/>     候选目标星系/行星 + AU/ly/预计航时
     ///   slingtarget &lt;planetId&gt;  → <see cref="SetTarget"/>        给当前星球的 2715 设置目标行星
-    ///   slinglaunch [planetId]     → <see cref="Launch"/>          设置目标并尝试发射（需站在建筑 2 m 内）
+    ///   slinglaunch [planetId]     → <see cref="Launch"/>          设置目标并尝试发射（需站在建筑触发距离内）
     ///   slingabort                 → <see cref="AbortVoyage"/>     中止当前航行（测试用）
     ///   slingenergy                → <see cref="DumpEnergy"/>      〔0.12.0〕能耗/电网状态（固定3s、所需功率、发电/储能两分支）
     ///   （0.12.0 移除）slingsave / slingreset → 旧侧车/读档复位已回滚，入口保留仅为兼容旧 dispatch，返回"已移除"
@@ -204,29 +204,37 @@ namespace DSPMechDawn.Features.Slingshot
             return sb.ToString();
         }
 
-        /// <summary>候选目标列表（验证"只列其他恒星系"、距离/ETA 文案）。</summary>
+        /// <summary>候选目标列表（验证含本星系、按距离排序、排除弹弓/当前所在星球；距离/ETA 文案）。</summary>
         internal static string DumpTargets()
         {
             StringBuilder sb = new StringBuilder(1024);
             try
             {
                 StarData current = SlingshotBuildingCore.CurrentStar();
-                sb.AppendLine("[Slingshot] 候选目标（当前星系=" + SlingshotBuildingCore.StarName(current) + "，已排除本星系）");
+                // 与窗口一致：排除弹弓所在星球；当前没有 2715 时退回排除玩家当前所在星球。
+                SlingshotBuildingState localBuilding = FirstBuildingOnCurrentPlanet();
+                int excludePlanetId = localBuilding != null
+                    ? localBuilding.PlanetId
+                    : (GameMain.localPlanet != null ? GameMain.localPlanet.id : 0);
+                sb.AppendLine("[Slingshot] 候选目标（当前星系=" + SlingshotBuildingCore.StarName(current)
+                    + "，含本星系；已排除当前星球"
+                    + (excludePlanetId > 0 ? (" #" + excludePlanetId) : string.Empty) + "）");
                 List<StarData> stars = SlingshotBuildingCore.CandidateStars();
                 for (int i = 0; i < stars.Count && i < 32; i++)
                 {
                     StarData s = stars[i];
                     double ly = SlingshotBuildingCore.StarDistanceLY(current, s);
                     sb.AppendLine("  星系 #" + i + " " + SlingshotBuildingCore.StarName(s)
-                        + " id=" + s.id + " 距=" + ly.ToString("0.00") + " ly");
-                    List<PlanetData> planets = SlingshotBuildingCore.PlanetsOfStar(s);
+                        + " id=" + s.id + (current != null && s.id == current.id ? "（本星系）" : string.Empty)
+                        + " 距=" + ly.ToString("0.00") + " ly");
+                    List<PlanetData> planets = SlingshotBuildingCore.PlanetsOfStar(s, excludePlanetId);
                     for (int j = 0; j < planets.Count && j < 16; j++)
                     {
                         PlanetData p = planets[j];
                         double au = SlingshotBuildingCore.PlanetDistanceAU(p);
                         sb.AppendLine("      行星 " + p.id + " " + SlingshotBuildingCore.PlanetName(p.id)
                             + " type=" + p.typeString + " 距=" + au.ToString("0.0") + " AU 预计="
-                            + SlingshotConsts.FormatEta(au));
+                            + SlingshotVoyage.EtaText(au));
                     }
                 }
             }
@@ -275,7 +283,7 @@ namespace DSPMechDawn.Features.Slingshot
                     return "[Slingshot] 当前星球没有已注册的 2715 建筑（先打开一次建筑 UI 或先发射过）";
                 }
                 string reason;
-                if (!SlingshotBuildingCore.IsTargetValid(planetId, out reason))
+                if (!SlingshotBuildingCore.IsTargetValid(planetId, st.PlanetId, out reason))
                 {
                     return "[Slingshot] 目标非法: " + reason;
                 }
@@ -305,7 +313,7 @@ namespace DSPMechDawn.Features.Slingshot
                 if (planetId > 0)
                 {
                     string reason;
-                    if (!SlingshotBuildingCore.IsTargetValid(planetId, out reason))
+                    if (!SlingshotBuildingCore.IsTargetValid(planetId, st.PlanetId, out reason))
                     {
                         return "[Slingshot] 目标非法: " + reason;
                     }
@@ -406,4 +414,3 @@ namespace DSPMechDawn.Features.Slingshot
         }
     }
 }
-

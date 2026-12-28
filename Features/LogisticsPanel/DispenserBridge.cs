@@ -241,14 +241,21 @@ namespace DSPMechDawn.Features.LogisticsPanel
             if (entry.dispenserNameText != null)
             {
                 entry.dispenserNameText.text = string.Format("{0} #{1} · {2}",
-                    "质量驱动器", info.EntityId,
-                    string.IsNullOrEmpty(info.PlanetName) ? ("星球#" + info.PlanetId) : info.PlanetName);
+                    UiText.T("质量驱动器", "Mass Driver"), info.EntityId,
+                    string.IsNullOrEmpty(info.PlanetName)
+                        ? (UiText.T("星球#", "Planet #") + info.PlanetId)
+                        : info.PlanetName);
             }
             if (entry.dispenserIdText != null)
             {
-                entry.dispenserIdText.text = string.IsNullOrEmpty(info.TargetStationName)
-                    ? "目标：自动（同星系最近）"
-                    : ("目标：" + info.TargetStationName);
+                string targetName = info.TargetStationName;
+                if (string.IsNullOrEmpty(targetName))
+                {
+                    targetName = info.TargetStationId > 0
+                        ? (UiText.T("物流塔# ", "Station # ") + info.TargetStationId)
+                        : UiText.T("自动（目标行星内最近）", "Auto (nearest in target planet)");
+                }
+                entry.dispenserIdText.text = UiText.T("目标：", "Target: ") + targetName;
             }
 
             if (LogisticsPanelFeature.Verbose)

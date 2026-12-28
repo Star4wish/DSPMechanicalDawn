@@ -1,0 +1,16 @@
+[1/5] 跳过构建（-NoBuild / 默认），使用现有 DLL
+[2/5] 暂存包内容 ...
+WARNING: 未找到编辑器用户说明（跳过）：C:\WorkWork\DSP MOD\开发文档\机械黎明-可视化编辑器-用户使用说明-v1.0.md
+[3/5] 打包（正斜杠条目，固定时间戳以便复现）...
+[4/5] 校验 zip ...
+[5/5] 完成
+R2 PACKAGE OK -> C:\WorkWork\DSP MOD\dist\DSP_MechDawn-0.16.0-r2modman.zip
+  name           : DSP_MechDawn
+  version        : 0.16.0
+  entries        : 134（图标 128）
+  size           : 1428932 bytes
+  sha256         : A8282D4AC90E5724A4CB0DF6E8B7025EE76CC0B8BD86D52489A7D117FA092E60
+  dll size/sha256: 1209856 / 08AE94ED679517327DC80A264C6E947059D5337604B818C7C8A87C2A9D82B764
+  dll version    : 0.16.0.0 (0.16.0+2c7d5530ca028447b2b6987db32285ce77a73030)
+  description    : 149 / 250 chars
+  checksum file  : C:\WorkWork\DSP MOD\dist\DSP_MechDawn-0.16.0-r2modman.zip.sha256

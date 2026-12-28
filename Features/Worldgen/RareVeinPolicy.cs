@@ -17,6 +17,7 @@ namespace DSPMechDawn.Features.Worldgen
         /// <summary>过滤前有效矿脉细胞数（id == 下标 的格子）。</summary>
         internal int OriginalCells;
 
+        // ---- 稀有矿（§6.2：EVeinType>=Fireice 或 RareVeinProducts）----
         internal int RemovedCells;
         internal int RemovedGroups;
         internal long RemovedAmount;
@@ -25,6 +26,22 @@ namespace DSPMechDawn.Features.Worldgen
 
         /// <summary>被移除的稀有矿按产物 item 聚合的储量（日志用）。</summary>
         internal readonly Dictionary<int, long> RemovedByProduct = new Dictionary<int, long>();
+
+        // ---- 禁产矿（v3.0 §1.2：按行星 id 禁产表 + 出生恒星系钛兜底）----
+        internal int BannedCells;
+        internal int BannedGroups;
+        internal long BannedAmount;
+
+        /// <summary>其中由「行星 id 禁产表」移除的细胞/储量。</summary>
+        internal int TableBannedCells;
+        internal long TableBannedAmount;
+
+        /// <summary>其中由「出生恒星系兜底删钛 1004」移除的细胞/储量（不在 id 表内的母星系行星）。</summary>
+        internal int FallbackTitaniumCells;
+        internal long FallbackTitaniumAmount;
+
+        /// <summary>被移除的禁产矿按产物 item 聚合的储量（日志用）。</summary>
+        internal readonly Dictionary<int, long> BannedByProduct = new Dictionary<int, long>();
 
         /// <summary>合并一次新的过滤结果：数值取最新（同 seed 结果确定，重复运行结果一致）。</summary>
         internal void Merge(RareFilterStat other)
@@ -45,6 +62,18 @@ namespace DSPMechDawn.Features.Worldgen
             {
                 RemovedByProduct[pair.Key] = pair.Value;
             }
+            BannedCells = other.BannedCells;
+            BannedGroups = other.BannedGroups;
+            BannedAmount = other.BannedAmount;
+            TableBannedCells = other.TableBannedCells;
+            TableBannedAmount = other.TableBannedAmount;
+            FallbackTitaniumCells = other.FallbackTitaniumCells;
+            FallbackTitaniumAmount = other.FallbackTitaniumAmount;
+            BannedByProduct.Clear();
+            foreach (KeyValuePair<int, long> pair in other.BannedByProduct)
+            {
+                BannedByProduct[pair.Key] = pair.Value;
+            }
         }
     }
 
@@ -63,13 +92,33 @@ namespace DSPMechDawn.Features.Worldgen
     ///  * EVeinType >= Fireice(8) 即原版 7 种珍奇矿脉（可燃冰/金伯利/分形硅/光栅石/刺笋/…/单极磁石）；
     ///  * 另按「产物 item」兜底（默认 1011,1012,1013,1014,1016,1002）：本 MOD 的单质铜借 Copper(2) 外观 +
     ///    productId=1002，只靠类型判定抓不到；该列表同时覆盖 MOD 对原版矿种的改名。
-    ///  * **普通矿 Iron(1)..Oil(7) 永不删除**——设计只要求删稀有矿，其他星球必须保留普通矿供开采。
+    ///  * **普通矿 Iron(1)..Oil(7) 默认保留**——§1.2 只通过独立的禁产表/母星系钛兜底显式删除 1003/1004/1006。
     ///
     /// 过滤实现：在 PlanetData.SummarizeVeinGroups 之前重写 PlanetRawData.veinPool（两阶段提交），
     /// 聚合表 / PlanetFactory / 矿机 / 存档全部自动继承（与 §6.5 出生星注入同一机制，见 NOTES §2/§4.1）。
+    /// v3.0 §1.2 追加：除稀有矿过滤外，按 PlanetBanTable（行星 id → 禁产产物）与出生恒星系钛兜底
+    /// （IsInBirthStarSystem）删除普通矿中的 1003/1004/1006；外星系普通矿不动。详见 NOTES §14。
+    /// 注意：本类只提供规则与执行原语；是否执行 §1.2 由调用方 `WorldgenFeature.BanTableActive` 决定
+    /// （新宇宙 / 带 FlagBanTable 位的 v0.16 存档才执行，0.15.0 旧 MOD 档不追溯）。
     /// </summary>
     internal static class RareVeinPolicy
     {
+        // ================= v3.0 §1.2 固定出生星系删矿表（按行星 id）=================
+        // 产物 item id（与 PlanetModelingManager.veinProducts 一致；见 NOTES §2 表）：
+        //   1003=硅石（Silicium 矿脉）、1004=钛石（Titanium 矿脉）、1006=煤（Coal 矿脉）。
+        // 101 熔岩 / 106 飓风石林：只删钛、保留硅；104 月球：删硅+钛+煤；105 极寒冻土：删硅+钛。
+        internal const int ItemSiliconOre = 1003;
+        internal const int ItemTitaniumOre = 1004;
+        internal const int ItemCoalOre = 1006;
+
+        private static readonly Dictionary<int, int[]> PlanetBanTable = new Dictionary<int, int[]>
+        {
+            { 101, new int[] { ItemTitaniumOre } },
+            { 104, new int[] { ItemSiliconOre, ItemTitaniumOre, ItemCoalOre } },
+            { 105, new int[] { ItemSiliconOre, ItemTitaniumOre } },
+            { 106, new int[] { ItemTitaniumOre } },
+        };
+
         /// <summary>地中海判定结果（Is + 依据，依据会打进日志，便于实机核对为何算/不算地中海）。</summary>
         internal struct MedVerdict
         {
@@ -236,17 +285,168 @@ namespace DSPMechDawn.Features.Worldgen
             return vein.productId != 0 && _rareProductIds.Contains(vein.productId);
         }
 
+        // ================= §1.2 删矿规则查询 =================
+
+        /// <summary>按行星 id 取禁产产物表（101/104/105/106）；没有规则返回 null。</summary>
+        internal static int[] GetPlanetBannedProducts(int planetId)
+        {
+            int[] banned;
+            return PlanetBanTable.TryGetValue(planetId, out banned) ? banned : null;
+        }
+
+        /// <summary>
+        /// 星球是否属于「出生星所在的恒星系」（母星系）：以出生星所属 StarData 判断，
+        /// 卫星/气态巨星/非常规行星都按 planet.star 归属，不做 id/轨道假设。
+        /// 兜底顺序：galaxy.birthStarId → birthPlanetId/100（planet.id = star.id*100 + index + 1）→ star.index==0。
+        /// </summary>
+        internal static bool IsInBirthStarSystem(PlanetData planet)
+        {
+            if (planet == null)
+            {
+                return false;
+            }
+            GalaxyData galaxy = planet.galaxy;
+            StarData star = planet.star;
+            if (galaxy != null && galaxy.birthStarId > 0 && star != null)
+            {
+                return star.id == galaxy.birthStarId;
+            }
+            if (galaxy != null && galaxy.birthPlanetId > 0)
+            {
+                return planet.id / 100 == galaxy.birthPlanetId / 100;
+            }
+            return star != null && star.index == 0;
+        }
+
+        /// <summary>某产物在该星球是否属于禁产（按 id 表 ∪ 出生恒星系钛兜底）。</summary>
+        internal static bool IsProductBanned(PlanetData planet, int productId)
+        {
+            if (planet == null)
+            {
+                return false;
+            }
+            int[] tableBans = GetPlanetBannedProducts(planet.id);
+            if (ContainsProduct(tableBans, productId))
+            {
+                return true;
+            }
+            return productId == ItemTitaniumOre && IsInBirthStarSystem(planet);
+        }
+
+        /// <summary>该星球生效的禁产产物集合（去重、便于日志/自检）。</summary>
+        internal static List<int> EffectiveBanList(PlanetData planet)
+        {
+            List<int> result = new List<int>(4);
+            if (planet == null)
+            {
+                return result;
+            }
+            int[] tableBans = GetPlanetBannedProducts(planet.id);
+            if (tableBans != null)
+            {
+                for (int i = 0; i < tableBans.Length; i++)
+                {
+                    if (!result.Contains(tableBans[i]))
+                    {
+                        result.Add(tableBans[i]);
+                    }
+                }
+            }
+            if (IsInBirthStarSystem(planet) && !result.Contains(ItemTitaniumOre))
+            {
+                result.Add(ItemTitaniumOre);
+            }
+            result.Sort();
+            return result;
+        }
+
+        /// <summary>安装日志用：完整的删矿表/兜底范围描述。</summary>
+        internal static string DescribeBanTable()
+        {
+            StringBuilder sb = new StringBuilder();
+            int[] ids = new int[] { 101, 104, 105, 106 };
+            for (int i = 0; i < ids.Length; i++)
+            {
+                int[] bans = GetPlanetBannedProducts(ids[i]);
+                if (bans == null || bans.Length == 0)
+                {
+                    continue;
+                }
+                if (sb.Length > 0)
+                {
+                    sb.Append("；");
+                }
+                sb.Append("行星").Append(ids[i]).Append(" 禁{").Append(JoinIntArray(bans)).Append('}');
+            }
+            if (sb.Length > 0)
+            {
+                sb.Append("；");
+            }
+            sb.Append("出生恒星系（galaxy.birthStarId 所属星系，含卫星/非常规行星）全部行星兜底禁{")
+              .Append(ItemTitaniumOre).Append("}（外星系普通矿脉不动）");
+            return sb.ToString();
+        }
+
+        /// <summary>日志用：某星球生效的禁产来源描述。</summary>
+        internal static string DescribeEffectiveBans(PlanetData planet)
+        {
+            if (planet == null)
+            {
+                return "无";
+            }
+            StringBuilder sb = new StringBuilder();
+            int[] tableBans = GetPlanetBannedProducts(planet.id);
+            if (tableBans != null && tableBans.Length > 0)
+            {
+                sb.Append("id表{").Append(JoinIntArray(tableBans)).Append('}');
+            }
+            if (IsInBirthStarSystem(planet))
+            {
+                if (sb.Length > 0)
+                {
+                    sb.Append('+');
+                }
+                sb.Append("母星系钛兜底{").Append(ItemTitaniumOre).Append('}');
+            }
+            return sb.Length == 0 ? "无" : sb.ToString();
+        }
+
+        private static bool ContainsProduct(int[] products, int productId)
+        {
+            if (products == null)
+            {
+                return false;
+            }
+            for (int i = 0; i < products.Length; i++)
+            {
+                if (products[i] == productId)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         // ================= raw 池过滤（生成阶段）=================
 
         /// <summary>
-        /// 把 PlanetRawData.veinPool 里的稀有矿脉全部丢掉，普通矿保留，并把 groupIndex 重排成 1..N 连续。
+        /// 按规则丢弃 PlanetRawData.veinPool 里不该存在的矿脉，保留其余矿脉，并把 groupIndex 重排成 1..N 连续。
+        /// 规则（同一次遍历、两阶段提交）：
+        ///  * <paramref name="removeRare"/>：§6.2 稀有矿过滤（非地中海星球删 EVeinType>=Fireice / RareVeinProducts）；
+        ///  * <paramref name="planetBans"/>：§1.2 按行星 id 的禁产产物表（普通矿 1003/1004/1006 等）；
+        ///  * <paramref name="removeHomeTitanium"/>：§1.2 出生恒星系兜底删钛 1004（外星系传 false，普通矿原样保留）。
         /// 两阶段提交：先在内存里算好 kept 列表，全部成功后才改 raw（任何异常都不会出现「删了没补」的死档）。
-        /// 幂等：同一份 raw 再跑一次时 RemovedCells == 0，直接返回、不改动。
+        /// 幂等：同一份 raw 再跑一次时 RemovedCells == 0 且 BannedCells == 0，直接返回、不改动。
         /// </summary>
-        internal static RareFilterStat FilterRaw(PlanetRawData raw)
+        internal static RareFilterStat FilterRaw(PlanetRawData raw, bool removeRare, int[] planetBans, bool removeHomeTitanium)
         {
             RareFilterStat stat = new RareFilterStat();
             if (raw == null || raw.veinPool == null)
+            {
+                return stat;
+            }
+            bool anyRule = removeRare || removeHomeTitanium || (planetBans != null && planetBans.Length > 0);
+            if (!anyRule)
             {
                 return stat;
             }
@@ -264,6 +464,7 @@ namespace DSPMechDawn.Features.Worldgen
             List<VeinData> kept = new List<VeinData>(cursor);
             Dictionary<int, int> groupMap = new Dictionary<int, int>(64);
             HashSet<int> removedGroupIds = new HashSet<int>();
+            HashSet<int> bannedGroupIds = new HashSet<int>();
 
             for (int i = 1; i < cursor; i++)
             {
@@ -273,7 +474,11 @@ namespace DSPMechDawn.Features.Worldgen
                     continue; // 空槽（索引 0 / 已回收）不参与统计
                 }
                 stat.OriginalCells++;
-                if (IsRareVein(vein))
+                bool removeAsRare = removeRare && IsRareVein(vein);
+                bool removeAsTableBan = !removeAsRare && ContainsProduct(planetBans, vein.productId);
+                bool removeAsHomeTitanium = !removeAsRare && !removeAsTableBan
+                    && removeHomeTitanium && vein.productId == ItemTitaniumOre;
+                if (removeAsRare)
                 {
                     stat.RemovedCells++;
                     stat.RemovedAmount += vein.amount;
@@ -281,6 +486,26 @@ namespace DSPMechDawn.Features.Worldgen
                     long previous;
                     stat.RemovedByProduct.TryGetValue(vein.productId, out previous);
                     stat.RemovedByProduct[vein.productId] = previous + vein.amount;
+                    continue;
+                }
+                if (removeAsTableBan || removeAsHomeTitanium)
+                {
+                    stat.BannedCells++;
+                    stat.BannedAmount += vein.amount;
+                    bannedGroupIds.Add(vein.groupIndex);
+                    if (removeAsTableBan)
+                    {
+                        stat.TableBannedCells++;
+                        stat.TableBannedAmount += vein.amount;
+                    }
+                    else
+                    {
+                        stat.FallbackTitaniumCells++;
+                        stat.FallbackTitaniumAmount += vein.amount;
+                    }
+                    long previousBanned;
+                    stat.BannedByProduct.TryGetValue(vein.productId, out previousBanned);
+                    stat.BannedByProduct[vein.productId] = previousBanned + vein.amount;
                     continue;
                 }
 
@@ -312,11 +537,12 @@ namespace DSPMechDawn.Features.Worldgen
             }
 
             stat.RemovedGroups = removedGroupIds.Count;
+            stat.BannedGroups = bannedGroupIds.Count;
             stat.KeptCells = kept.Count;
             stat.KeptGroups = groupMap.Count;
-            if (stat.RemovedCells == 0)
+            if (stat.RemovedCells == 0 && stat.BannedCells == 0)
             {
-                return stat; // 没有稀有矿 → 不动 raw（幂等，允许反复调用）
+                return stat; // 没有可移除矿脉 → 不动 raw（幂等，允许反复调用）
             }
 
             // ---- 提交 ----
@@ -372,6 +598,75 @@ namespace DSPMechDawn.Features.Worldgen
             normalGroups = normalGroupIds.Count;
         }
 
+        /// <summary>
+        /// 只读统计 PlanetFactory.veinPool 里仍残留的禁产矿（§1.2 id 表 + 母星系钛兜底），供工厂加载诊断。
+        /// 不修改任何数据；detail 为按产物聚合的「产物X = 储量（N 组 / M 细胞）」。
+        /// </summary>
+        internal static void CountFactoryBannedVeins(VeinData[] pool, int cursor, int[] planetBans,
+            bool removeHomeTitanium, out int bannedGroups, out int bannedCells, out long bannedAmount, out string detail)
+        {
+            bannedGroups = 0;
+            bannedCells = 0;
+            bannedAmount = 0L;
+            detail = "";
+            if (pool == null)
+            {
+                return;
+            }
+            if ((planetBans == null || planetBans.Length == 0) && !removeHomeTitanium)
+            {
+                return;
+            }
+            if (cursor > pool.Length)
+            {
+                cursor = pool.Length;
+            }
+            HashSet<int> groupIds = new HashSet<int>();
+            SortedDictionary<int, long> amountByProduct = new SortedDictionary<int, long>();
+            SortedDictionary<int, int> cellsByProduct = new SortedDictionary<int, int>();
+            for (int i = 1; i < cursor; i++)
+            {
+                VeinData vein = pool[i];
+                if (vein.id != i)
+                {
+                    continue;
+                }
+                int productId = vein.productId;
+                bool banned = ContainsProduct(planetBans, productId)
+                    || (removeHomeTitanium && productId == ItemTitaniumOre);
+                if (!banned)
+                {
+                    continue;
+                }
+                bannedCells++;
+                bannedAmount += vein.amount;
+                groupIds.Add(vein.groupIndex);
+                long previousAmount;
+                amountByProduct.TryGetValue(productId, out previousAmount);
+                amountByProduct[productId] = previousAmount + vein.amount;
+                int previousCells;
+                cellsByProduct.TryGetValue(productId, out previousCells);
+                cellsByProduct[productId] = previousCells + 1;
+            }
+            bannedGroups = groupIds.Count;
+            if (amountByProduct.Count > 0)
+            {
+                StringBuilder sb = new StringBuilder();
+                foreach (KeyValuePair<int, long> pair in amountByProduct)
+                {
+                    if (sb.Length > 0)
+                    {
+                        sb.Append(" | ");
+                    }
+                    int cells;
+                    cellsByProduct.TryGetValue(pair.Key, out cells);
+                    sb.Append("产物").Append(pair.Key).Append(" = ").Append(pair.Value.ToString("N0"))
+                      .Append("（").Append(cells).Append(" 细胞）");
+                }
+                detail = sb.ToString();
+            }
+        }
+
         // ================= 描述辅助 =================
 
         internal static string DescribePlanet(PlanetData planet)
@@ -393,14 +688,35 @@ namespace DSPMechDawn.Features.Worldgen
             {
                 return "";
             }
-            StringBuilder sb = new StringBuilder();
-            foreach (KeyValuePair<int, long> pair in stat.RemovedByProduct)
+            return DescribeProductAmounts(stat.RemovedByProduct);
+        }
+
+        internal static string DescribeBannedProducts(RareFilterStat stat)
+        {
+            if (stat == null || stat.BannedByProduct.Count == 0)
             {
+                return "";
+            }
+            return DescribeProductAmounts(stat.BannedByProduct);
+        }
+
+        private static string DescribeProductAmounts(Dictionary<int, long> byProduct)
+        {
+            if (byProduct == null || byProduct.Count == 0)
+            {
+                return "";
+            }
+            List<int> keys = new List<int>(byProduct.Keys);
+            keys.Sort();
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < keys.Count; i++)
+            {
+                int key = keys[i];
                 if (sb.Length > 0)
                 {
                     sb.Append(" | ");
                 }
-                sb.Append("产物").Append(pair.Key).Append(" = ").Append(pair.Value.ToString("N0"));
+                sb.Append("产物").Append(key).Append(" = ").Append(byProduct[key].ToString("N0"));
             }
             return sb.ToString();
         }
@@ -488,6 +804,24 @@ namespace DSPMechDawn.Features.Worldgen
             }
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < values.Count; i++)
+            {
+                if (i > 0)
+                {
+                    sb.Append(',');
+                }
+                sb.Append(values[i]);
+            }
+            return sb.ToString();
+        }
+
+        private static string JoinIntArray(int[] values)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return "";
+            }
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < values.Length; i++)
             {
                 if (i > 0)
                 {

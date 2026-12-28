@@ -5,6 +5,78 @@
 
 ---
 
+## 0.16.0（2026-12-28）〔统一开发方案 v3.0〕
+
+### 依赖与版本
+
+- 版本号提升到 **0.16.0**：`Core/MechDawnConst.cs` `Version`、`DSP-MechDawn.csproj` 的 Version/AssemblyVersion/FileVersion/InformationalVersion（0.16.0.0）、`manifest.json` `version_number`。
+- 依赖不变：BepInEx **5.4.17**（`xiaoye97-BepInEx-5.4.17`）+ **DSPCore 0.3.0**（`DSPModding-DSPCore-0.3.0`，唯一硬依赖），不引入 CommonAPI / LDBTool / DSP-RecipeSlots。
+- 数据与逻辑按《机械黎明-统一开发方案 v3.0（2026-12-28 决定修订）》实施；不新增模型 ID，不改变存档结构。
+
+### 新增内容
+
+- **11 个物品**：`6011 化工矩阵`（橙糖；克隆 6003、`EItemType.Matrix`，`mod.RegisterMatrix` 登记为自定义矩阵，槽位 6、矩阵总数 7，以启动日志 `[DSPCore/矩阵]` 为准；图标暂用 `Icons/ItemRecipe/t-matrix`）与 `6201–6210` 化工材料（卤水、氯气、氯化氢、烧碱、乙烯、环氧乙烷、过氧化氢、三氯氢硅、石脑油、对二甲苯；除 6204 烧碱外均为流体）。
+- **5 项科技**：`1985 氯碱工业`、`1986 现代炼化与烯烃`、`1987 精细氧化化工`、`1988 绿色氧化与碳循环`、`1989 化工矩阵`（黄糖 1985/1986/1989、橙糖 1987、紫糖 1988；`1923` 的 `Pre` 追加 1985，`1924/1961` 的 `Pre` 追加 1989）。
+- **33 条配方** `8220–8252`：氯碱（8232–8236）、现代炼化/烯烃（8222/8223/8225/8227–8230/8247/8248）、精细氧化（8231/8239/8240/8249/8250）、绿色氧化与碳循环（8226/8241–8243/8245/8246）、硅氢氯化 8244、再生金属回收 8251、化工矩阵 8252（仅 8252 可手搓）。
+- **7 条原版配方改造**（`Edits`：25/27/55/75/81/83/102）：25 有机晶体加原油；27 黄糖改为 `1112×1 + 1117×1 → 6003`（无硅无钛）；55 紫糖绑定 `6166`；75 白糖 7 输入加入 `6011`；81/83 分别绑定 `6171`/`6197`；102 绿糖绑定 `6168`。
+- **图标**：新增 11 物品与 5 科技暂用原版复用图标占位（`Resources/icons` 仍 128 张），后续单独绘制 80×80 PNG。
+
+### 配方与科技
+
+- **§2.4 全表配平**：既有 MOD 配方统一收敛到整拍（1/2/3/4/6/8/10 s），并调整原料/产出/科技归属；要点包括 8004/8005、8014/8015/8016/8020 直连配比，8024 改良西门子法，8038 迁入精炼厂，8045/8033/8029 钙守恒，8054/8055/8056 钛链 4 s，8118 加环氧乙烷，8120 移至 1967，8130/8186 建材重配，8216 耗时 `21474 → 3600` tick（60 s，修复 600 s 异常耗时），8175–8177 的钛铁矿（1004）数量统一由 2 改为 1。
+- **定稿配方**：引力弹弓 `8219` = `1103×50 + 1101×80 + 1202×40 + 1203×20 + 1110×40`（删除 `2311`）；质量驱动器 `8187` = `1103×100 + 1101×100 + 1301×60 + 1205×20 + 1110×60`（删除量子芯片/混合板与重复的钢材 60）。
+- **科技层级**：`1984 引力弹弓` 改红糖（`Items={6001,6002}`、`ItemPoints={20,20}`、`Pre={2102}`、`Unlock={8219}`、`HashNeeded=48000`）；`1930 区熔提纯` 下移橙糖（`Items={6001,6002,6003,6011}`、`HashNeeded=108000`）；`1942 高熵合金` 下移紫糖（`Items={6001,6002,6003,6004,6011}`、`HashNeeded=180000`）；`1920 湿法冶金` 留在黄糖（`Pre={1913}`，不追加 1989）；`1923` 的 `Pre={1920,1985}`。
+- **防永动机**：`8029/8032/8033/8244/8024/8234/8218/8217/8226/8251` 共 10 条写 `NonProductive=true`，禁止增产剂额外产出。
+- **既有科技 `Unlock/Pre` 纠偏**：按方案 §2.6 同步 1905/1906/1907/1911/1912/1922/1923/1941/1950/1967/1974 等（`8114/8123` 保留原 `1970/1967`，不强制改挂；原版 28/52/101 保底路线保留）。
+
+### 玩法机制
+
+- **引力弹弓**：解除 `SlingshotBuildingCore`/`SlingshotWindow` 的同星系目标限制，目标下拉同时列出同星系与跨星系行星并按距离排序；能耗采用 `DefaultPowerGW = 0.8` 距离报价（最近外星系 2 ly ≈ 8 GW / 24 GJ，星系内按距离自然分层），蓄能 3 s、巡航速度 4 AU/s、巡航注资保留。
+- **母星系删矿表**：101/106 删钛，104 删硅+钛+煤，105 删硅+钛，并对出生恒星系兜底删钛；珍奇矿仍仅地中海；只在新宇宙生成期生效，旧档不追溯删矿。
+- **2713 元素熔炉**：工作功耗 **5.4 MW**（90000 J/tick，方案 4.8–6.0 MW 区间内取中值）、待机 **240 kW**；每实体校准（含旧档已建实体）。元素熔炉专属配方数据表仍写 Type=20、运行时映射 26 不变。
+- **2705 物质重组炉**：基础 20 MW，运行功耗随 1982 速度科技/增产倍率**线性缩放**（`ScaleWorkEnergyPerTick`，四舍五入、下限基础 20 MW；待机 240 kW 不缩放）。
+- **数据口径**：物品 92（材料 81 + 建筑 11）；`NewRecipes` 180（含 Retired 4、`Placement=None` 5 条，其中 8191 为研究排除，启用入页 175）；`Edits` 19；科技 49；`Type=3` 精炼配方 9 条（8038/8218/8222/8225/8227/8231/8232/8247/8248）。
+- **新 ID 段**：物品 6011、6201–6210；配方 8220–8252；科技 1985–1989。
+
+### 文案与本地化
+
+- 按方案 §3/§4.4 补齐并重写本轮新增与改动的中英文案：11 物品、33 配方、5 科技、7 条原版改造与既有改配方的名称/描述/完成提示；`8096` 旧名「可燃冰」改「陨铁」；`8056` 名称维持「四氯化钛还原」；150/151 为护卫舰/驱逐舰。文本整合已落盘并通过离线校验（`TextDef=732`、`RecipeTextDef=199`；文案类 3309/3309 PASS）。
+- **UI 双语化与英文补全**：`RecipeCategoryLayout`、`MaterialReformerUI`、`MassDriverWindow`、`DispenserBridge`、`PoleBuildGuardPatch` 等界面/提示改为 `UiText.T(中文, English)` 成对双语，统一英式→美式拼写并清理英文界残留中文（实机中文环境已核验；英文界面切换未实机，静态 validator 已验证 En 无 CJK 且全 key 覆盖）。
+- 原版改造配方（`Edits` 19 条）的名称/描述回归：实机中文抽检 27/55/75/102/8056/8120/8201/8219/8252 等 PASS；19 条全量字段与英文键由离线校验覆盖（`Edits=19`），未做 19 条逐条实机回归。
+
+### 兼容与验证
+
+- **兼容**：物品/配方/科技运行期 ID 与 0.15.0 兼容（仅新增段与数值调整），存档结构未变；删矿只对新宇宙生效；旧档已建 2713/2705 实体由每实体功耗校准覆盖；旧档不因新物品表产生未知物品。
+- **离线校验**（`_tooling/mechdawn-v3-validate.ps1`，最终源码复跑，日志 `docs\evidence-0.16.0\validate-final.log`，原工作区版本见 `_analysis\mechdawn-v3-pack\validate-final2.log`）：解析 6/6、物品 310/310、配方 1814/1814、科技 768/768（警告 1）、防永动机 5/5、文案 3309/3309（警告 1）全部 **PASS**，**0 失败 / 2 警告，exit 0**；解析统计 `ItemDef=92 (Materials=81, Buildings=11) | NewRecipes=180 (Retired=4) | Edits=19 | TechDef=49 | TextDef=732 | RecipeTextDef=199`。2 条警告为 `tech:1982` 仅含 6006（白糖无限速度科技，不追加 6011，属设计预期）与 `MechDawn_Recipe_8056_Desc` 含「海绵钛」（6154 是合法原料名，禁词「海绵钛熔铸」已清零）。
+- **构建（最终，发布态）**：Release，**0 警告 / 0 错误**；DLL = **1,209,856 B**，SHA256 `08AE94ED679517327DC80A264C6E947059D5337604B818C7C8A87C2A9D82B764`，FileVersion **0.16.0.0**，2026-12-28 09:41:38（`_tooling\mechdawn-build.ps1 -Tag lead-nodebug`；`pack.ps1` 打包时再构建一次，同 DLL 哈希、0 警告 0 错误）。此前中间构建（含首轮实机部署的 `4B5D0DC2…` 与聚焦复验所用的上一最终构建 `10B4EF72…`）均已被取代。
+- **部署**：发布态 DLL 已部署到游戏目录且哈希一致（1,209,856 B / `08AE94ED…`，manifest 0.16.0，Resources 128/128；本代理复核，见 `docs\evidence-0.16.0\nodebug-startup-evidence.txt`）。上一构建的部署校验 `_analysis\mechdawn-v3-live\retest\deploy-verify.txt` 对应 `10B4EF72…`（中间构建）。本机构建前须设 `$env:NUGET_PACKAGES="$env:USERPROFILE\.nuget\packages"`（`nuget.config` 的 globalPackagesFolder 指向不存在路径）。
+- **打包（按发布态重新生成）**：
+  - 扁平包 `dist\DSP_MechDawn-0.16.0.zip`：131 条目（DLL + manifest + icon.png + 128 图标）；包内 DLL 哈希 = 最终哈希，manifest version=0.16.0，无旧版本残留、无反斜杠条目；大小/SHA256 见 0.16.0 基线文档 §1/§6.4（不写入包内文件，避免哈希自引用）。
+  - R2 包 `dist\DSP_MechDawn-0.16.0-r2modman.zip` + `.sha256`：134 条目（manifest/icon/README/CHANGELOG + `BepInEx/plugins/DSP-MechDawn/` 下 DLL、128 图标、内置编辑器）；包内 DLL 哈希 = 最终哈希，README/CHANGELOG 与仓库一致；包大小/SHA256 记录在 0.16.0 基线文档 §1/§6.4（不写入包内 CHANGELOG，避免 SHA256 自引用）。
+- **实机验收（两轮，2026-12-28）**：
+  - 第一轮（02:37–02:53，部署当时构建 `4B5D0DC2…`；报告 `docs\evidence-0.16.0\live-round1-report.md`，原 `_analysis\mechdawn-v3-live\report.md`）：启动主菜单 + `newgame 20261228` 成功；`Mechanical Dawn 0.16.0` + `DSPCore 0.3.0` 加载；6011 矩阵槽 6 / 总数 7；材料 81/81、建筑 11/11、配方 180/180、科技 49/49、原版配方编辑 19/19；NonProductive 10/10（导出全表 15 条 = 5 原版 + 10 目标）；图标自检物品 81/81、科技 44/44（缺图 16 沿用原版）；落格 物品 92/92、启用配方 175/175（分类 Items 35 / Buildings 15 / Smelt 71 / Chemical 54）、越界/页签错配/MOD 重复均 0；新档删矿 101/104/105/106、103 仅 6 类珍奇 14 组/112 细胞无 1004、外星系 203 保留 1004、工厂禁产残留 0、`[禁产自检] PASS`；2713 `workKw=5400 / idleKw=240`，2705 `workKw=20000 / idleKw=2000`；中文 `tr` 与无 Missing localization；运行 tick 17139+ 未崩溃，MD `[Error]` 0。
+  - 聚焦复验（08:50–09:22，上一最终构建 `10B4EF72…`，现为中间构建；报告 `docs\evidence-0.16.0\live-retest-report.md`，原 `_analysis\mechdawn-v3-live\retest\retest-report.md`）：旧档 TESTMD（`banTable=0`）不追溯 PASS（跳过 §1.2 删矿表与钛兜底，仅沿用稀有矿过滤；101/104/105/106 保留 1004/1003/1006；`veins` 显示「§1.2 删矿表未启用（旧档不追溯）」）；新档 seed 20261228 删矿表与 103 自检 PASS；弹弓 `SlingshotPowerGW=0.8`、同星系 Sartan 目标与 105 报价 **2.35 AU → 469.19 MJ / 156.4 MW（4 AU/s 计价、固定蓄能 3 s）**（首轮 117.98 MJ/39.3 MW 为旧口径，已修正）；该构建启动日志同样确认矩阵/注册计数/落格/NonProductive/图标自检 PASS；MD `[Error]` 0。
+  - **未验证与外部阻塞**：真实新档保存+重载未完成——`save test_mech_v3` 返回 False，日志已写标记 `fixedLayout=1 rareFilter=1 banTable=1` 后外部 DSPCore 0.3.0 sidecar 保存抛 `BirthResourcePointFields AmbiguousMatchException`（环境既有问题，含自动存档，非本 MOD 引入）；`test_mech_v3.dsv` 未生成。以 TESTMD 复制件改 MDWG flags `0x03→0x07` 并重算 FNV 的合成副本 `test_synth_ban1`（已删除）仅补证读档 `banTable=1` 分支 PASS，不等同真实新档保存/重载端到端。未实机：弹弓实际蓄能/发射/扣电/到达、2705 高等级线性功耗实测与 2713/2705 接电网带载耗电、英文界面切换（静态 validator 已验 En 无 CJK 且 key 全覆盖）、UI 逐像素截图、6011 研究站实际上传与白糖 75 实际带料运转、8 GW / 45 台满电池门槛实测。
+
+### 发布态：调试输出默认关闭（2026-12-28 收尾）
+
+- **默认值**：Dev 命令通道发布默认关闭（`EnableDevConsole=false`）、后台保活关闭（`RunInBackground=false`）；`Worldgen.Verbose`、`ElementFurnaceVerboseLog`、`ElementFurnacePlanetWideDiagnostics`、`MaterialReformerVerboseLog` 默认 `false`（`Relic.Verbose`、`LogisticsPanelVerbose`、`Editor.Verbose` 同为 `false`）。
+- **`_dev` 不再生成**：关闭时 `DevConsole` 不创建/写入 `_dev`；`gridindex-runtime-report` 等落格报告仅在 `EnableDevConsole=true` 时写；关闭 `RunInBackground` 后不强制游戏失焦后继续推进。
+- **本机 cfg 最终值**（`org.xcm.dsp.mechdawn.cfg`）：`EnableDevConsole=false`、`RunInBackground=false`、`AutoLoadSave=`（空）、`AutoTestScript=`（空）、`DevDir=`（空）、`Worldgen.Verbose=false`、`ElementFurnaceVerboseLog=false`、`ElementFurnacePlanetWideDiagnostics=false`、`MaterialReformerVerboseLog=false`、`Relic.Verbose=false`、`LogisticsPanelVerbose=false`、`Editor.Verbose=false`、`SlingshotPowerGW=0.8`。
+- **开发自测**：需要 Dev 命令/落格报告/后台保活时，手动把 `EnableDevConsole=true`、`RunInBackground=true`、对应 `Verbose=true` 后重启游戏；测试结束改回发布默认值。
+- **无调试输出启动自检（PASS）**：2026-12-28 09:43，主菜单启动（pid 26720，最终 DLL 1,209,856 B / `08AE94ED…`，部署哈希一致）；日志含 `Loading [Mechanical Dawn 0.16.0]`、`Loading [DSPCore 0.3.0]`、`[DSPCore/矩阵] 6011 化工矩阵已登记：矩阵槽 6，矩阵总数 7`、本地化 732/732、RegisterTab 槽 4/5/6/7/8；无 Mechanical Dawn `[Error]`、无 Mechanical Dawn `[Dev]` 命令通道/后台运行日志；插件目录未生成 `_dev`、未生成落格报告。证据：日志 `DSP-runtime-debug\logs\LogOutput-20261228_094352-final-pid26720.log` / `...094336-ready-pid26720.log`，归档摘要 `docs\evidence-0.16.0\nodebug-startup-evidence.txt`。该自检仅主菜单启动，注册/落格计数以两轮实机复验为准（见上）。
+
+### 已知限制
+
+- **图标占位**：新增 11 物品与 5 科技沿用原版复用图标，`Resources\icons` 仍 128 张，后续替换为 80×80 专属 PNG。
+- **6188 货物减速网无消耗**：造出后无用途，玩法链路未闭环，另立设计单决定消耗/改用途/隐藏。
+- **2705 线性功耗**：随 `1982` 无限科技（+10%/级）与增产提速线性上升；基础 20 MW / 待机 2 MW 已实机确认，高等级线性缩放仅静态/公式验证。
+- **旧档不追溯与 `banTable` 位**：删矿表位为 0.16 新增；旧存档标记 `banTable=0`（如 TESTMD）跳过 §1.2 删矿表与母星系钛兜底，仅沿用稀有矿过滤，母星系矿脉与新建档不同；仅新宇宙按表删矿。
+- **旧 cfg 覆盖新默认**：`org.xcm.dsp.mechdawn.cfg` 若已有 `SlingshotPowerGW=1`，会覆盖代码默认 `0.8`；需把 cfg 改为 `0.8` 或删除该键。本机 cfg 发布态最终已设为 `0.8`（见「发布态：调试输出默认关闭」）。
+- **打包差异**：重新打包后扁平包仍未含内置编辑器（`pack.ps1` 搜索路径未命中），R2 包已含 `editor/DspRecipeEditor.exe`；编辑器用户说明源文件在本机路径不存在，两包均未含。
+
+---
+
 ## 0.15.0（2026-12-28）〔DSPCore 0.3.0 迁移〕
 
 ### 依赖与版本
@@ -286,7 +358,7 @@
 ### 验证状态
 
 - **离线**：`_analysis/design-drift/selfcheck-080.py` **ALL CHECKS PASSED**（itemID/8214/8215/2711/2713 专属清单/GridIndex/科技/图标/世界生成）。
-- **实机**：**未启动游戏**；itemID 对调新档/旧档、2711 南北各 1 座、8214/8215 三处可用均待实机验收，不写 PASS。
+- **实机**：**未启动游戏**；itemID 对调新档/旧档、2711 南北各 1 座、8214/8215 三处可用均未实机验收，不写 PASS。
 
 ---
 ## 0.7.0（2026-12-01）〔无人机采矿基站 P0〕
@@ -828,7 +900,3 @@ recipeIconIndex[recipe.ID] = ...;     // ← 按配方 ID 直接下标
 - 2713 元素熔炉（4× 速度 / 14 条专属）、2710 黎明引擎（燃料档位）、2711 黎明之光（10× 输出 / 极点限制雏形）。
 - 2701–2706 建筑与配方入口；2705 物质重组炉转化机；2706 质量驱动器 M0 形态。
 - 遗迹注入（2713 / 6007）与存档标志位；1976 手搓链路。
-
-
-
-

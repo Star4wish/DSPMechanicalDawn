@@ -387,3 +387,145 @@ num27 = round(0.2 * 100000 * num8)；出生星 num8 = star.resourceCoef(0.6) * 2
 - **不改**：规则表储量/组数口径（设计 §4.2）、稀有矿过滤（`RareVeinPolicy`）、存档兼容（仍只在 `SummarizeVeinGroups` 之前改 raw 池，两阶段提交）。
 - 分析与实机证据：`_analysis/worldgen-fix/分析-遗迹可见性与矿脉聚簇-20261126.md`。
 
+## 14. v3.0 §1.2 固定出生星系删矿表 + 母星系钛兜底（2026-12-28）
+
+> 方案：《机械黎明-统一开发方案-v3.0-20261227.md》§1.2 / §1.6 / §4.2(M1) / §4.3(玩法路径) / §5.2。
+> 本文是当前口径；旧的 §6 第 2/3 条、§11.6 第 1 条中「母星系其它行星仍是原版随机/珍奇矿仍在」等表述已被 2026-11-10 稀有矿过滤与本轮删矿表覆盖。
+
+### 14.1 固定出生星系布局核对（与 §1.2 一致，BirthGalaxy 无需改动）
+
+核对 `BirthGalaxy.cs` 的 `Tracks` 与 `PlanetGen.CreatePlanet` 的赋值（`_ref/PlanetGen.txt:23-35,81-91`）：
+
+| 环位/角色 | 行星 id | 主题 | 轨道参数 | 实际轨道半径 |
+|---|---:|---|---|---:|
+| 1 环 熔岩 | 101 | Lava | `index=0, orbitAround=0, orbitIndex=1, number=1` | `StarGen.orbitRadius[1]=0.4 AU` |
+| 2 环 气态巨星 | 102 | GasGiant | `index=1, orbitAround=0, orbitIndex=2, number=2, gasGiant=true` | `orbitRadius[2]=0.7 AU` |
+| 3 环 地中海（出生星）| 103 | Mediterranean | `index=2, orbitAround=0, orbitIndex=3, number=3` | `orbitRadius[3]=1.0 AU` |
+| 卫星 月球（绕地中海）| 104 | Moon | `index=3, orbitAround=3, orbitIndex=1, number=4` | 卫星公式 `(1600*1+200)*scaler^0.3*Lerp(...)+parent.realRadius / 40000 ≈ 0.05 AU` |
+| 4 环 极寒冻土 | 105 | IceWorld | `index=4, orbitAround=0, orbitIndex=4, number=5` | `orbitRadius[4]=1.4 AU` |
+| 5 环 飓风石林 | 106 | Hurricane | `index=5, orbitAround=0, orbitIndex=5, number=6` | `orbitRadius[5]=1.9 AU` |
+
+- id 公式：`StarData.astroId => id * 100`，`PlanetData.id = star.astroId + index + 1`（`_scratch/GameFull.cs:231227`、`_ref/PlanetGen.txt:35`）→ 固定布局下即 `100+序号=101..106`。
+- `StarGen.orbitRadius = [0, 0.4, 0.7, 1, 1.4, 1.9, ...]`（`_scratch/GameFull.cs:552797-552801`）；与 §1.2 表一致。
+- 月球 `orbitAround` 传的是父行星的 `number`（`MediterraneanNumber=3`，不是 id/index），父行星必须 `orbitAround==0`；引擎按上表公式得到约 0.05 AU。
+- 102 气态巨星 `RegenerateRawDataImmediately` / 扫描线程均跳过 `GenerateVeins`，无矿脉；103 出生星继续走既有 `Replace` 注入规则表（`WorldgenRules.Full`：6 种珍奇 14 组：1011/1002/1016/1014/1012/1013），`OnlyMediterraneanRareVeins` 与 §6.5 注入逻辑未动。
+- 结论：固定出生星系布局已与 §1.2 对齐，本轮未改 `BirthGalaxy.cs` 的轨道/主题/id 逻辑。
+
+### 14.2 删矿规则（硬编码在 `RareVeinPolicy.cs`）
+
+| 公式/范围 | 行星 id | 禁产产物 item | 说明 |
+|---|---|---|---|
+| id 表 | 101 / 106 | `{1004}`（钛石） | 保留 `1003` 硅石、`1006` 煤及其它普通矿 |
+| id 表 | 104（月球） | `{1003, 1004, 1006}`（硅石/钛石/煤） | 保留铁、铜、石油等 |
+| id 表 | 105（极寒冻土）| `{1003, 1004}`（硅石/钛石） | 保留煤、铁、铜、石油、冰/水；黄糖配方不依赖硅/钛 |
+| 兜底 | 出生恒星系内**所有**行星（含卫星/气态巨星/非常规行星）| `{1004}`（钛石） | 以出生星所属恒星系判断；外星系普通矿脉不动（仅保留既有稀有矿过滤） |
+
+- **母星系判定**：`RareVeinPolicy.IsInBirthStarSystem(planet)`：
+  1. `galaxy.birthStarId > 0 && planet.star != null` → `planet.star.id == galaxy.birthStarId`（`UniverseGen.CreateGalaxy` 末尾按 Birth 主题扫描后写入，`:118-133`）；
+  2. 兜底 `galaxy.birthPlanetId > 0` → `planet.id / 100 == galaxy.birthPlanetId / 100`；
+  3. 再兜底 `planet.star.index == 0`。
+  卫星 `planet.star` 指向同一颗母星，因此自然包含在兜底内；外星系 id ≥ 201，不会命中 101/104/105/106 表。
+- **id 表与兜底叠加**：`FilterRaw(raw, removeRare, planetBans, removeHomeTitanium)` 一次遍历同时处理
+  §6.2 稀有矿过滤（`removeRare`）、§1.2 id 表禁产（`planetBans`）、母星系钛兜底（`removeHomeTitanium`）。
+  统计分开记录：`Removed*`（稀有矿，沿用旧口径）与 `Banned*`（禁产；其中 `TableBanned*` / `FallbackTitanium*` 分段），`RemovedByProduct` / `BannedByProduct` 按产物聚合储量。
+- **出生星特殊处理**：`BeforeSummarizeVeinGroups` 在 §6.5 注入（`_pendingUniverse`）之后调用 `TryFilterBirthPlanetBans`，
+  只做禁产过滤（`removeRare=false`，保留珍奇矿）；Replace 注入表本身无 1004，正常为 no-op；AddOnly / 注入失败 / 读档 raw 重生时仍保证出生星无 1004
+  （仅 `BanTableActive` 的新宇宙与带 `FlagBanTable` 位的 v0.16 存档；0.15.0 旧 MOD 档不追溯、整段跳过）。
+- **外星系**：`removeHomeTitanium=false`、`planetBans=null`，`FilterRaw` 只做既有 §6.2 稀有矿过滤，普通矿（含 1004 钛矿）**不删**。
+- **存档门控（2026-12-28 修订）**：上述 §1.2 id 表与母星系钛兜底只在 `WorldgenFeature.BanTableActive=true` 时生效
+  （新宇宙生成，或读带 `FlagBanTable=0x04` 位的 v0.16 存档）。0.15.0 旧 MOD 存档只有 `rareFilter` 位、没有 `banTable` 位：
+  读档只沿用既有 §6.2 稀有矿过滤，`FilterRaw` 传 `planetBans=null`、`removeHomeTitanium=false`，不追溯新表。
+
+### 14.3 时序、幂等与旧档
+
+- **唯一注入点不变**：仍只在 `PlanetData.SummarizeVeinGroups` 的 Harmony Prefix 里改 `PlanetRawData.veinPool`；随后
+  `SummarizeVeinGroups` 聚合 → `PlanetFactory.Init` 整体拷贝 → 哈希/矿机/存档自动继承。
+- **生成阶段顺序**：`BeforeSummarizeVeinGroups`：
+  - 非出生星：`TryFilterRareVeins`（若星系/实例匹配）→ 计算地中海判定 + id 禁产 + 母星系兜底 → `FilterRaw`；
+  - 出生星：先按 `_pendingUniverse` 走既有 §6.5 注入（幂等标记 1002 / 重试上限 3 次），再 `TryFilterBirthPlanetBans`。
+- **两阶段提交**：`FilterRaw` 先在内存中生成 `kept` 列表与 `groupIndex` 1..N 重排，仅在 `RemovedCells>0 || BannedCells>0` 时清空 `raw.veinCursor=1` 并逐个 `AddVeinData`；任何异常 raw 保持原样。
+- **幂等**：同一份 raw 再跑一次 `RemovedCells==0 && BannedCells==0` → 直接返回、不改 raw。被 `RegenerateRawDataImmediately` / `PlanetFactory.Init` / 扫描线程重新生成 raw 后，下一次 `SummarizeVeinGroups` 前缀会再次自动应用（结果确定一致，无需标记）。
+- **存档标记（v0.16，18 字节格式不变）**：
+  - `WorldgenSaveFlag` flags 新增 bit2 `FlagBanTable = 0x04`（`KnownFlags = 0x07`）；`MarkerVersion` 仍为 1，`MarkerTotalBytes` 仍为 18；
+    旧标记（flags 只有 bit0/bit1）仍通过校验；`TryParseMarker` 允许 0x04，其它未知位仍拒绝。
+  - 读档解析 `SavedBanTable`（旧标记无 bit2 → false）；`ResetParsedState` / `ResetForNewGame` / `ClearAfterUse` 均清零。
+  - 写标记：`banTable = RareVeinPolicy.Enabled && WorldgenFeature.ModWorldgenBanOrigin`；`ModWorldgenBanOrigin` 新宇宙=true、
+    读带位存档=true、读 0.15 旧档=false。读旧档再存盘保持 `banTable=0`，不把旧档升级成 v0.16 档；`rareFilter` 位仍按
+    `ModWorldgenSaveOrigin` 原意保留；日志增加 `banTable=0/1`。
+- **新档/旧档（`BanTableActive` 控制 §1.2）**：
+  - 新宇宙：`BanTableActive=true` → 稀有矿过滤 + §1.2 id 表 + 母星系钛兜底（与改前一致）；
+  - 本 MOD v0.16 档（尾部 `MDWG`，`rareFilter=1 banTable=1`）读档：`BanTableActive=true`，`_pendingGalaxy` 仍指向重建星系，
+    落地/扫描/工厂 Init 重生成 raw 时全套继续应用（保证新档重载/raw 重生不反弹）；
+  - 本 MOD 0.15.0 旧档（`MDWG`，`rareFilter=1 banTable=0`，如 `TESTMD`）：`_pendingGalaxy` 仍设置（既有稀有矿过滤继续），
+    但 `BanTableActive=false` → `FilterRaw` 传 `planetBans=null`、`removeHomeTitanium=false`；**跳过 §1.2 删矿表与母星系钛兜底**
+    （旧档不追溯）；
+  - 原版旧档（无 `MDWG` 标记）：`_pendingGalaxy=null`，不判定、不改任何矿脉（§16.1 旧档不追溯）；
+  - 日志明示：`旧 MOD 存档标记不含删矿表位（v0.16 新增）→ 跳过 §1.2 删矿表与母星系钛兜底，仅沿用稀有矿过滤`。
+- **开关**：仍由 `Features/EnableWorldgen` 总控；`Features/Worldgen.OnlyMediterraneanRareVeins` 同时是 §6.2 稀有矿过滤与 §1.2 删矿表的总开关（设为 false 后两者都回到原版）。本轮未新增配置项。
+
+### 14.4 预期日志（新档）
+
+安装：
+```
+[Worldgen] 稀有矿过滤（§6.2）：启用=是；稀有矿判定=…；地中海判定=…
+[Worldgen] 固定出生星系删矿表（§1.2）：行星101 禁{1004}；行星104 禁{1003,1004,1006}；行星105 禁{1003,1004}；行星106 禁{1004}；出生恒星系（galaxy.birthStarId 所属星系，含卫星/非常规行星）全部行星兜底禁{1004}（外星系普通矿脉不动）
+```
+生成阶段（以 104 为例）：
+```
+[Worldgen] 生成阶段过滤：星球 id=104 theme=9(…/Desert) 是否地中海=否（…）；母星系=是；生效禁产=id表{1003,1004,1006}+母星系钛兜底{1004} → 移除稀有矿 0 组 / 0 细胞 / 0；移除禁产矿 3 组 / N 细胞 / M（id表 N 细胞 / 母星系钛兜底 0 细胞）；保留矿 K 组 / L 细胞。
+[Worldgen] 禁产矿明细（已移除，按产物）：产物1003 = … | 产物1004 = … | 产物1006 = …
+```
+工厂加载（同一颗星）：
+```
+[Worldgen] 工厂加载：星球 id=104 … 是否地中海=否（…）；母星系=是；生效禁产=id表{1003,1004,1006}+母星系钛兜底{1004} → 生成阶段已过滤 N 次：稀有矿 0 组 / 0 细胞 / 0；禁产矿 3 组 / N 细胞 / M；factory 稀有矿 0 组 / 0 细胞 / 0；禁产矿 0 组 / 0 细胞 / 0；普通矿 K 组 / L 细胞。
+```
+出生星 103（正常 Replace）只出现既有注入日志与汇总（6 珍奇 14 组 112 细胞 806,800），`factory 禁产矿 0 组 / 0 细胞`；若出现禁产残留会额外打 `禁产矿残留明细` 与 `⚠ 星球 id=103 仍有禁产矿 …` 告警。
+
+存档标记 / 旧档（v0.16 修订）：
+```
+[Worldgen] 已写入存档标记：fixedLayout=1 rareFilter=1 banTable=1 starCount=64 homePlanetCount=6（尾部 18 字节）。
+[Worldgen] 读档：检测到本 MOD 世界生成标记（fixedLayout=1 rareFilter=1 banTable=1 starCount=64 homePlanetCount=6）。
+[Worldgen] 读档：本 MOD 存档标记含删矿表位（banTable=1）→ 继续做稀有矿过滤 + §1.2 删矿表与母星系钛兜底（…）。
+```
+读取 0.15.0 旧 MOD 档（只有 `rareFilter=1`）：
+```
+[Worldgen] 读档：检测到本 MOD 世界生成标记（fixedLayout=1 rareFilter=1 banTable=0 starCount=64 homePlanetCount=6）。
+[Worldgen] 读档：旧 MOD 存档标记不含删矿表位（v0.16 新增）→ 跳过 §1.2 删矿表与母星系钛兜底，仅沿用稀有矿过滤（…）。
+```
+旧档 `veins` 诊断：
+```
+[禁产规则] 母星系=是 生效禁产=无（§1.2 删矿表未启用：旧 MOD 存档标记不含删矿表位，v0.16 新增，旧档不追溯） 过滤=稀有矿过滤生效；§1.2 删矿表未启用（旧档不追溯）
+[禁产自检] §1.2 删矿表未启用（旧 MOD 存档标记不含删矿表位，v0.16 新增，旧档不追溯）：不判 PASS/FAIL；稀有矿过滤=生效。
+```
+
+### 14.5 实机验证（DevConsole，新档；不要用旧档验收）
+
+1. 构建/部署后启动，DevConsole `newgame 777`；日志确认安装行、`固定开局星系重建完成：6 轨…`、`轨道明细：1:熔岩 id=101 … 6:飓风石林 id=106`。
+2. 依次 `loadplanet 101`、`loadplanet 104`、`loadplanet 105`、`loadplanet 106`、`loadplanet 103`、`loadplanet 102`，每次等 facting 完成（5–20 秒），查看日志：
+   - 101：`生成阶段过滤` 应出现 `母星系=是`、`生效禁产=id表{1004}+母星系钛兜底{1004}`、`移除禁产矿 …（id表 N 细胞 / 母星系钛兜底 0 细胞）`、`禁产矿明细…产物1004 = …`；`工厂加载` 行 `factory 禁产矿 0 组 / 0 细胞`；
+   - 104：`生效禁产=id表{1003,1004,1006}+母星系钛兜底{1004}`，明细应只有 1003/1004/1006，`factory 禁产矿 0`；
+   - 105：`生效禁产=id表{1003,1004}+母星系钛兜底{1004}`，明细只有 1003/1004；
+   - 106：`生效禁产=id表{1004}+母星系钛兜底{1004}`，明细只有 1004，**应有 1003 硅矿组**；
+   - 103：仍只有 6 珍奇产物（1011/1002/1016/1014/1012/1013），无普通矿、无 1004；
+   - 102：无矿脉（`factory 稀有矿 0 / 普通矿 0`）。
+3. 每颗星落地后输入 `veins`（`VeinDiag.Dump`），看新增两行：
+   ```
+   [禁产规则] 母星系=是 生效禁产=id表{…}+母星系钛兜底{1004} 过滤=生效
+   [禁产自检] 生效禁产=…：残留 无（PASS）
+   ```
+   任何 `FAIL` / `产物1004` 出现在 101/104/105/106/103 都表示删矿未生效（先看是否有 `工厂加载 … 禁产矿 0` 与是否有告警）。
+4. 外星系抽检：从星图去任意其它恒星系的普通矿星（`loadplanet <id>`），`veins` 应显示 `母星系=否 生效禁产=无`，普通矿（含 1004 钛矿，若该星原版有）保持；非地中海星球的稀有矿仍按 §6.2 被删（既有行为）。
+5. 原版旧档回归（无 `MDWG` 标记）：日志只有 `读取存档…跳过…`，不应出现 `母星系=是` 的删矿日志，矿脉与存档一致（`veins` 显示 `过滤=未生效（旧档/未启用）`，`[禁产自检]` 只提示状态、不判 PASS/FAIL）。
+6. 0.15.0 旧 MOD 档回归（有 `MDWG`、`rareFilter=1`、`banTable=0`，如实机 `TESTMD`）：日志应出现 `banTable=0` 与
+   `旧 MOD 存档标记不含删矿表位（v0.16 新增）→ 跳过 §1.2 删矿表与母星系钛兜底，仅沿用稀有矿过滤`；不应再出现
+   `禁产矿明细（已移除，按产物）…产物1004` 或把 103 的钛兜底删掉；`veins` 显示“稀有矿过滤生效；§1.2 删矿表未启用（旧档不追溯）”，
+   自检不判 PASS/FAIL。若随后 `save`，尾标记应仍为 `rareFilter=1 banTable=0`（不升级旧档）。
+7. 新档存盘后重启读档（或同进程读档）：应看到 `banTable=1` 与 `读档：本 MOD 存档标记含删矿表位（banTable=1）→ …`；再 `loadplanet 101/105`，`veins` 仍 PASS；再次 `save` 尾标记保持 `banTable=1`。
+
+### 14.6 风险/边界
+
+1. 0.15.0 及更早的 MOD 旧档（`rareFilter=1`、无 `banTable` 位）读档只沿用既有稀有矿过滤，不再套用 §1.2 删矿表/母星系钛兜底；`BanTableActive=false` 持续到本局结束，读档再存盘保持 `banTable=0`。若希望旧档也应用新删矿表，需新开宇宙（不提供旧档迁移，避免追溯）。
+2. `Worldgen.OnlyMediterraneanRareVeins=false` 会同时关闭 §6.2 稀有矿过滤与 §1.2 删矿表；若只想关闭其中一个，需要后续拆配置项。
+3. 兜底只按产物 item `1004` 判定（与 `VeinData.productId`/`PlanetModelingManager.veinProducts` 一致）；若其它 MOD 把钛矿脉的 MiningItem 改成别的 id，不会命中。
+4. 删矿发生在 `SummarizeVeinGroups` 之前，改的是 raw 池；如果外部 MOD 在工厂加载后再往 `factory.veinPool` 添加矿脉，本过滤不负责（会触发工厂加载告警）。
+5. 日志较旧版变长：新增 `母星系=`、`生效禁产=`、`禁产矿` 计数与明细；旧注释中「保留普通矿」字样改为「保留矿」。

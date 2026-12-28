@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using DSPCore;
 using DSPMechDawn.Data;
 
 namespace DSPMechDawn
@@ -16,6 +17,13 @@ namespace DSPMechDawn
     ///   ② **物品「来源」文案**：来自 `ItemProto.MiningFrom`（独立键，值形如「可燃冰矿（珍奇）」，
     ///      `miningFrom = MiningFrom.Translate()`，见 GameFull.cs:291170 / 292255）；
     ///   ③ **燃料语义**：`HeatValue/FuelType/ReactorInc` 与 tooltip 行 `DescFields`。
+    ///
+    /// 【v3.0 补充】`GeneratedVanilla.Renames` 中带 `DescEn/DescCn` 的 7 个改名原版物品
+    ///   （1001/1002/1004/1005/1006/1011/2308）同时覆盖物品描述：读取 `ItemProto.Description`
+    ///   本地化键（如 `I铁矿`），用 `EditKey` 登记并直写 `ItemProto.description` 当前语言显示文案。
+    ///   带 `SourceCn/SourceEn` 的条目（当前仅 1002 单质铜）另覆盖「来源」：把 `ItemProto.MiningFrom`
+    ///   换成专用本地化键、登记译文，并直写 `ItemProto.miningFrom`（方案 v3.0 §3.5）。
+    ///   专用键与「铜矿脉」等原版/矿簇共享键解耦，不影响 6180 黄铜矿或矿簇名；1011 原有来源逻辑不变。
     ///
     /// 【引擎事实（GameFull.cs 行号 = DSPMechanicalDawn\Features\Worldgen\_scratch\GameFull.cs）】
     ///   - `ItemProto.HeatValue` 是 **long**（:290724），不是 float；`FuelType` int（:290730）；
@@ -64,6 +72,7 @@ namespace DSPMechDawn
         private static readonly int[] OreDescFields = new int[] { 0, 40 };
 
         private static bool applied;
+        private static bool sourcePostLoadHooked;
         private static bool warnedNoVein;
         private static bool warnedSharedKey;
 
@@ -241,12 +250,148 @@ namespace DSPMechDawn
                 Plugin.Log.LogInfo(Tag + " GeneratedVanilla 未提供 VeinNameCn/En，跳过矿簇与来源文案。");
             }
 
-            // ---------------------------------------------------------- 4) 汇总 + 自检
+            // ---------------------------------------------------------- 4) 物品描述覆盖（v3.0，7 个改名原版物品）
+            ApplyDescriptions(chinese);
+
+            // ---------------------------------------------------------- 4b) 珍奇矿「来源」覆盖（v3.0 §3.5）
+            // DSPCore 在本阶段之后还要 RebuildDerivedCaches → ItemProto.Preload，新专用键此刻尚未
+            // 注入游戏串表，miningFrom 会被 MiningFrom.Translate() 刷成键名；因此先落一次并登记
+            // PostLoad 复核，派生缓存重建完成后再落一次。
+            ApplySourceOverrides(chinese, "FinalFixes");
+            RegisterSourcePostLoad();
+
+            // ---------------------------------------------------------- 5) 汇总 + 自检
             LogSummary(item, vein, def, chinese, fuelBefore, nameBefore, fromKey, fromTextBefore,
                 veinKey, veinNameBefore, fuelRebuilt,
                 fromCn != null, fromCn, fromEn, veinCn, veinEn);
             Verify(item, vein, def, chinese, fromKey, fromCn, fromEn, veinCn, veinEn);
             return true;
+        }
+
+        /// <summary>
+        /// 〔v3.0〕覆盖 `GeneratedVanilla.Renames` 中带 `DescEn/DescCn` 的物品描述。
+        /// 键取 `ItemProto.Description`（原版本地化键，如 `I铁矿`）；`ItemProto.description` 是当前语言显示字段
+        /// （`RefreshTranslation()` 里 `description = Description.Translate()`，GameFull.cs:291167-291172）。
+        /// 同时用 `EditKey` 登记到 DSPCore 本地化，并在当前语言串表就绪时立即写入，保证本会话生效。
+        /// </summary>
+        private static void ApplyDescriptions(bool chinese)
+        {
+            int applied = 0;
+            for (int i = 0; i < GeneratedVanilla.Renames.Length; i++)
+            {
+                RenameDef def = GeneratedVanilla.Renames[i];
+                if (string.IsNullOrEmpty(def.DescCn) || string.IsNullOrEmpty(def.DescEn))
+                {
+                    continue;
+                }
+                ItemProto item = LDB.items.Select(def.ItemId);
+                if (item == null)
+                {
+                    Plugin.Log.LogWarning(string.Format("{0} 物品描述：找不到物品 {1}，跳过。", Tag, def.ItemId));
+                    continue;
+                }
+                string key = item.Description;
+                if (string.IsNullOrEmpty(key))
+                {
+                    Plugin.Log.LogWarning(string.Format("{0} 物品描述：物品 {1} 的 Description 键为空，跳过。", Tag, def.ItemId));
+                    continue;
+                }
+                item.description = chinese ? def.DescCn : def.DescEn;
+                EditKey(key, def.DescEn, def.DescCn, chinese, "物品描述");
+                applied++;
+            }
+            Plugin.Log.LogInfo(string.Format("{0} 物品描述覆盖：{1} 项。", Tag, applied));
+        }
+
+        /// <summary>
+        /// 〔v3.0 §3.5〕覆盖 `GeneratedVanilla.Renames` 中带 `SourceCn/SourceEn` 的物品「来源」文案。
+        /// 用专用本地化键替换 `ItemProto.MiningFrom`（不改原版/矿脉共享键，避免影响 6180 黄铜矿与矿簇名），
+        /// 经 `DspCoreLocalization.Register` 登记中英文，并直写当前语言显示的 `ItemProto.miningFrom`
+        /// （tooltip「来源」行直接读该字段，GameFull.cs:292255；切语言时 `ItemProto.RefreshTranslation()`
+        /// 按 `MiningFrom` 重新翻译，见 GameFull.cs:291167-291171）。
+        /// 幂等：重复调用只会重写同样的键与文案；物品不存在时只告警跳过。
+        /// </summary>
+        private static void ApplySourceOverrides(bool chinese, string stage)
+        {
+            int applied = 0;
+            for (int i = 0; i < GeneratedVanilla.Renames.Length; i++)
+            {
+                RenameDef def = GeneratedVanilla.Renames[i];
+                if (string.IsNullOrEmpty(def.SourceCn) || string.IsNullOrEmpty(def.SourceEn))
+                {
+                    continue;
+                }
+                ItemProto item = LDB.items != null ? LDB.items.Select(def.ItemId) : null;
+                if (item == null)
+                {
+                    Plugin.Log.LogWarning(string.Format("{0} 物品来源（{1}）：找不到物品 {2}，跳过。", Tag, stage, def.ItemId));
+                    continue;
+                }
+
+                string keyBefore = item.MiningFrom ?? string.Empty;
+                string textBefore = item.miningFrom ?? string.Empty;
+                // 专用键永不复用原 MiningFrom（可能是矿簇/其它物品共享键）。
+                string key = !string.IsNullOrEmpty(def.SourceKey)
+                    ? def.SourceKey
+                    : "MechDawn_Item_" + def.ItemId + "_MiningFrom";
+                string expect = chinese ? def.SourceCn : def.SourceEn;
+
+                try
+                {
+                    DspCoreLocalization.Register(key, def.SourceEn, def.SourceCn);
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning(string.Format(
+                        "{0} 物品来源（{1}）：登记键「{2}」译文失败（仍直写当前语言显示）：{3}",
+                        Tag, stage, key, ex.Message));
+                }
+
+                item.MiningFrom = key;
+                item.miningFrom = expect;
+
+                bool ok = item.MiningFrom == key && item.miningFrom == expect;
+                applied++;
+                Plugin.Log.LogInfo(string.Format(
+                    "{0} 物品来源（{1}）{2}：键「{3}」→「{4}」；显示「{5}」→「{6}」（CN「{7}」/ EN「{8}」）；[自检] {9}",
+                    Tag, stage, def.ItemId,
+                    string.IsNullOrEmpty(keyBefore) ? "(空)" : keyBefore, key,
+                    string.IsNullOrEmpty(textBefore) ? "(空)" : textBefore, expect,
+                    def.SourceCn, def.SourceEn, ok ? "PASS" : "FAIL"));
+                if (!ok)
+                {
+                    Plugin.Log.LogWarning(string.Format(
+                        "{0} 物品来源自检失败（{1}）：物品 {2} 期望键「{3}」/ 显示「{4}」，实际键「{5}」/ 显示「{6}」。",
+                        Tag, stage, def.ItemId, key, expect, item.MiningFrom, item.miningFrom));
+                }
+            }
+            Plugin.Log.LogInfo(string.Format("{0} 物品来源覆盖（{1}）：{2} 项。", Tag, stage, applied));
+        }
+
+        /// <summary>
+        /// 登记一次 DataPostLoad 复核：DSPCore 在 DataFinalFixes 后重建派生缓存时会重新调用
+        /// `ItemProto.Preload()`，此时新专用键还没注入游戏串表，`miningFrom` 会被 `Translate()`
+        /// 刷成键名本身；这里在派生缓存重建完成后把显示文案再落一次。只登记一次，失败仅告警。
+        /// </summary>
+        private static void RegisterSourcePostLoad()
+        {
+            if (sourcePostLoadHooked)
+            {
+                return;
+            }
+            sourcePostLoadHooked = true;
+            try
+            {
+                Plugin.Mod.DataPostLoad(ctx => ApplySourceOverrides(IsChinese(), "PostLoad"), o =>
+                {
+                    o.Priority = 100;
+                    o.Purpose = "Mechanical Dawn rare-vein item source reapply";
+                });
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning(Tag + " 登记 PostLoad 来源复核失败（来源显示可能被派生缓存重建刷成键名，切一次语言可恢复）：" + ex.Message);
+            }
         }
 
         // ------------------------------------------------------------------ 查找 / 工具

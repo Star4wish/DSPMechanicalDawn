@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace DSPMechDawn.Features.MaterialReformer
 {
     /// <summary>
@@ -59,11 +61,22 @@ namespace DSPMechDawn.Features.MaterialReformer
         /// <summary>增产剂等级上限（`Cargo.accTableMilli` 长度 11，索引 0–10）。</summary>
         internal const int ProliferatorMaxLevel = 10;
 
-        /// <summary>设计功率 20 MW；引擎按 tick 计能量：20 000 000 / 60 = 333333。</summary>
+        /// <summary>
+        /// 基础运行功率 20 MW（prefab 初始值）；引擎按 tick 计能量：20 000 000 / 60 = 333333。
+        /// 方案 v3.0 §2.6：运行功耗随有效速度倍率**线性**缩放，运行时每实体的
+        /// `PowerConsumerComponent.workEnergyPerTick` 由 AlignPowerConsumer 写成
+        /// `ScaleWorkEnergyPerTick(有效倍率)`；prefabDesc 仍保持本基础值。
+        /// </summary>
         internal const long WorkEnergyPerTick = 333333L;
 
-        /// <summary>停机（待机）功率按 1/10 计，约 2 MW。</summary>
+        /// <summary>
+        /// 停机（待机）功率按 1/10 计，约 2 MW。方案 v3.0 只要求运行功耗随速度缩放，
+        /// 待机不缩放（保持 33333/tick = 1,999,980 W ≈ 2 MW；注意 240 kW 是 2713 的待机值，不适用于 2705）。
+        /// </summary>
         internal const long IdleEnergyPerTick = 33333L;
+
+        /// <summary>缩放上限保护：SetRequiredEnergy 内会做 work*permillage/1000，避免极端倍率溢出 long。</summary>
+        internal const long MaxWorkEnergyPerTick = long.MaxValue / 1000L;
 
         /// <summary>
         /// 工厂私有段的 featureMagic（"MRFN"）：由 `Core/FactorySaveSection` 容器在 `MDSE` 段内识别本特性
@@ -79,5 +92,52 @@ namespace DSPMechDawn.Features.MaterialReformer
 
         /// <summary>单次逻辑推进最多处理的转化件数，防止极端 dt（读档/长时间卡顿）爆循环。</summary>
         internal const int MaxConversionsPerTick = 200;
+
+        // ────────────────────────────〔v3.0 §2.6〕运行功耗线性缩放 ────────────────────────────
+
+        /// <summary>
+        /// 有效速度倍率 → 每 tick 运行耗能（J/tick）。**决策：线性**，即
+        /// `work = round(baseWork × speedMultiplier)`（四舍五入到整数、下限 baseWork）。
+        /// 有效倍率来源见 MaterialReformerLogic.GetEffectiveSpeedMultiplier：
+        /// `（1 + 0.10 × 1982 科技等级） × （1 + Cargo.accTableMilli[当前原料的平均增产剂等级]）`。
+        /// 待机功耗 IdleEnergyPerTick 不参与缩放。
+        /// </summary>
+        internal static long ScaleWorkEnergyPerTick(double speedMultiplier)
+        {
+            if (double.IsNaN(speedMultiplier) || speedMultiplier < 1.0)
+            {
+                speedMultiplier = 1.0; // 下限：不低于基础 20 MW
+            }
+            double scaled = WorkEnergyPerTick * speedMultiplier;
+            if (double.IsInfinity(scaled) || scaled > MaxWorkEnergyPerTick)
+            {
+                scaled = MaxWorkEnergyPerTick;
+            }
+            long value = (long)(scaled + 0.5);
+            return value < WorkEnergyPerTick ? WorkEnergyPerTick : value;
+        }
+
+        /// <summary>有效速度倍率对应的运行功率（MW）= 缩放后的每 tick 能量 × 60 / 1e6。</summary>
+        internal static double WorkPowerMw(double speedMultiplier)
+        {
+            return ScaleWorkEnergyPerTick(speedMultiplier) * 60.0 / 1000000.0;
+        }
+
+        /// <summary>
+        /// 有效速度倍率对应的运行功率数字文本（不含单位，例："20" / "26.2"）。
+        /// 供 MaterialReformerUI 现有写法 `powerMW + " MW"` 直接替换静态表达式；本文件不改 UI。
+        /// </summary>
+        internal static string FormatPowerMWNumber(double speedMultiplier)
+        {
+            return WorkPowerMw(speedMultiplier).ToString("0.##", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// 有效速度倍率对应的运行功率文本（含单位，例："20 MW" / "26.2 MW"），供日志/文案显示。
+        /// </summary>
+        internal static string FormatPowerMW(double speedMultiplier)
+        {
+            return FormatPowerMWNumber(speedMultiplier) + " MW";
+        }
     }
 }

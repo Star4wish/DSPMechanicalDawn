@@ -43,11 +43,15 @@ namespace DSPMechDawn.Features.PowerPlants
         /// <summary>阈值角度（度），仅用于日志。</summary>
         internal static float MaxLatitudeDeg = 2.0f;
 
-        /// <summary>非极点拒绝文案。</summary>
-        internal const string TextNotPole = "黎明之光只能建造在南北极点格点上";
+        /// <summary>非极点拒绝文案（按当前语言动态生成）。</summary>
+        internal static string TextNotPole =>
+            UiText.T("黎明之光只能建造在南北极点格点上",
+                "Dawnlight can only be built on the North/South Pole lattice points");
 
-        /// <summary>该极点已有 2711 的拒绝文案（0.8.0：南北极各限 1 座、全星球最多 2 座）。</summary>
-        internal const string TextPoleTaken = "该极点已建有黎明之光（南北极各限 1 座，全星球最多 2 座）";
+        /// <summary>该极点已有 2711 的拒绝文案（0.8.0：南北极各限 1 座、全星球最多 2 座；按当前语言动态生成）。</summary>
+        internal static string TextPoleTaken =>
+            UiText.T("该极点已建有黎明之光（南北极各限 1 座，全星球最多 2 座）",
+                "This pole already has a Dawnlight (max 1 per pole, 2 per planet)");
 
         internal static void Apply(Harmony harmony)
         {
@@ -56,7 +60,8 @@ namespace DSPMechDawn.Features.PowerPlants
             try
             {
                 float deg = Plugin.Instance.Config.Bind("Features", "PowerPlants.PoleMaxLatitudeDeg", 2.0f,
-                    "2711 离极点的最大纬度偏差（度）。默认 2°，对应 |dir.y| >= 0.99939。").Value;
+                    "2711 离极点的最大纬度偏差（度）。默认 2°，对应 |dir.y| >= 0.99939。\n"
+                    + "Maximum latitude offset from the pole for the 2711, in degrees. Default 2° (|dir.y| >= 0.99939).").Value;
                 if (deg < 0.1f) deg = 0.1f;
                 if (deg > 30f) deg = 30f;
                 MaxLatitudeDeg = deg;

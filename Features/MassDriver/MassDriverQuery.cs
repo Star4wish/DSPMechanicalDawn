@@ -42,7 +42,7 @@ namespace DSPMechDawn.Features.MassDriver
         internal int LaunchCount;
         internal long LastLaunchTick;
 
-        /// <summary>状态码（<see cref="MassDriverStatus"/>）与中文描述。</summary>
+        /// <summary>状态码（<see cref="MassDriverStatus"/>）与按当前语言生成的显示描述。</summary>
         internal int Status;
         internal string StatusText;
 
@@ -191,11 +191,14 @@ namespace DSPMechDawn.Features.MassDriver
                 }
                 MassDriverInfo info = new MassDriverInfo();
                 info.PlanetId = planetId;
-                info.PlanetName = planet != null ? DisplayName(planet.displayName, "星球#" + planetId) : ("星球#" + planetId);
+                string planetFallback = UiText.T("星球#", "Planet #") + planetId;
+                info.PlanetName = planet != null ? DisplayName(planet.displayName, planetFallback) : planetFallback;
                 info.EntityId = st.EntityId;
                 info.EjectorId = st.EjectorId;
                 info.CargoItemId = st.CargoItemId;
-                info.CargoItemName = st.CargoItemId > 0 ? MassDriverConsts.ItemName(st.CargoItemId) : "（空）";
+                info.CargoItemName = st.CargoItemId > 0
+                    ? MassDriverConsts.ItemDisplayName(st.CargoItemId)
+                    : UiText.T("（空）", "(empty)");
                 info.CargoCount = st.CargoCount;
                 info.PerShot = MassDriverConsts.ShotStackSize(st.CargoItemId);
                 // 〔0.6.0 · #2〕自动模式不落手选字段：显示用「上次解析结果」
@@ -245,7 +248,9 @@ namespace DSPMechDawn.Features.MassDriver
                 }
                 if (string.IsNullOrEmpty(info.TargetStationName))
                 {
-                    info.TargetStationName = st.TargetStationId > 0 ? ("物流塔# " + st.TargetStationId) : "自动（同星系最近）";
+                    info.TargetStationName = st.TargetStationId > 0
+                        ? (UiText.T("物流塔# ", "Station # ") + st.TargetStationId)
+                        : UiText.T("自动（目标行星内最近）", "Auto (nearest in target planet)");
                 }
                 if (string.IsNullOrEmpty(info.TargetPlanetName))
                 {
@@ -283,23 +288,23 @@ namespace DSPMechDawn.Features.MassDriver
             switch (status)
             {
                 case MassDriverStatus.Idle:
-                    return "空闲";
+                    return UiText.T("空闲", "Idle");
                 case MassDriverStatus.WaitCargo:
-                    return "待料";
+                    return UiText.T("待料", "Awaiting cargo");
                 case MassDriverStatus.Launching:
-                    return "发射中";
+                    return UiText.T("发射中", "Launching");
                 case MassDriverStatus.TargetMissing:
-                    return "无可用目标塔";
+                    return UiText.T("无可用目标塔", "No target station");
                 case MassDriverStatus.NoSlot:
-                    return "目标塔无法接收";
+                    return UiText.T("目标塔无法接收", "Target station cannot accept");
                 case MassDriverStatus.WaitWindow:
-                    return "待发";
+                    return UiText.T("待发", "Ready to launch");
                 case MassDriverStatus.NoNet:
-                    return "缺减速网";
+                    return UiText.T("目标塔不接收该货物", "Station refuses this cargo");
                 case MassDriverStatus.LaunchTimeout:
-                    return "超时取消";
+                    return UiText.T("超时取消", "Cancelled (timeout)");
                 case MassDriverStatus.LaunchBlocked:
-                    return "发射受阻";
+                    return UiText.T("发射受阻", "Launch blocked");
                 default:
                     return status.ToString();
             }

@@ -87,7 +87,7 @@ namespace DSPMechDawn.Features.Worldgen
 
         // ---- 配置 ----
         private static bool _enabled = true;
-        private static bool _verbose = true;
+        private static bool _verbose = false;
 
         // ---- 反射缓存（Localization 的私有串表）----
         private static FieldInfo _namesIndexerField;

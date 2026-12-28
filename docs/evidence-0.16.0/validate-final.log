@@ -1,0 +1,19 @@
+=== 机械黎明 v3.0 数据/文案只读校验 ===
+MOD 工程: C:\WorkWork\DSP MOD\DSPMechanicalDawn
+脚本:     C:\WorkWork\DSP MOD\_tooling\mechdawn-v3-validate.ps1
+
+解析统计: ItemDef=92 (Materials=81, Buildings=11) | NewRecipes=180 (Retired=4) | Edits=19 | TechDef=49 | TextDef=732 | RecipeTextDef=199
+科技引用表: MOD 49 + 原版 315（C:\WorkWork\DSP MOD\DSP-PyPort\build\content\_global\vanilla-techs.json）
+
+------------------------------------------------------------
+[PASS] 解析: 通过 6 / 失败 0 / 警告 0
+[PASS] 物品: 通过 310 / 失败 0 / 警告 0
+[PASS] 配方: 通过 1814 / 失败 0 / 警告 0
+[PASS] 科技: 通过 768 / 失败 0 / 警告 1
+  ! [科技] tech:1982: 仅含 6006（特殊速度科技），不强制追加 6011
+[PASS] 防永动机: 通过 5 / 失败 0 / 警告 0
+[PASS] 文案: 通过 3309 / 失败 0 / 警告 1
+  ! [文案] MechDawn_Recipe_8056_Desc: 描述仍含“海绵钛”（旧机制），建议按 6154×2→1106×2 重写
+------------------------------------------------------------
+汇总: 失败 0 项 / 警告 2 项
+结果: PASS (exit 0)

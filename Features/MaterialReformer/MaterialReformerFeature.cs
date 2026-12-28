@@ -42,6 +42,11 @@ namespace DSPMechDawn.Features.MaterialReformer
                     "{0} 特性已挂载：2705 不设配方，按物品 ID 后继映射表 1:1 转化；{1} tick/件，每 {2} 件消耗 1 个黎明核心（{3}）；功率 {4:0.0} MW。补丁由 Plugin 的 PatchAll 统一挂上。",
                     Tag, MaterialReformerConfig.TicksPerItem, MaterialReformerConfig.CorePerBatch,
                     MaterialReformerConsts.CoreItemId, MaterialReformerConsts.WorkEnergyPerTick * 60.0 / 1000000.0));
+                Plugin.Log.LogInfo(string.Format(
+                    "{0} 功耗规则（v3.0 §2.6，线性）：运行功耗 = 基础 20 MW × 有效速度倍率（1982 科技 {1:0}%/级 × 当前原料增产剂加速）；" +
+                    "每 tick 写入实体 PowerConsumerComponent.workEnergyPerTick（基础 {2} J/tick），prefabDesc 保持基础值；待机保持 {3} J/tick（{4:0.##} MW）不缩放。",
+                    Tag, MaterialReformerConsts.SpeedPerTechLevel * 100.0, MaterialReformerConsts.WorkEnergyPerTick,
+                    MaterialReformerConsts.IdleEnergyPerTick, MaterialReformerConsts.IdleEnergyPerTick * 60.0 / 1000000.0));
                 if (harmony == null)
                 {
                     Plugin.Log.LogWarning(Tag + " 收到空 Harmony 实例，补丁可能未挂载（不影响 prefab 改造）。");
@@ -106,7 +111,8 @@ namespace DSPMechDawn.Features.MaterialReformer
                 {
                     _prefabConfigured = true;
                     Plugin.Log.LogInfo(string.Format(
-                        "{0} PrefabDesc 已配置（{1}）：2705 assemblerRecipeType={2}（自定义，不注册配方）、isAssembler={3}、耗电 {4}/{5} tick。",
+                        "{0} PrefabDesc 已配置（{1}）：2705 assemblerRecipeType={2}（自定义，不注册配方）、isAssembler={3}、" +
+                        "prefab 基础功耗 {4}/{5} tick（运行功耗由运行时按有效速度倍率线性放大，prefab 不写动态值）。",
                         Tag, reason, (int)MaterialReformerConsts.CustomRecipeType,
                         itemProto.prefabDesc != null && itemProto.prefabDesc.isAssembler,
                         MaterialReformerConsts.WorkEnergyPerTick, MaterialReformerConsts.IdleEnergyPerTick));
@@ -228,7 +234,11 @@ namespace DSPMechDawn.Features.MaterialReformer
                     .Append("，核心缓冲=").Append(MaterialReformerConfig.CoreCapacity)
                     .Append("，每批件数=").Append(MaterialReformerConfig.CorePerBatch)
                     .Append("，单件耗时=").Append(MaterialReformerConfig.TicksPerItem).Append(" tick")
-                    .Append("，功率=").Append(MaterialReformerConsts.WorkEnergyPerTick * 60 / 1000000).Append(" MW")
+                    .Append("，基础运行功率=").Append(MaterialReformerConsts.FormatPowerMW(1.0))
+                    .Append("（运行功耗=基础×有效速度倍率，线性缩放；待机=")
+                    .Append((MaterialReformerConsts.IdleEnergyPerTick * 60.0 / 1000000.0).ToString("0.##",
+                        System.Globalization.CultureInfo.InvariantCulture))
+                    .Append(" MW，不缩放）")
                     .Append("，核心物品=").Append(MaterialReformerConsts.CoreItemId)
                     .Append("，自愈=").Append(MaterialReformerConfig.SelfHeal);
                 Plugin.Log.LogInfo(sb.ToString());

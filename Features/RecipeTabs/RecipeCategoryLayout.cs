@@ -509,9 +509,9 @@ namespace DSPMechDawn.Features.RecipeTabs
             }
             catch
             {
-                text = "第 " + page + "/" + totalPages + " 页";
+                text = UiText.T("第 " + page + "/" + totalPages + " 页", "Page " + page + "/" + totalPages);
             }
-            return text + " · " + totalRecipes + " 条";
+            return text + UiText.T(" · " + totalRecipes + " 条", " · " + totalRecipes + " recipes");
         }
 
         /// <summary>页签图标：优先用代表性机器/物品的原版图标（不新增美术）。</summary>

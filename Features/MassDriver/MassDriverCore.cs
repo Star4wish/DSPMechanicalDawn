@@ -475,22 +475,24 @@ namespace DSPMechDawn.Features.MassDriver
             DriverState st;
             if (!TryGetState(factory, entityId, out st) || st == null)
             {
-                message = "找不到质量驱动器状态";
+                message = UiText.T("找不到质量驱动器状态", "Cannot find the mass driver state");
                 return false;
             }
             if (st.LaunchPending)
             {
-                message = "正在发射，请等待本次完成后再装填";
+                message = UiText.T("正在发射，请等待本次完成后再装填", "Launch in progress; wait for it to finish before loading");
                 return false;
             }
             if (itemId <= 0)
             {
-                message = "未选择货物";
+                message = UiText.T("未选择货物", "No cargo selected");
                 return false;
             }
             if (st.CargoItemId != 0 && st.CargoItemId != itemId)
             {
-                message = "货舱已有 " + MassDriverConsts.ItemName(st.CargoItemId) + "，请先全部取回再装填其它物品";
+                message = UiText.T(
+                    "货舱已有 " + MassDriverConsts.ItemDisplayName(st.CargoItemId) + "，请先全部取回再装填其它物品",
+                    "Cargo hold already contains " + MassDriverConsts.ItemDisplayName(st.CargoItemId) + "; return it all before loading other items");
                 return false;
             }
             int cap = MassDriverConsts.CargoCapacity(itemId);
@@ -498,20 +500,21 @@ namespace DSPMechDawn.Features.MassDriver
             int space = cap - used;
             if (space <= 0)
             {
-                message = "货舱已满（" + used + "/" + cap + "）";
+                message = UiText.T("货舱已满（" + used + "/" + cap + "）", "Cargo hold full (" + used + "/" + cap + ")");
                 return false;
             }
             Player player = GameMain.mainPlayer;
             StorageComponent package = player != null ? player.package : null;
             if (package == null)
             {
-                message = "玩家背包不可用";
+                message = UiText.T("玩家背包不可用", "Player inventory unavailable");
                 return false;
             }
             int available = package.GetItemCount(itemId);
             if (available <= 0)
             {
-                message = "背包里没有 " + MassDriverConsts.ItemName(itemId);
+                message = UiText.T("背包里没有 " + MassDriverConsts.ItemDisplayName(itemId),
+                    "No " + MassDriverConsts.ItemDisplayName(itemId) + " in inventory");
                 return false;
             }
             int want = Math.Min(space, available);
@@ -520,7 +523,7 @@ namespace DSPMechDawn.Features.MassDriver
             if (moved <= 0)
             {
                 moved = 0;
-                message = "装填失败：背包物品未能取出";
+                message = UiText.T("装填失败：背包物品未能取出", "Loading failed: could not take items from inventory");
                 return false;
             }
             if (st.CargoItemId == 0)
@@ -529,8 +532,11 @@ namespace DSPMechDawn.Features.MassDriver
             }
             st.CargoCount += moved;
             st.CargoInc = 0; // 与 ApplyServingBox 的货舱语义保持一致：玩家装填按全新货物计入。
-            message = "已装填 " + MassDriverConsts.ItemName(itemId) + " ×" + moved
-                + "（货舱 " + st.CargoCount + "/" + cap + "，每发 " + MassDriverConsts.ShotStackSize(itemId) + "）";
+            message = UiText.T(
+                "已装填 " + MassDriverConsts.ItemDisplayName(itemId) + " ×" + moved
+                    + "（货舱 " + st.CargoCount + "/" + cap + "，每发 " + MassDriverConsts.ShotStackSize(itemId) + "）",
+                "Loaded " + MassDriverConsts.ItemDisplayName(itemId) + " ×" + moved
+                    + " (hold " + st.CargoCount + "/" + cap + ", per shot " + MassDriverConsts.ShotStackSize(itemId) + ")");
             Plugin.Log.LogInfo("[MassDriver] entity=" + st.EntityId + " 面板装填 " + MassDriverConsts.ItemName(itemId)
                 + " +" + moved + "（" + st.CargoCount + "/" + cap + "，来自玩家背包）");
             return true;
@@ -547,23 +553,23 @@ namespace DSPMechDawn.Features.MassDriver
             DriverState st;
             if (!TryGetState(factory, entityId, out st) || st == null)
             {
-                message = "找不到质量驱动器状态";
+                message = UiText.T("找不到质量驱动器状态", "Cannot find the mass driver state");
                 return false;
             }
             if (st.LaunchPending)
             {
-                message = "正在发射，无法取回货物";
+                message = UiText.T("正在发射，无法取回货物", "Launch in progress; cannot return cargo");
                 return false;
             }
             if (st.CargoItemId <= 0 || st.CargoCount <= 0)
             {
-                message = "货舱为空，无需取回";
+                message = UiText.T("货舱为空，无需取回", "Cargo hold is empty; nothing to return");
                 return false;
             }
             Player player = GameMain.mainPlayer;
             if (player == null)
             {
-                message = "玩家不存在，无法取回货物";
+                message = UiText.T("玩家不存在，无法取回货物", "Player not found; cannot return cargo");
                 return false;
             }
             int itemId = st.CargoItemId;
@@ -575,7 +581,7 @@ namespace DSPMechDawn.Features.MassDriver
             }
             catch (Exception ex)
             {
-                message = "取回货物失败：" + ex.Message;
+                message = UiText.T("取回货物失败：", "Returning cargo failed: ") + ex.Message;
                 Plugin.Log.LogWarning("[MassDriver] entity=" + st.EntityId + " 面板取回货物异常：" + ex);
                 return false;
             }
@@ -584,7 +590,8 @@ namespace DSPMechDawn.Features.MassDriver
             st.CargoInc = 0;
             st.Status = st.SailCount > 0 ? MassDriverStatus.WaitCargo : MassDriverStatus.Idle;
             returned = count;
-            message = "已取回 " + MassDriverConsts.ItemName(itemId) + " ×" + count + " 到背包";
+            message = UiText.T("已取回 " + MassDriverConsts.ItemDisplayName(itemId) + " ×" + count + " 到背包",
+                "Returned " + MassDriverConsts.ItemDisplayName(itemId) + " ×" + count + " to inventory");
             Plugin.Log.LogInfo("[MassDriver] entity=" + st.EntityId + " 面板取回货物 " + MassDriverConsts.ItemName(itemId)
                 + " x" + count + "（退回玩家背包）");
             return true;
@@ -2058,6 +2065,5 @@ namespace DSPMechDawn.Features.MassDriver
         }
     }
 }
-
 
 

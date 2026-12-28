@@ -7,7 +7,7 @@
 #   README.md
 #   CHANGELOG.md
 #   BepInEx/plugins/DSP-MechDawn/DSP-MechDawn.dll
-#   BepInEx/plugins/DSP-MechDawn/Resources/icons/*.png   ← 125 张，缺一张图标就会回退原版
+#   BepInEx/plugins/DSP-MechDawn/Resources/icons/*.png   ← 128 张，缺一张图标就会回退原版
 #
 # 为什么单独一个脚本（而不是改 pack.ps1）：
 #   pack.ps1 产出的是「DLL + manifest + Resources」扁平包，适合手工丢进 BepInEx\plugins；
@@ -71,7 +71,7 @@ foreach ($d in $deps) {
 }
 
 # description：工程里那份是长文（1280 字符），这里单独维护一份 <=250 的摘要。
-$defaultDescription = '机械黎明 0.9.0：重建《戴森球计划》前期冶炼链（矿石→精矿→金属→合金），新增 7 座可建造建筑、70 种材料、44 项科技；0.9.0 新增引力弹弓 2715（紫糖科技，4 AU/s 跨星系弹射）并修复无人机采矿基站（复制崩溃/200 格仓储面板/自动化输入/多矿种/可见无人机）。适配 DSP 0.10.35；硬依赖 CommonAPI、LDBTool、DSP_RecipeSlots。'
+$defaultDescription = '机械黎明 0.16.0（统一开发方案 v3.0）：新增橙糖化工矩阵 6011 与 6201–6210 共 11 种物品、33 条配方、5 项科技；重构黄/橙/紫糖科技层级；引力弹弓支持同星系目标与 0.8 GW 功耗系数；母星系删硅钛矿；元素熔炉 5.4 MW。硬依赖 DSPCore 0.3.0。'
 if ($Description) { $defaultDescription = $Description }
 $desc = $defaultDescription.Trim()
 if ($desc -match '[\r\n]') { Fail 'description 必须单行' }

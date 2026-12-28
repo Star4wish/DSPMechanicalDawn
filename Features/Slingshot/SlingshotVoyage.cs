@@ -8,7 +8,7 @@ namespace DSPMechDawn.Features.Slingshot
     ///
     /// 阶段：
     ///   L0 Charging：玩家在建筑触发距离内点「弹射」→ 建筑播炮口充能动画（借用 EjectorComponent.fired/direction）→
-    ///                1.5 s 后再次校验玩家仍在范围内，否则中止（撤掉蓄能，目标保留）。
+    ///                蓄能结束（默认 3.0 s 固定）后再次校验玩家仍在范围内，否则中止（撤掉蓄能，目标保留）。
     ///   L1 Takeoff ：把玩家送到建筑所在地表法线方向上方 1,400 u（> 原版 1,000 u 离站阈值），
     ///                给一个径向初速、movementState=Sail、warpState>0；
     ///                下一帧 UniverseGameTick.DetermineLocalPlanet 看到 warping=true → nearestPlanet=null → LeavePlanet()，
@@ -107,7 +107,7 @@ namespace DSPMechDawn.Features.Slingshot
 
         /// <summary>
         /// 尝试开始蓄能发射。返回 false 时 <paramref name="message"/> 是给玩家看的原因。
-        /// 所有校验都在这里做：总开关、建筑存在、目标合法（其他恒星系）、玩家在行星表面、
+        /// 所有校验都在这里做：总开关、建筑存在、目标合法（存在且不是弹弓所在星球；同星系/跨星系均可）、玩家在行星表面、
         /// 玩家在触发距离内、机甲核心能量上限 ≥ 2.56×10^8（E1 门槛）。
         /// </summary>
         internal static bool TryStartCharge(PlanetFactory factory, SlingshotBuildingState st, out string message)
@@ -152,7 +152,7 @@ namespace DSPMechDawn.Features.Slingshot
                     return false;
                 }
                 string reason;
-                if (!SlingshotBuildingCore.IsTargetValid(st.TargetPlanetId, out reason))
+                if (!SlingshotBuildingCore.IsTargetValid(st.TargetPlanetId, factory.planet.id, out reason))
                 {
                     SlingshotBuildingCore.SetStatus(st, SlingshotStatus.TargetInvalid);
                     message = reason;
@@ -483,8 +483,8 @@ namespace DSPMechDawn.Features.Slingshot
                 {
                     GameCamera.instance.SyncForSailMode();
                 }
-                // 〔0.11.0 · issue#3〕起飞瞬间恢复建筑 consumer 原功率字段（航程能耗已预扣；
-                // 源工厂即将卸载，不恢复可能把 1 GW 需求随工厂数据写进存档）。
+                // 〔0.11.0 · issue#3 / v3.0〕起飞瞬间恢复建筑 consumer 原功率字段（航程能耗已在固定蓄能期
+                // 按所需功率真实结算；源工厂即将卸载，不恢复可能把高功率需求随工厂数据写进存档）。
                 SlingshotEnergy.OnTakeoff();
                 Phase = VoyagePhase.Takeoff;
                 PhaseStartTick = SlingshotBuildingCore.CurrentTick;
@@ -596,7 +596,39 @@ namespace DSPMechDawn.Features.Slingshot
                 warpBonus = 0.0;
             }
             double effectiveSpeedU = SlingshotConsts.CruiseSpeedU + warpBonus;
+            // 到达/交还距离：普通航程距目标表面 ArriveThreshold 时交还原版；
+            // 同星系超短航程（如月球线）若弹射点已在默认到达球内，则压缩交还距离
+            // （至少朝目标飞过剩余距离的一半，且不小于 200 u），避免原地"到达"仍停在出发星球上空。
+            double surfaceDistanceStart = magnitude - target.realRadius;
+            if (surfaceDistanceStart < 0.0)
+            {
+                surfaceDistanceStart = 0.0;
+            }
+            double handoff = SlingshotConfig.ArriveThreshold;
+            if (surfaceDistanceStart < handoff)
+            {
+                handoff = surfaceDistanceStart * 0.5;
+                if (handoff < 200.0)
+                {
+                    handoff = 200.0;
+                }
+                if (handoff > surfaceDistanceStart)
+                {
+                    handoff = surfaceDistanceStart * 0.5;
+                }
+            }
+            // 步长钳制：不让单帧步长（尤其带机甲曲速加成时）跨过目标到达区而漏判；
+            // 长航程最后一帧也恰好停在到达阈值上。
             double step = effectiveSpeedU / SlingshotConsts.TicksPerSecond;
+            double maxStep = surfaceDistanceStart - handoff;
+            if (maxStep < 0.0)
+            {
+                maxStep = 0.0;
+            }
+            if (step > maxStep)
+            {
+                step = maxStep;
+            }
             VectorLF3 newPos = _frameStartUPos + dir * step;
             // 2) 姿态/速度：朝目标、速度与巡航一致（供相机/ABN/其它系统读取一致数值）
             player.uRotation = UnityEngine.Quaternion.LookRotation(new Vector3((float)dir.x, (float)dir.y, (float)dir.z));
@@ -632,6 +664,10 @@ namespace DSPMechDawn.Features.Slingshot
             }
             // 6) 到达判定：距目标行星表面 < 阈值 → 交还原版降速
             double surfaceDistance = (newPos - targetUPos).magnitude - target.realRadius;
+            if (surfaceDistance < 0.0)
+            {
+                surfaceDistance = 0.0;
+            }
             if (surfaceDistance <= SlingshotConfig.ArriveThreshold)
             {
                 BeginArrival(player, target, dir, surfaceDistance);
@@ -664,7 +700,7 @@ namespace DSPMechDawn.Features.Slingshot
             Plugin.Log.LogInfo("[Slingshot] 到达段：距目标表面 " + surfaceDistance.ToString("0")
                 + "u → 交还原版降速（warpState 4.0/s 衰减，0.25s）target="
                 + SlingshotBuildingCore.PlanetName(TargetPlanetId));
-            UIRealtimeTip.PopupAhead("抵达目标星系，正在减速");
+            UIRealtimeTip.PopupAhead("抵达目标行星，正在减速");
         }
 
         private static void TickArriving(Player player, long tick)
@@ -953,9 +989,9 @@ namespace DSPMechDawn.Features.Slingshot
                 case SlingshotStatus.Arriving:
                     return "到达段";
                 case SlingshotStatus.NoTarget:
-                    return "未选择目标星系";
+                    return "未选择目标星球";
                 case SlingshotStatus.TargetInvalid:
-                    return "目标无效（弹射需要利用恒星引力，无法选择本星系目标）";
+                    return "目标无效（请重新选择目标）";
                 case SlingshotStatus.NotNear:
                     return "玩家不在触发范围内";
                 case SlingshotStatus.LowEnergy:
@@ -984,4 +1020,3 @@ namespace DSPMechDawn.Features.Slingshot
         }
     }
 }
-

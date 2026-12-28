@@ -22,6 +22,10 @@ namespace DSPMechDawn.Features.MaterialReformer
         private static readonly List<int> OrderedItems = new List<int>();
         private static int _builtForLength = -1;
         private static int _generation;
+        private static string _tableCache;
+        private static int _tableCacheGeneration = -1;
+        private static int _tableCacheCount = -1;
+        private static int _tableCacheChinese = -1;
 
         /// <summary>当前映射的代次（每次重建 +1，仅用于日志/诊断）。</summary>
         internal static int Generation => _generation;
@@ -174,15 +178,43 @@ namespace DSPMechDawn.Features.MaterialReformer
             }
         }
 
+        /// <summary>
+        /// 物品的本地化显示名（`ItemProto.name` 已按当前语言翻译）；空/未找到时退化为 `#id`。
+        /// </summary>
+        internal static string DisplayName(int itemId)
+        {
+            try
+            {
+                ItemProto proto = LDB.items != null ? LDB.items.Select(itemId) : null;
+                if (proto != null && !string.IsNullOrEmpty(proto.name))
+                {
+                    return proto.name;
+                }
+            }
+            catch
+            {
+            }
+            return "#" + itemId;
+        }
+
         /// <summary>只读映射表文本（UI 用）：前 count 对 + 总对数（设计 §8.4「只读映射表」）。</summary>
         internal static string DescribeTable(int count = 8)
         {
             if (OrderedItems.Count < 2)
             {
-                return "映射表未就绪（等待物品表加载）";
+                return UiText.T("映射表未就绪（等待物品表加载）", "Mapping table not ready (waiting for item table)");
+            }
+            // 窗口每帧刷新都会取这张表：按「映射代次 + 条数 + 语言」缓存，避免每帧重建字符串与重复查物品名。
+            int chinese = UiText.IsChinese() ? 1 : 0;
+            if (_tableCache != null && _tableCacheGeneration == _generation
+                && _tableCacheCount == count && _tableCacheChinese == chinese)
+            {
+                return _tableCache;
             }
             StringBuilder sb = new StringBuilder();
-            sb.Append("只读映射表（物品 ID 升序，共 ").Append(NextByItem.Count).Append(" 对）：");
+            sb.Append(UiText.T("只读映射表（物品 ID 升序，共 ", "Read-only mapping table (item ID ascending, "));
+            sb.Append(NextByItem.Count);
+            sb.Append(UiText.T(" 对）：", " pairs):"));
             int shown = 0;
             for (int i = 0; i < OrderedItems.Count - 1 && shown < count; i++)
             {
@@ -190,28 +222,32 @@ namespace DSPMechDawn.Features.MaterialReformer
                 {
                     sb.Append("  ");
                 }
-                sb.Append(OrderedItems[i]).Append("→").Append(OrderedItems[i + 1]);
+                sb.Append(DisplayName(OrderedItems[i])).Append("→").Append(DisplayName(OrderedItems[i + 1]));
                 shown++;
             }
             if (NextByItem.Count > shown)
             {
                 sb.Append(" …");
             }
-            return sb.ToString();
+            _tableCache = sb.ToString();
+            _tableCacheGeneration = _generation;
+            _tableCacheCount = count;
+            _tableCacheChinese = chinese;
+            return _tableCache;
         }
 
-        /// <summary>把某个物品在链上的位置描述成 "{from} -> {to}" / "表尾"，用于 UI 与日志。</summary>
+        /// <summary>把某个物品在链上的位置描述成 "{from} -> {to}" / "表尾"，用于 UI 与日志（显示物品本地化名）。</summary>
         internal static string Describe(int itemId)
         {
             if (itemId <= 0)
             {
-                return "（无）";
+                return UiText.T("（无）", "(none)");
             }
             if (TryGetNext(itemId, out int next))
             {
-                return itemId + " -> " + next;
+                return DisplayName(itemId) + " -> " + DisplayName(next);
             }
-            return itemId + "（表尾，无可转化目标）";
+            return DisplayName(itemId) + UiText.T("（表尾，无可转化目标）", " (end of table, no conversion target)");
         }
     }
 }

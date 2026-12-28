@@ -46,6 +46,9 @@ namespace DSPMechDawn
         /// </summary>
         internal static string DevDir { get; private set; }
 
+        /// <summary>命令通道是否启用（发布默认 false：不轮询 devcmd、不创建/写入 _dev 输出）。</summary>
+        internal static bool Enabled { get { return enabledEntry != null && enabledEntry.Value; } }
+
         internal static string CommandPath { get { return Path.Combine(DevDir, "devcmd.txt"); } }
 
         internal static string OutputPath { get { return Path.Combine(DevDir, "devout.txt"); } }
@@ -100,23 +103,26 @@ namespace DSPMechDawn
 
         internal static void Init(ConfigFile config)
         {
-            enabledEntry = config.Bind("Dev", "EnableDevConsole", true,
-                "开发期命令通道：读取开发目录下的 devcmd.txt 执行调试命令。仅开发自测用。");
+            enabledEntry = config.Bind("Dev", "EnableDevConsole", false,
+                "开发期命令通道：读取开发目录下的 devcmd.txt 执行调试命令。仅开发自测用；发布/正常游玩请保持 false（默认 false，不创建/写入 _dev 输出）。");
             devDirEntry = config.Bind("Dev", "DevDir", string.Empty,
                 "开发期命令通道目录（留空 = 环境变量 MECHDAWN_DEV_DIR，再留空 = 插件目录下 _dev）。");
             DevDir = ResolveDevDir(devDirEntry.Value);
-            try
+            if (enabledEntry.Value)
             {
-                Directory.CreateDirectory(DevDir);
-                Plugin.Log.LogInfo("[Dev] 命令通道目录：" + DevDir);
-            }
-            catch (Exception ex)
-            {
-                Plugin.Log.LogWarning("[Dev] 无法创建命令通道目录 " + DevDir + "：" + ex.Message);
+                try
+                {
+                    Directory.CreateDirectory(DevDir);
+                    Plugin.Log.LogInfo("[Dev] 命令通道目录：" + DevDir);
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning("[Dev] 无法创建命令通道目录 " + DevDir + "：" + ex.Message);
+                }
             }
 
-            ConfigEntry<bool> backgroundEntry = config.Bind("Dev", "RunInBackground", true,
-                "开发期：强制 Application.runInBackground=true，窗口失焦时游戏主循环仍然推进（无人值守自动化测试必需）。");
+            ConfigEntry<bool> backgroundEntry = config.Bind("Dev", "RunInBackground", false,
+                "开发期：强制 Application.runInBackground=true，窗口失焦时游戏主循环仍然推进（无人值守自动化测试必需）。发布默认 false。");
             autoTestScript = config.Bind("Dev", "AutoTestScript", string.Empty,
                 "开发期无人值守自测：载入存档约 10 秒后自动执行本字符串里的命令（分号分隔，例如 \"dronepaste 6 63;slingautotest 201\"），结果写入 LogOutput。留空 = 不执行。").Value;
             if (backgroundEntry.Value)

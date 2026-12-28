@@ -123,7 +123,9 @@ assemblerRecipeType = (ERecipeType)21   // 只为拿到装配器组件/缓冲；
 isAssembler         = true
 assemblerSpeed      = 10000             // 1×，真正节拍由本特性按 tick 控制
 workEnergyPerTick   = 333333            // 20 MW ÷ 60（UI 显示 requiredEnergy × 60 瓦）
-idleEnergyPerTick   = 33333             // 2 MW 待机
+idleEnergyPerTick   = 33333             // ≈2 MW 待机（不随速度缩放）
+// 注：以上是 prefab 初始值/基础值；运行时每实体的 workEnergyPerTick 由
+// MaterialReformerLogic.AlignPowerConsumer 按“基础 × 有效速度倍率”线性覆盖，见 4.8。
 ```
 
 ### 4.2 运行时状态（`MaterialReformerStateStore`）
@@ -170,7 +172,7 @@ Status : ReformerStatus        Idle/Running/NoCore/NoSuccessor/OutputFull/NoPowe
 
 ```
 1. 若发现 2705 被设了配方（老档/其它 MOD）⇒ SetRecipe(0) 清掉并告警
-2. 校准功率消费者：workEnergyPerTick=333333, idleEnergyPerTick=33333
+2. 校准功率消费者：workEnergyPerTick = round(333333 × 有效速度倍率)（线性；见 4.8），idleEnergyPerTick=33333（不缩放）；requiredEnergy 按 running 同步
 3. delta = time - LastTickTime（用 GameTick 的 time，非活跃星球每 15 tick 才进一次也不失真）
 4. ratio = powerSystem.networkServes[consumer.networkId]
    ratio < 0.1               ⇒ NoPower 停机（不攒时间）
@@ -215,6 +217,70 @@ count × {
 
 读侧保护：条目数/缓冲条目数上限校验、`entityId <= 0` 视为非法、`core/progress` clamp 到当前配置、任何异常都 `Position = start` 回退。**写段受开关控制，读段不受开关控制**（原因见 5.5）。
 
+### 4.8 运行功耗线性缩放（v3.0 §2.6；2026-12-28 定稿：线性）
+
+> 方案 §2.6：`2705 物质重组炉` 基础 20 MW，运行功耗随 `1982` 速度科技/增产提速同步缩放；线性或 √speed 未定。
+> **本轮决策：线性**（`work ∝ 有效速度倍率`，不做平方根）。实现位置：
+> `MaterialReformerConsts.ScaleWorkEnergyPerTick` / `MaterialReformerLogic.GetEffectiveSpeedMultiplier` /
+> `MaterialReformerLogic.AlignPowerConsumer`（`TickOne` 每 tick 调用）。
+
+**公式**
+
+```
+科技倍率         = 1 + 0.10 × min(1982 科技当前等级, 10000)          // GetTechSpeedMultiplier()，与生产循环同一函数
+增产剂倍率       = 1 + Cargo.accTableMilli[当前原料平均增产剂等级]     // accTableMilli = {0,0.25,0.5,0.75,1.0,1.25,1.5,1.75,2.0,2.25,2.5}
+有效速度倍率     = 科技倍率 × 增产剂倍率                              // GetEffectiveSpeedMultiplier(state)
+workEnergyPerTick = max(333333, round(333333 × 有效速度倍率))        // ScaleWorkEnergyPerTick(multiplier)：+0.5 取整，下限基础值
+运行功率(MW)     = workEnergyPerTick × 60 / 1e6                      // WorkPowerMw(multiplier)
+```
+
+**速度来源与口径**
+
+- 1982 科技：`MaterialReformerLogic.GetSpeedTechLevel()` → `GameMain.history.TechState(1982).curLevel`（0–10000 级；0 级 = 1.00×）。
+- 增产剂：`Cargo.accTableMilli[level]` 是**加成值**（不是含 1 的总倍率，引擎按 `1.0 + accTableMilli[level]` 使用；GameFull L25741；表值见 L26922-26926）。等级 1..10 → 1.25×…3.5×。
+- “当前原料” = 与生产循环同一确定性顺序（`ReformerState.PeekNextConvertibleInputId`：可转化输入里物品 ID 最小者）；平均增产剂等级 = `ReformerState.GetSprayedLevel(itemId)`（与 `ConsumeSprayed` 的口径一致，向上取整）。
+- 生产循环里科技倍率乘进 `Accumulator`、增产剂倍率除进单件耗时 `baseTicks / (1 + bonus)`，二者乘积即实际吞吐倍率 ⇒ 功耗用同一个乘积线性缩放（不引入第三套倍率）。
+- 无可转化输入/未涂增产剂时增产剂倍率按 1 计；科技倍率始终生效（待机时 `workEnergyPerTick` 字段仍按倍率写，但待机 `requiredEnergy` 取 `idleEnergyPerTick`）。
+
+**待机功耗**：`IdleEnergyPerTick = 33333`（≈2.0 MW）**不随速度缩放**。方案只要求运行功耗缩放，2705 待机值文档未规定，保持既有“1/10 基础”设计；**注意 240 kW 是 2713 的待机值，不套用到 2705**。
+
+**生效链路（每 tick，`MaterialReformerLogic.TickOne`）**
+
+1. `TickOne` 处理配方兜底、读档首帧/供电不足等分支；每个分支在确定 `Status` 后都调用 `AlignPowerConsumer(factory, entityId, data.powerConId, state)`。
+2. 正常路径在转换循环结束、`replicating = (Status == Running)` 之后调用 `AlignPowerConsumer`：
+   - `consumer.workEnergyPerTick = ScaleWorkEnergyPerTick(有效速度倍率)`
+   - `consumer.idleEnergyPerTick = 33333`（常量，不缩放）
+   - `consumer.SetRequiredEnergy(running, 1000)`（= `requiredEnergy = running ? work : idle`）
+3. 引擎 `FactorySystem.GameTick`（单线程）与 `_assembler_parallel`（多线程）每 tick 仍会调用 `AssemblerComponent.SetPCState` → `SetRequiredEnergy(replicating, 1000 + extraPowerRatio)`；2705 的 `recipeId` 恒为 0、`extraPowerRatio` 恒为 0，它读的就是本方法写好的 `workEnergyPerTick` / `idleEnergyPerTick`，**不会把功耗重置回基础值**；`replicating` 与 `Status` 同步设置，开关机实时切换 work/idle。
+4. 旧存档 / `PowerSystem.Import`（`gameData.patch < 1` 时会按 prefabDesc 重写 isAssembler 的 work/idle）等复位路径：下一 tick `AlignPowerConsumer` 立即按当前倍率写回，无需迁移存档。
+5. `prefabDesc.workEnergyPerTick` 始终保持 333333（基础 20 MW），**不写动态值**（`MaterialReformerFeature.ApplyToDesc` / `IsDescWrong` 均按基础值校验）；新机器初始 consumer 为基础值，下一 tick 起按倍率更新。物品 tooltip/建筑铭牌读 prefabDesc 仍显示基础 20 MW；建筑窗口实时功率读 `consumer.requiredEnergy × 60 × 电网满足率`（GameFull L467886-467890），随倍率变化。
+
+**日志/诊断关键字（实机验证）**
+
+- 首次生效：`[MaterialReformer] 2705 功耗生效确认：entity=… 基础 20 MW；有效速度倍率=…（1982 科技 … 级 × 当前原料增产剂等级 …） → workEnergyPerTick=…（… MW）；待机=33333 J/tick（2 MW，不缩放）；状态=…`
+- 倍率变化：`[MaterialReformer] 2705 运行功耗随有效速度缩放（线性）：entity=… 基础 333333 J/tick（20 MW） × … 倍（1982 科技 … 级 × 当前原料增产剂等级 …） = … J/tick（… MW）；待机保持 33333 J/tick（2 MW），不缩放。`
+- 状态摘要（`Describe` / 工厂状态）：`有效速度倍率=…×（增产剂等级…） 运行功耗=… MW`。
+- 配置摘要（`DumpConfiguration`）：`基础运行功率=20 MW（运行功耗=基础×有效速度倍率，线性缩放；待机=2 MW，不缩放）`。
+
+**UI 显示建议（按要求未改 `MaterialReformerUI.cs`）**
+
+- 建筑窗口的功率条/已供功率读 `consumer.requiredEnergy × 60 × 电网满足率`（原版 `UIAssemblerWindow._OnUpdate`），缩放后自动反映，无需改 UI。
+- 仅 `MaterialReformerUI.BuildStateText` 的 `NoPower` 文案仍是静态 20 MW（现写法 `(WorkEnergyPerTick * 60.0 / 1000000.0).ToString("0.##")`）。为方便 UI/本地化代理接入，本侧已提供：
+  - `MaterialReformerConsts.FormatPowerMWNumber(double multiplier)` → 只返回数字文本（如 `"20"` / `"26.2"`），可直接替换 UI 里 `powerMW` 的计算表达式，保留后面的 `+ " MW"`：
+    `string powerMW = MaterialReformerConsts.FormatPowerMWNumber(MaterialReformerLogic.GetEffectiveSpeedMultiplier(state));`
+  - `MaterialReformerConsts.FormatPowerMW(double multiplier)` → 含单位文本（如 `"20 MW"`），供日志/其它文案使用。
+- 物品 tooltip / 建筑铭牌读 prefabDesc，按设计仍显示基础 20 MW（prefab 不写动态值）。
+
+**验证方法（实机，Lead）**
+
+1. 2705 接入稳定电网并投料运行；打开装配器窗口看功率 = `20 MW × 有效速度倍率`（1982 科技 0 级、未涂增产剂 = 20 MW）。
+2. 研究 1982 一级（+10%）→ 功率应为 22 MW（`round(333333×1.1)=366666` → 21.99996 MW ≈ 22.00 MW），并出现倍率变化日志；再升一级 → 24 MW（倍率 1.2）。
+3. 喂涂过增产剂的原料（如等级 10：`accTableMilli[10]=2.5`，倍率 ×3.5）：科技 0 级时运行功率 70 MW（333333×3.5=1,166,665 → 69.9999 MW ≈ 70.0 MW）；同一台再换未涂原料，功率回到 20 MW。
+4. 停机（无输入 / 缺核心 / 输出满 / 未供电）：窗口功率显示待机 `33333×60 ≈ 2.0 MW`，不随科技/增产剂变化；恢复运行后回到缩放值。
+5. 存档/读档（旧档含 2705）：读档后首 tick 起日志/窗口恢复缩放值（旧 consumer 字段若为装配器旧值会被 `AlignPowerConsumer` 校准）。
+6. 旧档里若 `PowerSystem.Import` 把 work 写回 333333：下一 tick 仍能恢复（可反复读档验证）。
+7. 本轮未启动游戏，以上实机项待 Lead 执行；本轮仅静态核对常量、公式、字段类型、路径与每 tick 热路径（无新增堆分配，仅值类型字典枚举 + 数值比较）。
+
 ---
 
 ## 五、与文档规格的差异（及理由）
@@ -222,8 +288,8 @@ count × {
 | 项 | 规格 | 实现 | 理由 |
 | --- | --- | --- | --- |
 | 装配器类型 | 需自定义值 | `(ERecipeType)21` | 20 已被 ElementFurnace 占用；21 只用于获得装配器组件/缓冲/UI，从未注册配方 |
-| 功率 | 20 MW | `workEnergyPerTick = 333333` | UI 显示 = `requiredEnergy × 60` 瓦（`UIAssemblerWindow._OnUpdate` L509）⇒ 333333×60 ≈ 20 MW |
-| 待机功率 | 未规定 | `idleEnergyPerTick = 33333`（≈2 MW） | 避免待机白嫖电网；如要 0 可配置 |
+| 功率 | 20 MW | 基础 `workEnergyPerTick = 333333`；运行时每实体按有效速度倍率**线性**缩放（见 4.8） | v3.0 §2.6 决策线性；建筑窗口实时功率读 `requiredEnergy × 60`；prefab/铭牌保持基础 20 MW |
+| 待机功率 | 未规定 | `idleEnergyPerTick = 33333`（≈2 MW，不缩放） | 避免待机白嫖电网；方案只要求运行功耗随速度缩放；240 kW 是 2713 的待机值，不套用 |
 | 物品 ID | 文档写 `45090`/`45095` | 代码用 `6189`/`6194..6197` | 45090 是 **DocId**，游戏内实际 Id 是 6189（`GeneratedItems` 映射） |
 | 节拍 | 1.0s/件 | 60 tick/件，且按 `networkServes` 比例线性减速 | 缺电时不至于完全停摆也不至于照常满速，风险更低 |
 | 物品 inc（增产剂等级） | 未提及 | 投料时**丢弃 itemInc**，只按件数计 | 装配器缓冲模型是 `served/incServed` 双数组，我们的侧表只存件数；文档未要求保留增产剂等级。若以后要支持，需在缓冲字典里加 `(itemId, inc)` 维度 |

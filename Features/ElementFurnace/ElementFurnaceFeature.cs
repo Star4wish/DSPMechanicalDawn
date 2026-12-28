@@ -32,6 +32,7 @@ namespace DSPMechDawn.Features.ElementFurnace
         private static bool _warnedMissingItem;
         private static bool _warnedMissingPrefab;
         private static bool _warnedSharedPrefab;
+        private static bool _warnedSharedPower;
         private static bool _warnedSlotPoses;
         private static bool _inventoryVerified;
         private static bool _inventoryWarned;
@@ -68,10 +69,13 @@ namespace DSPMechDawn.Features.ElementFurnace
 
                 Plugin.Log.LogInfo(string.Format(
                     "{0} 特性已挂载：2713 接受 Type={1} 专属配方；工作速度 {2}×（assemblerSpeed={3}）；" +
-                    "物理接口 {4} 个（slotPoses，1 进 1 出）；输入缓冲每类 {5}；输出缓冲走 Smelt 上限分支。",
+                    "物理接口 {4} 个（slotPoses，1 进 1 出）；输入缓冲每类 {5}；输出缓冲走 Smelt 上限分支；" +
+                    "工作功耗 {6:0.##} MW（workEnergyPerTick={7}）/ 待机 {8:0.##} kW（idleEnergyPerTick={9}，方案 §2.6）。",
                     Tag, ElementFurnaceConsts.CustomRecipeType, ElementFurnaceConfig.SpeedMultiplier,
                     ElementFurnaceBuffers.FurnaceSpeed, ElementFurnaceConfig.TwoSlotInterface ? ElementFurnaceConsts.SlotPoseCount : 0,
-                    ElementFurnaceConfig.LargeInputBuffer ? ElementFurnaceConfig.InputBufferPerType : 0));
+                    ElementFurnaceConfig.LargeInputBuffer ? ElementFurnaceConfig.InputBufferPerType : 0,
+                    ElementFurnaceConsts.WorkPowerMw, ElementFurnaceConsts.WorkEnergyPerTick,
+                    ElementFurnaceConsts.IdlePowerKw, ElementFurnaceConsts.IdleEnergyPerTick));
 
                 if (harmony == null)
                 {
@@ -148,6 +152,8 @@ namespace DSPMechDawn.Features.ElementFurnace
                 int desiredSpeed = ElementFurnaceBuffers.FurnaceSpeed;
                 bool changed = false;
                 ApplyToDesc(desc, desiredSpeed, ref changed);
+                // §2.6：功耗写 2713 自己的深克隆 PrefabDesc（工作 5.4 MW / 待机 240 kW），不写克隆源 2315。
+                ApplyPowerToDesc(desc, ref changed);
                 // §10.5：物理接口显式收敛为 2 个（1 进 1 出）。与上面 3 个字段同一份 PrefabDesc，幂等。
                 ApplySlotPoses(desc, ref changed);
 
@@ -158,6 +164,7 @@ namespace DSPMechDawn.Features.ElementFurnace
                     if (model != null && model.prefabDesc != null && !ReferenceEquals(model.prefabDesc, desc))
                     {
                         ApplyToDesc(model.prefabDesc, desiredSpeed, ref changed);
+                        ApplyPowerToDesc(model.prefabDesc, ref changed);
                         ApplySlotPoses(model.prefabDesc, ref changed);
                     }
                 }
@@ -167,10 +174,13 @@ namespace DSPMechDawn.Features.ElementFurnace
                     _prefabConfigured = true;
                     Plugin.Log.LogInfo(string.Format(
                         "{0} 已配置 2713：assemblerRecipeType={1}（旧式独立枚举槽 26；数据标记 20 由框架保留）、isAssembler={2}、" +
-                        "assemblerSpeed={3}（{4}×）、slotPoses={5}。来源：{6}",
+                        "assemblerSpeed={3}（{4}×）、slotPoses={5}、workEnergyPerTick={6}（{7:0.##} MW）、" +
+                        "idleEnergyPerTick={8}（{9:0.##} kW）。来源：{10}",
                         Tag, (byte)desc.assemblerRecipeType, desc.isAssembler, desc.assemblerSpeed,
                         desc.assemblerSpeed / (float)ElementFurnaceConsts.SpeedUnit,
-                        desc.slotPoses == null ? 0 : desc.slotPoses.Length, reason));
+                        desc.slotPoses == null ? 0 : desc.slotPoses.Length,
+                        desc.workEnergyPerTick, ElementFurnaceConsts.WorkPowerMw,
+                        desc.idleEnergyPerTick, ElementFurnaceConsts.IdlePowerKw, reason));
                 }
                 return true;
             }
@@ -196,6 +206,38 @@ namespace DSPMechDawn.Features.ElementFurnace
             if (desc.assemblerSpeed != desiredSpeed)
             {
                 desc.assemblerSpeed = desiredSpeed;
+                changed = true;
+            }
+        }
+
+        /// <summary>
+        /// 方案 v3.0 §2.6：2713 工作功耗 5.4 MW（90000/tick，区间 4.8–6.0 MW 内选定）、待机 240 kW（4000/tick）。
+        /// 2713 的 PrefabDesc 由 DSPCore `CloneBuilding` 深克隆（独立对象），写这里不会改到克隆源
+        /// 2315 位面熔炉/模型 194；沿用 slotPoses 的安全护栏：若发现竟然共享同一引用则跳过并告警。
+        /// 已建旧实体/旧存档的 consumer 由 ElementFurnacePower.AlignConsumer 在 SetPCState 前缀里按实体校准。
+        /// </summary>
+        private static void ApplyPowerToDesc(PrefabDesc desc, ref bool changed)
+        {
+            if (IsSharedWithSourcePrefab(desc))
+            {
+                if (!_warnedSharedPower)
+                {
+                    _warnedSharedPower = true;
+                    Plugin.Log.LogWarning(string.Format(
+                        "{0} 2713 的 PrefabDesc 与克隆源 {1}/{2} 是同一引用，跳过功耗设置" +
+                        "（避免把原版位面熔炉改成 5.4 MW）。",
+                        Tag, ElementFurnaceConsts.SourceItemId, ElementFurnaceConsts.SourceModelId));
+                }
+                return;
+            }
+            if (desc.workEnergyPerTick != ElementFurnaceConsts.WorkEnergyPerTick)
+            {
+                desc.workEnergyPerTick = ElementFurnaceConsts.WorkEnergyPerTick;
+                changed = true;
+            }
+            if (desc.idleEnergyPerTick != ElementFurnaceConsts.IdleEnergyPerTick)
+            {
+                desc.idleEnergyPerTick = ElementFurnaceConsts.IdleEnergyPerTick;
                 changed = true;
             }
         }
@@ -407,9 +449,12 @@ namespace DSPMechDawn.Features.ElementFurnace
                 int slotCount = desc.slotPoses == null ? 0 : desc.slotPoses.Length;
                 Plugin.Log.LogInfo(string.Format(
                     "{0} 配置快照（{1}）：item={2} model={3} buildIndex={4} assemblerRecipeType={5} isAssembler={6} " +
-                    "assemblerSpeed={7} slotPoses={8}",
+                    "assemblerSpeed={7} slotPoses={8} workEnergyPerTick={9}（{10:0.##} MW） " +
+                    "idleEnergyPerTick={11}（{12:0.##} kW）",
                     Tag, reason, ElementFurnaceConsts.ItemId, item.ModelIndex, item.BuildIndex,
-                    (byte)desc.assemblerRecipeType, desc.isAssembler, desc.assemblerSpeed, slotCount));
+                    (byte)desc.assemblerRecipeType, desc.isAssembler, desc.assemblerSpeed, slotCount,
+                    desc.workEnergyPerTick, ElementFurnaceConsts.WorkPowerMw,
+                    desc.idleEnergyPerTick, ElementFurnaceConsts.IdlePowerKw));
 
                 if (slotCount > 0)
                 {

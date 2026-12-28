@@ -5,14 +5,22 @@ using UnityEngine;
 namespace DSPMechDawn.Features.Slingshot
 {
     /// <summary>
-    /// 〔0.12.0 · issue#3 最终口径〕引力弹弓能耗：每 1 光年 1 GW（固定功率口径），**蓄能固定 3 s**。
+    /// 〔0.12.0 · issue#3 最终口径 / v3.0 §1.4 定稿〕引力弹弓能耗：按 PowerGW 系数折算（默认 0.8 GW），**蓄能固定 3 s**。
     ///
-    /// 公式（用户口径）：
-    ///   预计航时 T(s) = 距离(u) / 有效速度(u/s)          // 有效速度 = 基础 4 AU/s + 机甲曲速贡献（0.10.0 口径）
-    ///   航程总能耗 E(J) = SlingshotPowerGW × 1e9 × T(s)  // SlingshotPowerGW 默认 1.0，0 = 关闭
+    /// 公式（v3.0 §1.4 定稿）：
+    ///   计费时长 T(s) = 距离(u) / 计费速度(u/s)          // 计费速度固定 4 AU/s = SlingshotConsts.CruiseSpeedU，不叠加机甲曲速
+    ///   航程总能耗 E(J) = SlingshotPowerGW × 1e9 × T(s)  // SlingshotPowerGW 默认 0.8，0 = 关闭
     ///   蓄能时长 = SlingshotChargeSeconds（默认 **3.0 s 固定**，不随距离延长）
     ///   蓄能所需功率 P = E / 蓄能时长                     // 3 s 内按此功率真实扣电 = 恰好支付 E
-    ///   1 ly = 2,400,000 u；显示统一用 GJ（1e9 J）。
+    ///   1 ly = 2,400,000 u = 60 AU；1 AU = 40,000 u；显示统一用 GJ（1e9 J）。
+    ///   PowerGW=0.8 且计费速度=4 AU/s 时化简：P(GW)=距离(AU)/15、E(GJ)=距离(AU)/5；
+    ///   跨星系 2 ly(120 AU)=8 GW/24 GJ、3 ly=12 GW/36 GJ、5 ly=20 GW/60 GJ。
+    ///   同星系近距离同样走本公式（距离不足 1000 u 时钳到 1000 u，避免 0 距离/除零）。
+    ///
+    /// 计费速度 vs 实际航行速度（2026-12-28 修正）：
+    ///   · 本文件所有用于 E/P/门槛/预检日志的时长一律按固定 4 AU/s 计费，与机甲曲速解锁无关；
+    ///   · 实际巡航位移与 HUD 航时仍由 SlingshotVoyage 按有效速度（4 AU/s + 机甲曲速贡献，0.10.0 口径）计算，
+    ///     两者解耦：曲速只缩短真实航时，不降低能耗/门槛。
     ///
     /// 单位换算（反编译核对）：
     ///   · PowerConsumerComponent.requiredEnergy / workEnergyPerTick / idleEnergyPerTick 都是 **J/tick**；
@@ -44,8 +52,9 @@ namespace DSPMechDawn.Features.Slingshot
         internal int NetworkId;
         internal double DistanceU;
         internal double DistanceAU;
+        /// <summary>计费速度（u/s）：固定 SlingshotConsts.CruiseSpeedU（默认 4 AU/s），不叠加机甲曲速。</summary>
         internal double SpeedU;
-        /// <summary>预计航时（秒）= 距离 / 有效速度。</summary>
+        /// <summary>计费时长（秒）= 距离 / 计费速度；用于总能耗 E 与功率 P（不是实际航行 ETA）。</summary>
         internal double EtaSeconds;
         /// <summary>蓄能时长（秒）：固定取配置 SlingshotChargeSeconds（默认 3.0，不随距离延长）。</summary>
         internal double ChargeSeconds;
@@ -64,7 +73,7 @@ namespace DSPMechDawn.Features.Slingshot
 
     internal static class SlingshotEnergy
     {
-        /// <summary>1 GW 的 J/tick 值（1e9 J/s ÷ 60 tick/s）。</summary>
+        /// <summary>当前 PowerGW 系数对应的 J/tick（PowerGW × 1e9 J/s ÷ 60 tick/s）。</summary>
         internal static long PerTickJ
         {
             get
@@ -95,7 +104,7 @@ namespace DSPMechDawn.Features.Slingshot
 
         /// <summary>
         /// 〔0.11.0〕起飞后 consumer 字段是否已恢复。必须在源工厂卸载前恢复原值，
-        /// 否则被改过的 workEnergyPerTick 可能随工厂数据写进存档，造成该建筑永久 1 GW 待机需求。
+        /// 否则被改过的 workEnergyPerTick 可能随工厂数据写进存档，造成该建筑永久高功率待机需求。
         /// </summary>
         private static bool _fieldsRestored;
 
@@ -202,13 +211,13 @@ namespace DSPMechDawn.Features.Slingshot
                 }
                 PowerNetwork network = ps.netPool[networkId];
 
-                // 距离/速度/航时/总能耗
+                // 距离/计费速度/计费时长/总能耗（v3.0 §1.4：固定按基础 4 AU/s 计价，不叠加机甲曲速）
                 double distanceU = (target.uPosition - buildingUPos).magnitude - target.realRadius;
                 if (distanceU < 1000.0)
                 {
                     distanceU = 1000.0;
                 }
-                double speedU = SlingshotVoyage.PredictedCruiseSpeedU();
+                double speedU = SlingshotConsts.CruiseSpeedU;
                 if (speedU < 1.0)
                 {
                     speedU = 1.0;
@@ -249,8 +258,10 @@ namespace DSPMechDawn.Features.Slingshot
                 if (!quote.GateByGeneration && !quote.GateByStorage)
                 {
                     message = "电网能量不足：本航程需要 " + FormatEnergy(totalJ)
-                        + "（" + FormatPowerGW(SlingshotConfig.PowerGW) + " × 预计航时 "
-                        + etaSeconds.ToString("0") + " s，距离 " + quote.DistanceAU.ToString("0.00") + " AU / "
+                        + "（" + FormatPowerGW(SlingshotConfig.PowerGW) + " × 计费时长 "
+                        + etaSeconds.ToString("0.##") + " s，按 "
+                        + (speedU / SlingshotConsts.AU).ToString("0.##") + " AU/s 计价，距离 "
+                        + quote.DistanceAU.ToString("0.00") + " AU / "
                         + (distanceU / SlingshotConsts.LightYear).ToString("0.000") + " ly）"
                         + "，需在 " + chargeSeconds.ToString("0.#") + " s 内蓄满 → 所需功率 "
                         + FormatPowerFromPerTick(requiredPowerPerTick)
@@ -261,8 +272,9 @@ namespace DSPMechDawn.Features.Slingshot
                     return false;
                 }
                 Plugin.Log.LogInfo("[Slingshot] 能耗预检通过：距离=" + quote.DistanceAU.ToString("0.00") + " AU（"
-                    + distanceU.ToString("N0") + " u）速度=" + speedU.ToString("N0") + " u/s 航时="
-                    + etaSeconds.ToString("0") + " s 能耗=" + FormatEnergy(totalJ)
+                    + distanceU.ToString("N0") + " u）计费速度=" + speedU.ToString("N0") + " u/s（"
+                    + (speedU / SlingshotConsts.AU).ToString("0.##") + " AU/s）计费时长="
+                    + etaSeconds.ToString("0.##") + " s 能耗=" + FormatEnergy(totalJ)
                     + " 固定蓄能=" + chargeSeconds.ToString("0.#") + " s 所需功率="
                     + FormatPowerFromPerTick(requiredPowerPerTick)
                     + "；门槛=" + (quote.GateByGeneration ? "发电达标" : "储能达标")
@@ -346,7 +358,7 @@ namespace DSPMechDawn.Features.Slingshot
                 Plugin.Log.LogInfo("[Slingshot] 能耗已启动（固定 " + quote.ChargeSeconds.ToString("0.#") + "s 蓄能）："
                     + " consumer=" + consumerId + " network=" + networkId
                     + " workEnergyPerTick=" + perTick + "（" + FormatPowerFromPerTick(perTick) + "）"
-                    + " 航时=" + quote.EtaSeconds.ToString("0") + " s"
+                    + " 计费时长=" + quote.EtaSeconds.ToString("0.##") + " s"
                     + " 总能耗=" + FormatEnergy(quote.TotalJ)
                     + " 门槛=" + (quote.GateByGeneration ? "发电达标" : "储能达标")
                     + " 距离=" + quote.DistanceAU.ToString("0.00") + " AU");
@@ -421,8 +433,8 @@ namespace DSPMechDawn.Features.Slingshot
                 {
                     return null; // 建筑被拆：交给航行状态机的时效性检查处理
                 }
-                // 1) 维持耗电字段（每 tick 1 GW/60）——仅限蓄能期；起飞后字段已被恢复，不再回填，
-                //    避免源工厂卸载时把 1 GW 需求写进存档。
+                // 1) 维持耗电字段（每 tick 所需功率）——仅限蓄能期；起飞后字段已被恢复，不再回填，
+                //    避免源工厂卸载时把高功率需求写进存档。
                 long perTick = _plan.RequiredPowerPerTick;
                 if (!_fieldsRestored)
                 {
@@ -487,7 +499,7 @@ namespace DSPMechDawn.Features.Slingshot
 
         /// <summary>
         /// 结束能耗：恢复 consumer 原字段（若源工厂仍加载）。
-        /// task-14 起不再有"预扣退款"——航程能耗已在蓄能期按 1 GW 逐 tick 真实结算，结束/中止只做字段还原。
+        /// task-14 起不再有"预扣退款"——航程能耗已在蓄能期按所需功率逐 tick 真实结算，结束/中止只做字段还原。
         /// </summary>
         internal static void End(string reason)
         {
@@ -515,7 +527,7 @@ namespace DSPMechDawn.Features.Slingshot
                     + FormatEnergy(_plan != null ? _plan.TotalJ : 0.0)
                     + " 固定蓄能=" + (_plan != null ? _plan.ChargeSeconds.ToString("0.#") + " s" : "-")
                     + " 所需功率=" + (_plan != null ? FormatPowerFromPerTick(_plan.RequiredPowerPerTick) : "-")
-                    + " 航时=" + (_plan != null ? _plan.EtaSeconds.ToString("0") + " s" : "-")
+                    + " 计费时长=" + (_plan != null ? _plan.EtaSeconds.ToString("0.##") + " s" : "-")
                     + "（蓄能期真实扣电，无预扣/退款）");
             }
             catch (Exception ex)
@@ -611,7 +623,8 @@ namespace DSPMechDawn.Features.Slingshot
         {
             try
             {
-                double speed = SlingshotVoyage.PredictedCruiseSpeedU();
+                // 能耗估算同样固定按基础 4 AU/s 计价，不叠加机甲曲速
+                double speed = SlingshotConsts.CruiseSpeedU;
                 if (speed < 1.0)
                 {
                     speed = 1.0;
@@ -630,7 +643,8 @@ namespace DSPMechDawn.Features.Slingshot
                 }
                 return FormatEnergy(total) + "（固定蓄能 " + charge.ToString("0.#") + " s，所需功率 "
                     + FormatPowerFromPerTick(reqPerTick) + "；" + FormatPowerGW(SlingshotConfig.PowerGW)
-                    + " × 预计航时 " + eta.ToString("0") + " s）";
+                    + " × 计费时长 " + eta.ToString("0.##") + " s，按 "
+                    + (speed / SlingshotConsts.AU).ToString("0.##") + " AU/s 计价）";
             }
             catch
             {
@@ -655,11 +669,18 @@ namespace DSPMechDawn.Features.Slingshot
                 {
                     chargeSec = 0.5;
                 }
-                sb.AppendLine("[Slingshot] 能耗 / 电网状态（0.12.0：固定蓄能 " + chargeSec.ToString("0.#") + " s）");
+                sb.AppendLine("[Slingshot] 能耗 / 电网状态（v3.0：PowerGW 默认 "
+                    + SlingshotConsts.DefaultPowerGW.ToString("0.##") + "，固定蓄能 "
+                    + chargeSec.ToString("0.#") + " s，计费速度固定 "
+                    + (SlingshotConsts.CruiseSpeedU / SlingshotConsts.AU).ToString("0.##")
+                    + " AU/s 不叠加机甲曲速）");
                 sb.AppendLine("  配置: SlingshotPowerGW=" + SlingshotConfig.PowerGW.ToString("0.##")
+                    + "（默认 " + SlingshotConsts.DefaultPowerGW.ToString("0.##") + "）"
                     + " 启用=" + Enabled
                     + " 蓄能时长=" + chargeSec.ToString("0.#") + " s（固定，不随距离延长）"
-                    + " 每 1 GW=" + FormatPowerFromPerTick(PerTickJ) + "（" + PerTickJ.ToString("N0") + " J/tick）");
+                    + " 1 GW=" + ((long)Math.Round(SlingshotConsts.JoulesPerGWSecond
+                        / SlingshotConsts.TicksPerSecond)).ToString("N0") + " J/tick"
+                    + "（当前系数基准 " + PerTickJ.ToString("N0") + " J/tick）");
                 if (!Enabled)
                 {
                     sb.AppendLine("  能耗已关闭（0 = 不做电网校验、不扣电）");
@@ -673,8 +694,8 @@ namespace DSPMechDawn.Features.Slingshot
                     sb.AppendLine("    距离=" + _plan.DistanceAU.ToString("0.00") + " AU（"
                         + (_plan.DistanceU / SlingshotConsts.LightYear).ToString("0.000") + " ly / "
                         + _plan.DistanceU.ToString("N0") + " u）"
-                        + " 速度=" + _plan.SpeedU.ToString("N0") + " u/s"
-                        + " 航时=" + _plan.EtaSeconds.ToString("0") + " s");
+                        + " 计费速度=" + _plan.SpeedU.ToString("N0") + " u/s"
+                        + " 计费时长=" + _plan.EtaSeconds.ToString("0.##") + " s");
                     sb.AppendLine("    总能耗=" + FormatEnergy(_plan.TotalJ)
                         + " 固定蓄能=" + _plan.ChargeSeconds.ToString("0.#") + " s"
                         + " 蓄能所需功率=" + FormatPowerFromPerTick(_plan.RequiredPowerPerTick));
@@ -701,6 +722,10 @@ namespace DSPMechDawn.Features.Slingshot
                         if (SlingshotBuildingCore.TryGetEntityUPosition(factory, st.EntityId, out buildingUPos))
                         {
                             double distanceU = (target.uPosition - buildingUPos).magnitude - target.realRadius;
+                            if (distanceU < 1000.0)
+                            {
+                                distanceU = 1000.0;
+                            }
                             sb.AppendLine("  下次发射估算: 距离=" + (distanceU / SlingshotConsts.AU).ToString("0.00")
                                 + " AU（" + (distanceU / SlingshotConsts.LightYear).ToString("0.000") + " ly）"
                                 + " 能耗=" + EstimateText(distanceU));
@@ -711,7 +736,7 @@ namespace DSPMechDawn.Features.Slingshot
                                 + (ok ? "通过" : "不通过 → " + msg));
                             if (ok && q.Valid)
                             {
-                                sb.AppendLine("    预计航时=" + q.EtaSeconds.ToString("0") + " s"
+                                sb.AppendLine("    计费时长=" + q.EtaSeconds.ToString("0.##") + " s"
                                     + " 总能耗 E=" + FormatEnergy(q.TotalJ)
                                     + " 固定蓄能=" + q.ChargeSeconds.ToString("0.#") + " s"
                                     + " 所需功率 P=" + FormatPowerFromPerTick(q.RequiredPowerPerTick));
@@ -764,4 +789,3 @@ namespace DSPMechDawn.Features.Slingshot
         }
     }
 }
-

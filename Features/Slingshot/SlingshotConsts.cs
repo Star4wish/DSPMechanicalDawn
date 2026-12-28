@@ -82,9 +82,16 @@ namespace DSPMechDawn.Features.Slingshot
         /// <summary>运行时能量上限校验容差（防止浮点/配置把门槛卡在 2.56e8 边缘）。</summary>
         internal const double EnergyCapTolerance = 1.0;
 
-        // ------------------------------------------------------------------ 弹弓能耗（0.11.0 · issue#3）
-        /// <summary>默认能耗功率：每 1 光年 1 GW（固定 1 GW 持续功率；0 = 关闭能耗校验/扣电）。</summary>
-        internal const double DefaultPowerGW = 1.0;
+        // ------------------------------------------------------------------ 弹弓能耗（0.11.0 · issue#3 / v3.0 §1.4 定稿）
+        /// <summary>
+        /// 默认能耗功率系数（GW；0 = 关闭能耗校验/扣电）。
+        /// 公式：E(J) = PowerGW × 1e9 × 预计航时(s)；蓄能固定 3 s，所需功率 P = E / 3 s；
+        /// 发射门槛：电网发电能力 ≥ P **或** 储能 ≥ E（二者其一）。
+        /// 有效速度 = 4 AU/s 时化简：P(GW) = 距离(AU) / 15，E(GJ) = 距离(AU) / 5。
+        /// v3.0 定稿 0.8：2 ly(120 AU)=8 GW/24 GJ、3 ly=12 GW/36 GJ、5 ly=20 GW/60 GJ；
+        /// 同星系按距离自然分层（0.6 AU≈40 MW/120 MJ；1000 u 下限≈1.7 MW/5 MJ）。
+        /// </summary>
+        internal const double DefaultPowerGW = 0.8;
 
         /// <summary>1 GW 的每秒焦耳数。</summary>
         internal const double JoulesPerGWSecond = 1e9;
@@ -146,7 +153,7 @@ namespace DSPMechDawn.Features.Slingshot
     internal enum SlingshotStatus
     {
         Idle = 0,
-        /// <summary>蓄能中（1.5 s，玩家须仍在触发距离内）。</summary>
+        /// <summary>蓄能中（默认 3 s 固定，玩家须仍在触发距离内）。</summary>
         Charging = 1,
         /// <summary>已弹射，航行中。</summary>
         Cruising = 2,
@@ -154,7 +161,7 @@ namespace DSPMechDawn.Features.Slingshot
         Arriving = 3,
         /// <summary>没有选择目标星球。</summary>
         NoTarget = 4,
-        /// <summary>目标已失效（星球不存在/同星系）。</summary>
+        /// <summary>目标已失效（星球不存在，或为弹弓所在星球）。</summary>
         TargetInvalid = 5,
         /// <summary>玩家不在触发距离内。</summary>
         NotNear = 6,
@@ -220,7 +227,7 @@ namespace DSPMechDawn.Features.Slingshot
             }
         }
 
-        /// <summary>蓄能时间（秒），默认 1.5；钳到 [0.5, 5]。</summary>
+        /// <summary>蓄能时间（秒），默认 3.0；钳到 [0.5, 5]。</summary>
         internal static double ChargeSeconds
         {
             get
@@ -238,7 +245,7 @@ namespace DSPMechDawn.Features.Slingshot
             }
         }
 
-        /// <summary>触发距离（米），默认 2.0；钳到 [1, 10]。</summary>
+        /// <summary>触发距离（米），默认 3.0；钳到 [1, 10]。</summary>
         internal static double TriggerMeters
         {
             get
@@ -287,8 +294,9 @@ namespace DSPMechDawn.Features.Slingshot
         }
 
         /// <summary>
-        /// 〔0.11.0 · issue#3〕弹弓能耗功率（GW，固定 1 GW 持续功率；0 = 关闭能耗）。
-        /// 航程总能耗 = PowerGW × 1e9 × 预计航时（秒），发射前要求电网发电能力 ≥ 该功率、储能 ≥ 总能耗。
+        /// 〔0.11.0 · issue#3 / v3.0 §1.4〕弹弓能耗功率系数（GW，默认 0.8；0 = 关闭能耗）。
+        /// 航程总能耗 E = PowerGW × 1e9 × 预计航时(秒)；蓄能固定 3 s，所需功率 P = E / 3 s；
+        /// 发射前要求电网发电能力 ≥ P **或** 储能 ≥ E（二者其一）。
         /// </summary>
         internal static double PowerGW
         {
@@ -328,8 +336,9 @@ namespace DSPMechDawn.Features.Slingshot
                 _speedAU = config.Bind(
                     "Features",
                     "SlingshotSpeedAU",
-                    4f,
-                    "引力弹弓巡航速度（AU/s，1-20）。1 AU = 40,000 u；4 AU/s = 160,000 u/s。");
+                    (float)SlingshotConsts.DefaultCruiseSpeedAU,
+                    "引力弹弓基础巡航速度（AU/s，1-20，默认 4）。1 AU = 40,000 u；4 AU/s = 160,000 u/s；"
+                    + "航行期有效速度 = 基础速度 + 机甲曲速贡献。");
                 _chargeSeconds = config.Bind(
                     "Features",
                     "SlingshotChargeSeconds",
@@ -361,7 +370,8 @@ namespace DSPMechDawn.Features.Slingshot
                     "Features",
                     "SlingshotEnergyInjection",
                     true,
-                    "E1 能量方案：航行期每 tick 给机甲 coreEnergy 注资 2.56×10^8/s（等价曲速启动项峰值），保留原版真实扣费。");
+                    "E1 能量方案（默认 true）：航行期每 tick 给机甲 coreEnergy 注资 2.56×10^8/s（等价曲速启动项峰值），"
+                    + "保留原版真实扣费，避免中途掉出曲速；与弹弓电网发射门槛无关。");
                 _cruiseInvincible = config.Bind(
                     "Features",
                     "SlingshotCruiseInvincible",
@@ -376,8 +386,11 @@ namespace DSPMechDawn.Features.Slingshot
                     "Features",
                     "SlingshotPowerGW",
                     (float)SlingshotConsts.DefaultPowerGW,
-                    "弹弓能耗功率（GW，0-100）：每 1 光年 1 GW（固定功率）口径。航程总能耗 = GW×1e9×预计航时(秒)；"
-                    + "发射前要求电网发电能力 ≥ 该功率且储能 ≥ 总能耗，否则拒绝发射。0 = 关闭能耗校验与扣电。");
+                    "弹弓能耗功率系数（GW，0-100，默认 0.8）：航程总能耗 E = 系数×1e9×预计航时(秒)；"
+                    + "蓄能固定 3 s，所需功率 P = E/3s；发射前要求电网发电能力 ≥ P 或储能 ≥ E（二者其一），否则拒绝发射。"
+                    + "0.8 且有效速度=4 AU/s 时：P(GW)=距离(AU)/15、E(GJ)=距离(AU)/5；"
+                    + "2 ly=8 GW/24 GJ、3 ly=12 GW/36 GJ、5 ly=20 GW/60 GJ；同星系按距离自然分层。"
+                    + "0 = 关闭能耗校验与扣电。注意：旧配置文件可能保留旧默认值 1，需清理该键才会采用 0.8。");
                 Plugin.Log.LogInfo(
                     "[Slingshot] 配置: Enabled=" + Enabled
                     + " Speed=" + SpeedAU.ToString("0.##") + "AU/s(" + SlingshotConsts.CruiseSpeedU.ToString("0") + "u/s)"

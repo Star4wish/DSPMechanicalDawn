@@ -108,7 +108,7 @@ namespace DSPMechDawn.Features.Slingshot
         private static readonly List<string> _planetLabels = new List<string>();
         private static int _uiStarId;
         private static int _uiPlanetId;
-        private static string _lastHint = "选择其他恒星系的目标星球后点击「弹射」。";
+        private static string _lastHint = "选择目标星球后点击「弹射」（同星系/跨星系均可）。";
         private static float _nextRebuildTime;
         private static long _lastWarnTick;
 
@@ -360,7 +360,7 @@ namespace DSPMechDawn.Features.Slingshot
                 _window.EnforceLayout();
                 _lastHint = state.TargetPlanetId > 0
                     ? "已恢复上次目标：" + state.TargetLabel()
-                    : "选择一个其他恒星系的目标星球后点击「弹射」。";
+                    : "选择目标星球后点击「弹射」（同星系/跨星系均可）。";
             }
             SyncSelection(state);
             RefreshContent(state);
@@ -983,7 +983,14 @@ namespace DSPMechDawn.Features.Slingshot
             SlingshotBuildingState state = _boundState;
             if (state != null)
             {
-                CommitSelection(state);
+                if (_uiPlanetId > 0)
+                {
+                    CommitSelection(state);
+                }
+                else
+                {
+                    _lastHint = "该星系没有可选的目标行星（弹弓所在星球不可选）";
+                }
             }
             HideSelectionPages();
         }
@@ -1183,7 +1190,10 @@ namespace DSPMechDawn.Features.Slingshot
             }
         }
 
-        /// <summary>重建候选星系/行星列表与显示文案（只列其他恒星系，按距当前星系由近到远）。</summary>
+        /// <summary>
+        /// 重建候选星系/行星列表与显示文案（v3.0：含本星系，星系按距当前星系由近到远；
+        /// 行星由 <see cref="SlingshotBuildingCore.PlanetsOfStar"/> 按距玩家距离排序）。
+        /// </summary>
         private static void RebuildLists()
         {
             try
@@ -1196,6 +1206,11 @@ namespace DSPMechDawn.Features.Slingshot
                 for (int i = 0; i < _stars.Count; i++)
                 {
                     StarData star = _stars[i];
+                    if (current != null && star.id == current.id)
+                    {
+                        _starLabels.Add(SlingshotBuildingCore.StarName(star) + "（本星系）");
+                        continue;
+                    }
                     double ly = SlingshotBuildingCore.StarDistanceLY(current, star);
                     _starLabels.Add(SlingshotBuildingCore.StarName(star) + "（" + ly.ToString("0.0") + " ly）");
                 }
@@ -1226,7 +1241,13 @@ namespace DSPMechDawn.Features.Slingshot
             }
             if (star != null)
             {
-                _planets.AddRange(SlingshotBuildingCore.PlanetsOfStar(star));
+                // 排除弹弓所在星球（同星系其他行星/卫星仍全部可选；跨星系不受影响）。
+                int sourcePlanetId = _boundState != null ? _boundState.PlanetId : 0;
+                if (sourcePlanetId <= 0 && GameMain.localPlanet != null)
+                {
+                    sourcePlanetId = GameMain.localPlanet.id;
+                }
+                _planets.AddRange(SlingshotBuildingCore.PlanetsOfStar(star, sourcePlanetId));
                 for (int i = 0; i < _planets.Count; i++)
                 {
                     PlanetData planet = _planets[i];
@@ -1276,7 +1297,7 @@ namespace DSPMechDawn.Features.Slingshot
                 return;
             }
             string reason;
-            if (!SlingshotBuildingCore.IsTargetValid(_uiPlanetId, out reason))
+            if (!SlingshotBuildingCore.IsTargetValid(_uiPlanetId, state.PlanetId, out reason))
             {
                 _lastHint = reason;
                 return;
@@ -1432,7 +1453,7 @@ namespace DSPMechDawn.Features.Slingshot
             {
                 case SlingshotStatus.TargetInvalid:
                     tone = FeTextTone.Warning;
-                    return "目标无效（无法选择本星系目标）";
+                    return "目标无效（请重新选择目标）";
                 case SlingshotStatus.NotNear:
                     tone = FeTextTone.Warning;
                     return "不在触发范围内";

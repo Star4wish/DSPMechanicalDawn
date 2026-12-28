@@ -1,9 +1,10 @@
-# 机械黎明 / Mechanical Dawn — DSP MOD 0.15.0
+# 机械黎明 / Mechanical Dawn — DSP MOD 0.16.0
 
-把《戴森球计划》前期的「矿石 → 精矿 → 金属 → 合金」整条冶炼链重建，并加入 7 座可建造新建筑、70 种材料与 44 项科技。
+把《戴森球计划》前期的「矿石 → 精矿 → 金属 → 合金」整条冶炼链重建，并加入 7 座可建造新建筑、81 种材料与 49 项科技。
 实现依据：`开发文档\机械黎明-设计文档-v2.0.md` + `开发文档\机械黎明-配方科技总表-v2.6.xlsx` / `机械黎明-配方表-0.9.0.md`。
 变更记录与旧档影响见 [`CHANGELOG.md`](CHANGELOG.md)。
 
+> **0.16.0 主要变化（2026-12-28，统一开发方案 v3.0）**：新增橙糖 **化工矩阵 6011** 与 6201–6210 共 **11 个化工物品**、8220–8252 共 **33 条配方**、1985–1989 共 **5 项科技**；重构糖科技层级（1930 橙糖、1942 紫糖、1920 留黄糖；1984 引力弹弓改红糖），按方案 §2.4 全表配平并新增 7 条原版配方改造（25/27/55/75/81/83/102），8219/8187 配方定稿；**引力弹弓**解除同星系目标限制并采用 **0.8 GW 距离功耗系数**；母星系按行星删除硅/钛/煤矿（仅新宇宙）；2713 元素熔炉 **5.4 MW**、2705 物质重组炉**线性功耗**；中英双语文案补全、UI 双语化与配方/科技文案重写；新增 11 物品与 5 科技暂用原版图标占位。唯一硬依赖仍为 **DSPCore 0.3.0**（BepInEx 5.4.17 运行时）。**发布态调试输出默认关闭**（`EnableDevConsole=false`、`RunInBackground=false`；`Worldgen.Verbose` / `ElementFurnaceVerboseLog` / `ElementFurnacePlanetWideDiagnostics` / `MaterialReformerVerboseLog` 均为 `false`，关闭时不创建 `_dev`、不写落格报告；开发自测需手动改回 `true`）。**最终构建、部署与打包已完成**（Release DLL **1,209,856 B**，SHA256 `08AE94ED…`，FileVersion 0.16.0.0，0 警告 0 错误，部署哈希一致；`dist\DSP_MechDawn-0.16.0.zip` 与 `dist\DSP_MechDawn-0.16.0-r2modman.zip` 已重新生成，大小与 SHA256 见基线文档 §1/§6.4）；离线校验 **PASS**（0 失败 / 2 警告）；两轮实机验收（基于上一最终构建 `10B4EF72…`，现为中间构建）覆盖启动/新档数据/删矿表/旧档不追溯/弹弓 4 AU/s 计价/落格与文案，无调试输出启动自检 **PASS**（最终 DLL `08AE94ED…`，主菜单启动，日志见基线 §6.3）；未验证项与外部 DSPCore 保存阻塞见 `docs\机械黎明-当前开发基线-0.16.0.md` §4/§6。
 > **0.15.0 主要变化（2026-12-28，DSPCore 0.3.0 迁移）**：底层由 DSPCore 0.2.0 升到 **0.3.0**，**唯一硬依赖变为 DSPCore 0.3.0**（不再需要 CommonAPI / LDBTool / DSP_RecipeSlots）。五个自定义页签改用 `mod.RegisterTab` 动态注册，显示顺序为 **熔炼 → 化工 → 配方·机械物品 → 配方·机械建筑 → 物品筛选器**；配方/物品格位改为运行时由 TabSlot 生成（不再写死 1xxx/2xxx/3xxx/4xxx 页号；数据表仍是 8×14 稀疏布局，本次运行页签槽位为 4/5/6/7/8，随安装集合变化）。元素熔炉专属配方的**数据表仍写 Type=20**，运行时映射为类型 **26**（0.3.0 把 20 保留为框架标记），2713 的 14 条专属配方与 8214/8215 不受影响。配方/物品/科技 ID 不变，GridIndex 仍运行期生成，不涉及存档结构变更（旧 `.dspcore` 存档含其它未迁移 MOD 原型快照，待它们迁移后复验）。**无人机采矿基站配方 8216 耗时由 600 s 改为约 357.9 s（21474 tick）**——DSPCore 0.3.0 的配方耗时上限收紧，超过会被发布校验拒绝。质量驱动器窗口改用 0.3.0 公开 UI（`Ui.FlatButton`/`GridDsl`/`mod.PickItem` 等）重做；合成器/物品页签交回 0.3.0 原生动态 GridIndex 填充。构建 0 警告 0 错误（Release DLL 1,018,880 B，SHA256 `B52F50E7…`）；实机运行验证（最终构建）已确认：`TESTMD` 读档成功、五页签与最终落格校验 PASS、合成器四页签与 `jumptest` 跳转、2713 `filter=26` 选择器、物品筛选器「机械黎明」页签、质量驱动器 0.3.0 面板均正常；证据见 `docs\机械黎明-当前开发基线-0.15.0.md` §7 与 `_analysis\round-150\`；本轮未打包。
 > **0.9.0 主要变化（2026-12-10）**：新增可建造建筑**「引力弹弓」（2715）**——复用原版电磁轨道弹射器模型 72（不占新模型 ID），紫糖阶段科技 1984 解锁；站在建筑 2 m 内选其他恒星系行星即可把伊卡洛斯以 **4 AU/s** 弹射出去，未解锁曲速也能跨星系旅行，巡航不可退出/不可减速，到达段复刻原版降速。目标选择 UI：第一行星系下拉、第二行行星下拉（类型/AU/ETA）、第三行「弹射」按钮。**无人机采矿基站（2714）五项修复**：shift 复制/Ctrl+V 粘贴 200 格仓储落地崩溃、仓储面板居中+滚动条、自动化输入限制不再被强制归零、范围内所有矿种同时采集、复用原版建造无人机实现「飞出去采矿再飞回」的可见无人机渲染。计数：物品 81 注册/77 可获取、配方 159、科技 44、文案 612 键、图标 126。
 > **0.8.5 主要变化（2026-12-05）**：新增**可视化编辑器**支持——外部 WPF 工具可编辑配方/科技树/快捷栏/筛选器/页签，保存后重启游戏生效；发布包内置编辑器（`BepInEx\plugins\DSP-MechDawn\editor\`，需 .NET 10 桌面运行时），完整说明见包内 `可视化编辑器-用户使用说明.md`。
@@ -18,7 +19,7 @@
 
 ## 安装
 
-> ⚠ **当前依赖（0.15.0，DSPCore 0.3.0 原生版）**：本 MOD 现在**唯一硬依赖是 DSPCore 0.3.0**（`manifest.json`：`DSPModding-DSPCore-0.3.0`），运行宿主为 BepInEx 5.4.17（游戏 0.10.35 实测）。**不再硬依赖 CommonAPI、LDBTool、DSP_RecipeSlots**——下面第 2、3、6 条关于它们是硬依赖/固定加载顺序的说明属于 0.9.0 及更早版本的历史安装口径，保留作沿革，**0.15.0 安装请以本段为准**：安装 BepInEx + DSPCore 0.3.0 + 本 MOD（把 `DSP-MechDawn.dll`、`manifest.json` 与整个 `Resources\` 目录一起放入 `BepInEx\plugins\DSP-MechDawn\`，见第 5 条）；第 4 条可选兼容项仍按原说明为可选/自动降级。缺少 DSPCore 0.3.0 时游戏会因硬依赖不加载本 MOD。
+> ⚠ **当前依赖（0.16.0，DSPCore 0.3.0 原生版）**：本 MOD 现在**唯一硬依赖是 DSPCore 0.3.0**（`manifest.json`：`DSPModding-DSPCore-0.3.0`），运行宿主为 BepInEx 5.4.17（游戏 0.10.35 实测）。**不再硬依赖 CommonAPI、LDBTool、DSP_RecipeSlots**——下面第 2、3、6 条关于它们是硬依赖/固定加载顺序的说明属于 0.9.0 及更早版本的历史安装口径，保留作沿革，**0.16.0 安装请以本段为准**：安装 BepInEx + DSPCore 0.3.0 + 本 MOD（把 `DSP-MechDawn.dll`、`manifest.json` 与整个 `Resources\` 目录一起放入 `BepInEx\plugins\DSP-MechDawn\`，见第 5 条）；第 4 条可选兼容项仍按原说明为可选/自动降级。缺少 DSPCore 0.3.0 时游戏会因硬依赖不加载本 MOD。
 
 1. 需要 BepInEx 5.4.x（`BepInEx.Core 5.4.21` 构建）。
 2. 需要 CommonAPI 1.6.5+（`dsp.common-api.CommonAPI`）与 LDBTool 3.0.3（`me.xiaoye97.plugin.Dyson.LDBTool`），二者为**硬依赖**。
@@ -28,9 +29,9 @@
 4. 可选前置（缺失自动降级，不阻断加载）：
    - **DSP-MolecularHub**（物品 `6007` / 配方 `163` / 科技 `1993`）：用于「极寒冻土遗迹 + 1993 消耗式解锁」集成；缺失时自动关闭这两项（其余内容不受影响）。
    - **DSPQualitySystem**、**PhotonStockExchange**：仅做兼容性检查，缺失只警告。
-5. **必须把 `DSP-MechDawn.dll`、`manifest.json` 与整个 `Resources\` 目录一起放进 `BepInEx\plugins\DSP-MechDawn\`**（即 `BepInEx\plugins\DSP-MechDawn\Resources\icons\*.png`，共 **126 张**）。
+5. **必须把 `DSP-MechDawn.dll`、`manifest.json` 与整个 `Resources\` 目录一起放进 `BepInEx\plugins\DSP-MechDawn\`**（即 `BepInEx\plugins\DSP-MechDawn\Resources\icons\*.png`，0.16.0 共 **128 张**）。
    - **【0.4.0 重点】用户报「图标全是默认图标」的根因就是插件目录里缺 `Resources\`**：0.3.4 及更早只拷了 DLL，启动日志会提示「未找到图标目录」并静默回退原版图标。请不要只拷 DLL。
-   - 校验方法：进游戏后 DevConsole 执行 `icons`，应打印 `[图标] 统计：物品 80 / 科技 43 / 配方 146 / 缺图 0`。
+   - 校验方法：进游戏后 DevConsole 执行 `icons`；0.16.0 实机日志自检为物品 81/81、科技 44/44，缺图 16 个沿用原版（不阻断）。
 6. 加载顺序：BepInEx → CommonAPI/LDBTool → **RecipeSlots** → （可选前置） → 本 MOD。
 7. 游戏版本：DSP `0.10.35.29151` 实测；BepInEx `5.4.17` + Doorstop `3.4.0` 为发布目标组合。
 
@@ -61,7 +62,7 @@
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File pack-r2.ps1 -Build
-# 产出 dist\DSP_MechDawn-0.4.0-r2modman.zip  +  同名 .sha256
+# 产出 dist\DSP_MechDawn-0.16.0-r2modman.zip  +  同名 .sha256
 # 成功标志：R2 PACKAGE OK
 ```
 
@@ -73,14 +74,14 @@ icon.png                                       ← 256×256（工程根目录那
 README.md
 CHANGELOG.md
 BepInEx/plugins/DSP-MechDawn/DSP-MechDawn.dll
-BepInEx/plugins/DSP-MechDawn/Resources/icons/*.png   ← 126 张
+BepInEx/plugins/DSP-MechDawn/Resources/icons/*.png   ← 128 张
 ```
 
 脚本内置校验（任一不满足即非零退出）：`name` 字符集与长度、semver、`description` ≤250、依赖串
-`Team-Name-x.y.z` 格式、DLL FileVersion 与包版本一致、125 张图标齐全、条目全为正斜杠、无系统垃圾文件、
-`icon.png` 为 256×256 PNG。zip 用固定时间戳打包，同一份输入两次产出的 SHA256 相同（本次 `1FA27581…`）。
+`Team-Name-x.y.z` 格式、DLL FileVersion 与包版本一致、128 张图标齐全、条目全为正斜杠、无系统垃圾文件、
+`icon.png` 为 256×256 PNG。zip 用固定时间戳打包，同一份输入两次产出的 SHA256 相同（0.16.0 包哈希见 0.16.0 基线文档 §1/§6.4）。
 
-`-NoBuild` 只打包不编译；`-Version 0.4.1` 可覆盖版本号。离线环境编译时脚本会临时挂一个
+`-NoBuild` 只打包不编译；`-Version 0.16.0` 可覆盖版本号。离线环境编译时脚本会临时挂一个
 `Directory.Build.targets`，把缺失的两个 NuGet 包（`DysonSphereProgram.GameLibs`、
 `DysonSphereProgram.Modding.CommonAPI`）换成游戏目录里的 `Assembly-CSharp.dll` /
 `UnityEngine.UI.dll` / `CommonAPI.dll`，构建结束自动删除。
@@ -259,9 +260,17 @@ MOD 每秒轮询 `<DevDir>\devcmd.txt`，结果追加到同目录 `devout.txt` �
 `picker <type>` `pickeropen <type>` `pickerclose` `pickertab <n>` `pickerpage <n>` `jumptest <recipeId>` `machinepicker`（各机器页签组成）`buildmenu`（建造栏分类占用 + BuildIndex）〔0.5.0〕
 〔0.7.0〕`dronebase [v]`（无人机采矿基站状态/逐矿点）、`dronebasereset`（清缓存重扫）、`openbattle [eid]`（开原版战场分析基站窗口）
 
-> `[Dev]` 段是开发用开关，正式分发建议全部关闭（`AutoLoadSave` 留空）。
+> `[Dev]` 段是开发用开关。0.16.0 发布默认已全部关闭：`EnableDevConsole=false`、`RunInBackground=false`、`AutoLoadSave` 留空、`AutoTestScript` 留空；`Worldgen.Verbose` / `ElementFurnaceVerboseLog` / `ElementFurnacePlanetWideDiagnostics` / `MaterialReformerVerboseLog` 默认 `false`，关闭时不创建 `_dev`、不写落格报告。开发自测需手动改回 `true`（详见基线 §4.1）。
 
 ## 已验证
+
+### 0.16.0 实机/离线验证（2026-12-28）
+
+- **离线**：`_tooling\mechdawn-v3-validate.ps1` PASS（exit 0，0 失败 / 2 警告，日志 `docs\evidence-0.16.0\validate-final.log`，原工作区 `_analysis\mechdawn-v3-pack\validate-final2.log`）；计数 物品 92（材料 81 + 建筑 11）/ `NewRecipes` 180（入页 175）/ `Edits` 19 / 科技 49 / `TextDef` 732 / `RecipeTextDef` 199。
+- **实机（两轮）**：第一轮 `docs\evidence-0.16.0\live-round1-report.md`（原 `_analysis\mechdawn-v3-live\report.md`；新档 seed 20261228；`Mechanical Dawn 0.16.0` + DSPCore 0.3.0；6011 矩阵槽 6 / 总数 7；材料 81/81、建筑 11/11、配方 180/180、科技 49/49、原版编辑 19/19；NonProductive 10/10；图标 81/81 与 44/44、缺图 16 沿用原版；落格 物品 92/92、启用配方 175/175，分类 Items 35 / Buildings 15 / Smelt 71 / Chemical 54，页签槽 4/5/6/7/8；新档删矿表 101/104/105/106 与 103 珍奇矿自检 PASS；2713 5.4 MW / 240 kW、2705 基础 20 MW / 2 MW；中文 `tr` PASS；tick 17139+ 无崩溃，MD Error 0）。聚焦复验 `docs\evidence-0.16.0\live-retest-report.md`（原 `_analysis\mechdawn-v3-live\retest\retest-report.md`；构建 `10B4EF72…`，现为中间构建：旧档 TESTMD `banTable=0` 不追溯 PASS；新档删矿表 PASS；弹弓 0.8 GW、同星系目标、105 报价 2.35 AU → 469.19 MJ / 156.4 MW，按 4 AU/s 计价；该构建启动注册/落格 PASS）。
+- **未验证/外部阻塞**：真实新档保存+重载被外部 DSPCore 0.3.0 `BirthResourcePointFields AmbiguousMatchException` 阻塞（`save test_mech_v3 -> False`；合成标记副本 `test_synth_ban1` 仅补证读档 `banTable=1` 分支，已删除）；弹弓实际蓄能/发射/扣电/到达、2705 高等级线性功耗实测、英文界面实机切换、UI 逐像素截图、6011 研究站实际上传与白糖 75 实际带料运转未做。
+- **最终构建/打包**：DLL **1,209,856 B**，SHA256 `08AE94ED679517327DC80A264C6E947059D5337604B818C7C8A87C2A9D82B764`，FileVersion 0.16.0.0，2026-12-28 09:41:38，0 警告 0 错误；`dist\DSP_MechDawn-0.16.0.zip` 与 `dist\DSP_MechDawn-0.16.0-r2modman.zip` 已按发布态重新生成，条目数/大小/SHA256 见基线 §6.4，包内 DLL 哈希一致。
+- **发布态无调试启动自检**：2026-12-28 09:43 主菜单启动（pid 26720，最终 DLL `08AE94ED…` 1,209,856 B，部署一致）；日志含 `Loading [Mechanical Dawn 0.16.0]`、`[DSPCore/矩阵] 6011 … 矩阵槽 6，矩阵总数 7`、本地化 732/732、RegisterTab 槽 4/5/6/7/8；无 MD `[Error]`、无 MD `[Dev]` 行；插件目录未生成 `_dev`。证据 `docs\evidence-0.16.0\nodebug-startup-evidence.txt`（日志 `DSP-runtime-debug\logs\LogOutput-20261228_094352-final-pid26720.log` / `...094336-ready-pid26720.log`）。该自检仅主菜单启动，注册/落格计数以两轮实机复验为准。
 
 ### 0.7.0 实机/离线验证（2026-12-01）
 
@@ -296,7 +305,7 @@ MOD 每秒轮询 `<DevDir>\devcmd.txt`，结果追加到同目录 `devout.txt` �
 ### 0.5.0 实机/离线验证（2026-11-29/30，DSP 0.10.35.29151）
 
 - **合成器 4 页签（PASS，最终 `dumptabs`）**：全量 **87 / 86 / 84 / 38**、已解锁 **84 / 85 / 79 / 37**；跨页重复 **0**、同产物不相邻 **0**、rank 逆序 **0**。
-- **机器选择器（PASS，实机 `machinepicker` + `pickeropen/pickertab`）**：熔炉单页「熔炼」、2713 单页「熔炼」(Type1+20)、化工厂单页「化工」、制造台「物品+建筑」、**6007 四页签**（`pickertab 3/4` 通过）；选择器已改为「已解锁」口径（最终数字待 Lead 复核）。
+- **机器选择器（PASS，实机 `machinepicker` + `pickeropen/pickertab`）**：熔炉单页「熔炼」、2713 单页「熔炼」(Type1+20)、化工厂单页「化工」、制造台「物品+建筑」、**6007 四页签**（`pickertab 3/4` 通过）；选择器已改为「已解锁」口径。
 - **质量驱动器 #11（PASS，实机）**：`sail=0` 仍发射；货 374→74（**每次 = 1 堆叠 = 300**）；目标塔 `slot[0]` 0→300；冷却 +1800 tick=30s；不足一堆叠不发且不扣料。
 - **建造快捷栏 #14（PASS，实机 `buildmenu`）**：2706→300(cat3)、2713→800(cat8)、2705→500(cat5)、2710→110、2711→111(cat1)；5 座全部进栏。
 - **元素熔炉 14 条（离线 PASS）**：`recipe 3` = 黄铜矿×2→铜块×2、`recipe 65` = 钛铁矿×2→钛块×2；名称「元素熔炉·X」；`selfcheck.py` 0 失败。
@@ -356,7 +365,3 @@ MOD 每秒轮询 `<DevDir>\devcmd.txt`，结果追加到同目录 `devout.txt` �
 - **6102 烧结矿（0.5.1 已删除）**：它曾是「幽灵物品」（唯一产出配方 8003 被停用 → 详情页显示「制造于 冶炼设备 / 该版本尚未加入」）；0.5.1 已按用户选择**彻底删除**物品与配方。旧档里已有的 6102 会显示为「未知物品」但**不崩溃**（含 100×6102 夹具已实测）。
 - **1015 刺笋结晶**：被 Worldgen 移除且未注入，只影响原版 `35 碳纳米管（高效）` 替代配方（主配方 `33` 仍可用，不构成死档）。
 - 遗迹默认在检测到**正在联机**时跳过注入（`Relic.SkipInMultiplayer`，默认 true）；单机（即使装了 Nebula）照常注入。
-
-
-
-

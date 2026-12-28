@@ -219,5 +219,64 @@ namespace DSPMechDawn.Features.ElementFurnace
                 }
             }
         }
+
+        /// <summary>
+        /// `AssemblerComponent.SetPCState(PowerConsumerComponent[])` 前缀：把 2713 每实体 consumer 的
+        /// workEnergyPerTick/idleEnergyPerTick 校准为方案 v3.0 §2.6 的 90000/4000（5.4 MW / 240 kW）。
+        /// 新机器由 prefabDesc 继承正确值；旧存档里已建的 2713 仍保存旧 consumer 值，这里在每次
+        /// `SetPCState`（其内部按 replicating 重算 requiredEnergy）之前按实体改回，保证电网结算、
+        /// 鼠标悬停与 `power` 统计一致。只命中 2713 的速度（默认 40000），其它装配器不受影响。
+        /// </summary>
+        [HarmonyPatch(typeof(AssemblerComponent), "SetPCState", new Type[] { typeof(PowerConsumerComponent[]) })]
+        internal static class AssemblerSetPCStatePatch
+        {
+            [HarmonyPrefix]
+            private static void Prefix(ref AssemblerComponent __instance, PowerConsumerComponent[] pcPool)
+            {
+                try
+                {
+                    if (!ElementFurnaceConfig.Enabled)
+                    {
+                        return;
+                    }
+                    ElementFurnacePower.AlignConsumer(ref __instance, pcPool);
+                }
+                catch (Exception e)
+                {
+                    SafeLogError("AssemblerComponent.SetPCState", e);
+                }
+            }
+        }
+
+        /// <summary>
+        /// `GameLogic.LogicFrame()` 后缀：每 64 tick（约 1 秒）低频兜底校准全部 2713 的 consumer 功耗字段。
+        /// 原因：`AssemblerComponent.SetPCState` 带 `[MethodImpl(AggressiveInlining)]`，在 Mono JIT 下极小方法
+        /// 可能被内联而绕过 Harmony 前缀。引擎的 SetPCState 只重写 `requiredEnergy`，不改 work/idle 字段，
+        /// 所以每秒把 work/idle 写回 90000/4000 后，引擎后续每 tick 的结算与 UI 显示立即恢复正确；
+        /// 该兜底按实体 protoId==2713 精确识别，覆盖无配方待机的旧 2713。与上面的前缀幂等、不冲突。
+        /// </summary>
+        [HarmonyPatch(typeof(GameLogic), "LogicFrame", new Type[0])]
+        internal static class LogicFramePowerHealPatch
+        {
+            private static void Postfix()
+            {
+                try
+                {
+                    if (!ElementFurnaceConfig.Enabled)
+                    {
+                        return;
+                    }
+                    if ((GameMain.gameTick & 0x3F) != 0)
+                    {
+                        return;
+                    }
+                    ElementFurnacePower.AlignAllFurnaces();
+                }
+                catch (Exception e)
+                {
+                    SafeLogError("GameLogic.LogicFrame(2713功耗兜底)", e);
+                }
+            }
+        }
     }
 }

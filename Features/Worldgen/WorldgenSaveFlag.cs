@@ -24,10 +24,14 @@ namespace DSPMechDawn.Features.Worldgen
     /// 标记格式（小端，共 18 字节）：
     ///   uint magic = 0x4757444D  （字节序 'M','D','W','G'）
     ///   byte version = 1
-    ///   byte flags   （bit0 = 固定 6 轨布局；bit1 = 保存时开启了稀有矿过滤）
+    ///   byte flags   （bit0 = 固定 6 轨布局；bit1 = 保存时开启了稀有矿过滤；bit2 = v0.16 删矿表/母星系钛兜底）
     ///   int  starCount
     ///   int  homePlanetCount（母星行星数，固定布局时为 6）
     ///   uint checksum = FNV-1a(前 14 字节)
+    ///
+    /// v0.16 旧档兼容（2026-12-28）：bit2=FlagBanTable 表示存档生成时已启用 §1.2 删矿表与母星系钛兜底。
+    /// 旧标记（version=1、flags 只有 bit0/bit1）仍然合法 → SavedBanTable=false，读档只沿用既有稀有矿过滤，
+    /// 不追溯新表；读旧档再存盘也不会补上 bit2（不把旧档升级成 v0.16 档）。
     ///
     /// 读档识别：GameData.Import 的 Prefix 里，先记下 BaseStream.Position，再 seek 到文件末尾前 64KB 内
     /// 从后向前扫描 magic；校验版本/标志范围/星数上限/checksum 全部通过才认；最后在 finally 里把 Position 还原。
@@ -46,6 +50,9 @@ namespace DSPMechDawn.Features.Worldgen
         /// <summary>bit1：存档保存时开启了「稀有矿只在地中海」过滤（读档后落地/扫描重新生成的星球继续过滤）。</summary>
         internal const byte FlagRareVeinFilter = 0x02;
 
+        /// <summary>bit2（v0.16）：存档生成时已启用 v3.0 §1.2 删矿表与母星系钛兜底；旧档没有该位，读档不追溯。</summary>
+        internal const byte FlagBanTable = 0x04;
+
         /// <summary>除 magic 外的负载字节：version1 + flags1 + starCount4 + homePlanetCount4 = 10。</summary>
         private const int MarkerPayloadBytes = 14; // magic4 + 上面 10 字节
 
@@ -57,7 +64,7 @@ namespace DSPMechDawn.Features.Worldgen
 
         private const int MaxStarCount = 4096;
         private const int MaxHomePlanetCount = 64;
-        private const byte KnownFlags = FlagFixedBirthLayout | FlagRareVeinFilter;
+        private const byte KnownFlags = FlagFixedBirthLayout | FlagRareVeinFilter | FlagBanTable;
 
         // ---- 读档结果（由 GameData.Import Prefix 填充，UniverseGen.CreateGalaxy Prefix 消费）----
         /// <summary>本次读档的存档是否是「固定 6 轨」布局。</summary>
@@ -65,6 +72,9 @@ namespace DSPMechDawn.Features.Worldgen
 
         /// <summary>本次读档的存档保存时是否开启了稀有矿过滤。</summary>
         internal static bool SavedRareFilter;
+
+        /// <summary>本次读档的存档是否带 v0.16 删矿表/母星系钛兜底位（旧标记 / 0.15.0 档为 false）。</summary>
+        internal static bool SavedBanTable;
 
         internal static int SavedStarCount;
         internal static int SavedHomePlanetCount;
@@ -157,6 +167,9 @@ namespace DSPMechDawn.Features.Worldgen
                 // 只给「本 MOD 世界生成的档」打 rareFilter 位：读原版旧档再存盘时不能把它洗成本 MOD 档，
                 // 否则下次读档会在旧档上开启稀有矿过滤（违背 §16.1 旧档不回溯）。
                 bool rareFilter = RareVeinPolicy.Enabled && WorldgenFeature.ModWorldgenSaveOrigin;
+                // 只给「v0.16 新宇宙生成的档」或「已确认含删矿表位的档」打 banTable 位：
+                // 读 0.15.0 旧 MOD 档（只有 rareFilter）再存盘必须保持 bit2=0，不能把旧档升级成新档。
+                bool banTable = RareVeinPolicy.Enabled && WorldgenFeature.ModWorldgenBanOrigin;
 
                 byte flags = 0;
                 if (fixedLayout)
@@ -166,6 +179,10 @@ namespace DSPMechDawn.Features.Worldgen
                 if (rareFilter)
                 {
                     flags |= FlagRareVeinFilter;
+                }
+                if (banTable)
+                {
+                    flags |= FlagBanTable;
                 }
 
                 int starCount = galaxy.starCount;
@@ -182,8 +199,8 @@ namespace DSPMechDawn.Features.Worldgen
                 writer.Write(Fnv1a(payload, 0, payload.Length));
 
                 Plugin.Log.LogInfo(string.Format(
-                    "[Worldgen] 已写入存档标记：fixedLayout={0} rareFilter={1} starCount={2} homePlanetCount={3}（尾部 {4} 字节）。",
-                    fixedLayout ? 1 : 0, rareFilter ? 1 : 0, starCount, homePlanetCount, MarkerTotalBytes));
+                    "[Worldgen] 已写入存档标记：fixedLayout={0} rareFilter={1} banTable={2} starCount={3} homePlanetCount={4}（尾部 {5} 字节）。",
+                    fixedLayout ? 1 : 0, rareFilter ? 1 : 0, banTable ? 1 : 0, starCount, homePlanetCount, MarkerTotalBytes));
             }
             catch (Exception ex)
             {
@@ -284,11 +301,12 @@ namespace DSPMechDawn.Features.Worldgen
                     MarkerFound = true;
                     SavedFixedLayout = (flags & FlagFixedBirthLayout) != 0;
                     SavedRareFilter = (flags & FlagRareVeinFilter) != 0;
+                    SavedBanTable = (flags & FlagBanTable) != 0;
                     SavedStarCount = starCount;
                     SavedHomePlanetCount = homePlanetCount;
                     Plugin.Log.LogInfo(string.Format(
-                        "[Worldgen] 读档：检测到本 MOD 世界生成标记（fixedLayout={0} rareFilter={1} starCount={2} homePlanetCount={3}）。",
-                        SavedFixedLayout ? 1 : 0, SavedRareFilter ? 1 : 0, starCount, homePlanetCount));
+                        "[Worldgen] 读档：检测到本 MOD 世界生成标记（fixedLayout={0} rareFilter={1} banTable={2} starCount={3} homePlanetCount={4}）。",
+                        SavedFixedLayout ? 1 : 0, SavedRareFilter ? 1 : 0, SavedBanTable ? 1 : 0, starCount, homePlanetCount));
                     break;
                 }
 
@@ -387,6 +405,7 @@ namespace DSPMechDawn.Features.Worldgen
         {
             SavedFixedLayout = false;
             SavedRareFilter = false;
+            SavedBanTable = false;
             SavedStarCount = 0;
             SavedHomePlanetCount = 0;
             MarkerFound = false;

@@ -134,6 +134,23 @@ namespace DSPMechDawn.Features.MassDriver
             return "item(" + itemId + ")";
         }
 
+        /// <summary>UI 用物品显示名（按当前语言，不带内部 ID）；空/未找到时回退 #id。日志仍用 <see cref="ItemName"/>。</summary>
+        internal static string ItemDisplayName(int itemId)
+        {
+            try
+            {
+                ItemProto proto = LDB.items.Select(itemId);
+                if (proto != null && !string.IsNullOrEmpty(proto.name))
+                {
+                    return proto.name;
+                }
+            }
+            catch
+            {
+            }
+            return "#" + itemId;
+        }
+
         private static int _brakeNetItemId = -1;
 
         /// <summary>
@@ -271,13 +288,13 @@ namespace DSPMechDawn.Features.MassDriver
             get { return _workPowerMW != null ? _workPowerMW.Value : 30; }
         }
 
-        /// <summary>是否启用减速网（网）模式。关闭后每发固定消耗 20 帆。</summary>
+        /// <summary>（旧版兼容，v0.5.0+ 已不生效）是否启用减速网模式；保留配置键以兼容旧配置文件。</summary>
         internal static bool EnableBrakeNet
         {
             get { return _enableBrakeNet == null || _enableBrakeNet.Value; }
         }
 
-        /// <summary>减速网物品 ID 覆盖值；0 = 自动从 GeneratedItems 解析（45089 → 6188）。</summary>
+        /// <summary>（旧版兼容）减速网物品 ID 覆盖值；0 = 自动从 GeneratedItems 解析（45089 → 6188）。</summary>
         internal static int BrakeNetItemIdOverride
         {
             get { return _brakeNetItemIdOverride != null ? _brakeNetItemIdOverride.Value : 0; }
@@ -296,12 +313,14 @@ namespace DSPMechDawn.Features.MassDriver
                     "Features",
                     "EnableMassDriver",
                     true,
-                    "启用 2706 质量驱动器行为（发射 + 货物交付）。关闭后 2706 仅保留外观。");
+                    "启用 2706 质量驱动器：货舱攒够一个物品堆叠（ItemProto.StackSize）即直接投送到同星系目标物流站，无需太阳帆或货物减速网。关闭后 2706 仅保留外观。\n"
+                    + "Enable the 2706 Mass Driver: once the cargo hold holds one full item stack (ItemProto.StackSize), it is delivered directly to a target logistics station in the same star system, with no solar sails or brake nets needed. When disabled, the 2706 is cosmetic only.");
                 _intervalSeconds = config.Bind(
                     "Features",
                     "MassDriverIntervalSeconds",
                     MassDriverConsts.DefaultIntervalSeconds,
-                    "质量驱动器两次发射的最小间隔（秒，3-120）。");
+                    "质量驱动器两次投送之间的最小间隔（秒，3-120，默认 16）。每发投送后进入该冷却。\n"
+                    + "Minimum interval between two deliveries in seconds (3-120, default 16). Each delivery enters this cooldown.");
                 // 0.8.5：用户要求发射频率提高到每 16 秒一次；旧默认值 30 迁移为 16，
                 // 避免 BepInEx 把已写入 cfg 的旧默认 30 永久保留。
                 if (_intervalSeconds.Value == 30)
@@ -320,12 +339,14 @@ namespace DSPMechDawn.Features.MassDriver
                     "Features",
                     "MassDriverLaunchTimeoutSeconds",
                     MassDriverConsts.DefaultLaunchTimeoutSeconds,
-                    "装填 1 帆后等待原版弹射器开火的超时（秒）。超时则取消防火并退回 19 帆（1 帆视为损失）。");
+                    "（旧版兼容）发射等待超时（秒，默认 120）。v0.5.0 起改为即时直接投送，不再等待太阳帆或原版弹射器开火，本项不再参与发射判定，仅保留以兼容旧配置文件。\n"
+                    + "(Legacy compatibility) Launch wait timeout in seconds (default 120). Since v0.5.0 delivery is immediate and direct: it no longer waits for solar sails or the vanilla ejector to fire, so this value no longer affects launches and is kept only for old config files.");
                 _workPowerMW = config.Bind(
                     "Features",
                     "MassDriverWorkPowerMW",
                     30,
-                    "质量驱动器工作功率（MW），待机为其 1/30（即 30MW / 1MW，设计 §8.3）。-1 = 保持克隆自 2311 的原版功率（约 1.8MW）。");
+                    "质量驱动器工作功率（MW），待机功率为其 1/30（默认 30 MW 工作 / 1 MW 待机）。-1 = 保持克隆自 2311 的原版功率（约 1.8 MW）。\n"
+                    + "Mass Driver work power in MW; idle power is 1/30 of it (default 30 MW work / 1 MW idle). -1 = keep the vanilla power cloned from the 2311 ejector (about 1.8 MW).");
                 // 配置迁移（0.3.4）：旧默认值是 0（=保持原版 1.8MW），新设计口径是 30MW/1MW。
                 // BepInEx 会把旧 cfg 里的 0 持久化保留，导致老用户升级后仍是 1.8MW；这里把 0 迁移成 30，
                 // 需要「保持原版功率」的用户请显式改成 -1。
@@ -345,13 +366,14 @@ namespace DSPMechDawn.Features.MassDriver
                     "Features",
                     "MassDriverEnableBrakeNet",
                     true,
-                    "启用减速网模式（规格 §12.7.5 MVP）：目标星际物流塔有减速网槽位且 count>=1 时，"
-                    + "每发只消耗 1 帆 + 1 网（网从目标塔扣除），否则消耗 20 帆。");
+                    "（旧版兼容）减速网模式开关。v0.5.0 起质量驱动器改为无帆直发，不再消耗太阳帆或货物减速网，本开关不再参与发射判定，仅保留以兼容旧配置文件。\n"
+                    + "(Legacy compatibility) Brake-net mode switch. Since v0.5.0 the Mass Driver launches directly without sails and no longer consumes solar sails or brake nets; this switch no longer affects launches and is kept only for old config files.");
                 _brakeNetItemIdOverride = config.Bind(
                     "Features",
                     "MassDriverBrakeNetItemId",
                     0,
-                    "减速网物品 ID 覆盖值。0 = 自动从 Data/GeneratedItems 解析（设计中 DocId 45089 → 运行时 6188，不要硬编码）。");
+                    "（旧版兼容）货物减速网物品 ID 覆盖值。0 = 自动从 Data/GeneratedItems 解析（DocId 45089 → 运行时 6188）。v0.5.0 起仅用于查询与旧存档兼容，不再扣网。\n"
+                    + "(Legacy compatibility) Override for the brake-net item ID. 0 = resolve automatically from Data/GeneratedItems (DocId 45089). Since v0.5.0 it is only used for queries and old-save compatibility; nets are no longer consumed.");
                 Plugin.Log.LogInfo(
                     "[MassDriver] 配置: Enabled=" + Enabled
                     + " Interval=" + (_intervalSeconds != null ? _intervalSeconds.Value : MassDriverConsts.DefaultIntervalSeconds) + "s"

@@ -61,6 +61,25 @@ namespace DSPMechDawn.Features.ElementFurnace
 
         internal const int TicksPerSecond = 60;
 
+        // ────────────────────────────〔v3.0 §2.6〕功耗 ────────────────────────────
+
+        /// <summary>
+        /// 2713 工作功耗（J/tick）。换算：90000 × 60 / 1e6 = 5.4 MW。
+        /// 方案 §2.6 给定区间为工作 4.8–6.0 MW（workEnergyPerTick = 80000–100000），本轮在区间内
+        /// **明确取 5.4 MW（90000/tick）**（区间中值附近）；待机 240 kW = 4000/tick。
+        /// 只写入 2713 自己的深克隆 PrefabDesc（DSPCore CloneBuilding），不改克隆源 2315 位面熔炉。
+        /// </summary>
+        internal const long WorkEnergyPerTick = 90000L;
+
+        /// <summary>2713 待机功耗（J/tick）：4000 × 60 / 1e6 = 240 kW（方案 §2.6）。</summary>
+        internal const long IdleEnergyPerTick = 4000L;
+
+        /// <summary>2713 工作功率（MW）= workEnergyPerTick × 60 / 1e6 = 5.4（日志/诊断用）。</summary>
+        internal const double WorkPowerMw = WorkEnergyPerTick * 60.0 / 1000000.0;
+
+        /// <summary>2713 待机功率（kW）= idleEnergyPerTick × 60 / 1e3 = 240（日志/诊断用）。</summary>
+        internal const double IdlePowerKw = IdleEnergyPerTick * 60.0 / 1000.0;
+
         /// <summary>UIRecipePicker 的页号（GridIndex/1000）最大值；配方页只有 1/2 两页。</summary>
         internal const int MaxRecipePage = 2;
 
