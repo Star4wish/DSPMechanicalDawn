@@ -1,0 +1,13 @@
+obj/Release/PluginInfo.cs
+obj/Release/DSP-MechDawn.GeneratedMSBuildEditorConfig.editorconfig
+obj/Release/DSP-MechDawn.dll
+obj/Release/DSP-MechDawn.csproj.FileListAbsolute.txt
+obj/Release/DSP-MechDawn.csproj.CoreCompileInputs.cache
+obj/Release/DSP-MechDawn.csproj.AssemblyReference.cache
+obj/Release/DSP-MechDawn.assets.cache
+obj/Release/DSP-MechDawn.AssemblyInfoInputs.cache
+obj/Release/DSP-MechDawn.AssemblyInfo.cs
+obj/project.nuget.cache
+obj/project.assets.json
+obj/DSP-MechDawn.csproj.nuget.g.props
+obj/DSP-MechDawn.csproj.nuget.dgspec.json
