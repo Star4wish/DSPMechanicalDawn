@@ -4,11 +4,13 @@ using UnityEngine;
 namespace DSPMechDawn.Features.MassDriver
 {
     /// <summary>
-    /// 〔0.8.5〕科技树调整：
-    ///   · 1979 质量驱动：前置行星物流系统 1604；研发材料 = 蓝/红/黄矩阵各 600（6001/6002/6003），216K 哈希（数据层同步）。
+    /// 〔WP2〕科技树调整：
+    ///   · 1979 质量驱动：前置行星物流系统 1604；研发材料 = 蓝/红/黄矩阵各 600（6001/6002/6003），
+    ///     216K 哈希；S3 位置 (53,21)。
     ///   · 1605 星际物流系统：前置质量驱动 1979 + 高强度钛合金 1414；
-    ///     研发材料 = 蓝/红/黄/紫/绿矩阵各 2000（6001–6005），360K 哈希。
-    /// 数据层无法直接改原版科技 1605，因此 LDB 就绪后在这里覆盖。
+    ///     研发材料 = 蓝/红/黄/橙/紫/绿矩阵各 2000（6001/6002/6003/6011/6004/6005），
+    ///     360K 哈希；S6 位置 (105,21)。
+    /// 数据层无法直接改原版科技 1605/1979，因此 LDB 就绪后在这里覆盖。
     ///
     /// 〔0.14.1〕修复「改了 Items/ItemPoints 但浮窗不更新」：
     ///   UITechTip / UITechNode 的消耗格读的是 TechProto.itemArray（ItemProto[]，由 Preload2 从 Items 构建的缓存），
@@ -37,16 +39,17 @@ namespace DSPMechDawn.Features.MassDriver
                 else
                 {
                     ils.PreTechs = new int[] { 1979, 1414 };
-                    ils.Items = new int[] { 6001, 6002, 6003, 6004, 6005 };
-                    ils.ItemPoints = new int[] { 20, 20, 20, 20, 20 };
+                    ils.Items = new int[] { 6001, 6002, 6003, 6011, 6004, 6005 };
+                    ils.ItemPoints = new int[] { 20, 20, 20, 20, 20, 20 };
                     ils.HashNeeded = 360000L;
+                    ils.Position = new Vector2(105f, 21f);
                     // 〔0.14.1〕科技描述/完成文案改由本 MOD 的本地化键提供（GeneratedText 注册）。
                     ils.Desc = "MechDawn_Tech_1605_Desc";
                     ils.Conclusion = "MechDawn_Tech_1605_Conclusion";
                     // 重建 itemArray / preTechArray / postTechArray / unlockRecipeArray / unlockNeedItemArray。
                     ils.Preload2();
                     ils.RefreshTranslation();
-                    Plugin.Log.LogInfo("[MassDriver] 科技 1605 星际物流系统：前置=1979/1414，消耗 蓝/红/黄/紫/绿 各 2000，360K 哈希。");
+                    Plugin.Log.LogInfo("[MassDriver] 科技 1605 星际物流系统：前置=1979/1414，消耗 蓝/红/黄/橙/紫/绿 各 2000，360K 哈希，位置=(105,21)。");
                 }
                 TechProto md = LDB.techs.Select(1979);
                 if (md == null)
@@ -59,10 +62,13 @@ namespace DSPMechDawn.Features.MassDriver
                     md.Items = new int[] { 6001, 6002, 6003 };
                     md.ItemPoints = new int[] { 10, 10, 10 };
                     md.HashNeeded = 216000L;
+                    md.Position = new Vector2(53f, 21f);
                     md.Preload2();
                     md.RefreshTranslation();
-                    Plugin.Log.LogInfo("[MassDriver] 科技 1979 质量驱动：前置=1604，消耗 蓝/红/黄 各 600，216K 哈希。");
+                    Plugin.Log.LogInfo("[MassDriver] 科技 1979 质量驱动：前置=1604，消耗 蓝/红/黄 各 600，216K 哈希，位置=(53,21)。");
                 }
+                // 全部科技字段调整后，统一由缓存同步重建 postTechArray / unlockRecipeArray。
+                TechCacheSync.NormalizeAfterLoad();
             }
             catch (Exception ex)
             {

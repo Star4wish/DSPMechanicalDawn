@@ -396,7 +396,7 @@ namespace DSPMechDawn.Features.Editor
                             continue;
                         }
                         int id = it.ID;
-                        bool isMod = (id >= 6100 && id <= 6199) || (id >= 2701 && id <= 2713);
+                        bool isMod = (id >= 6100 && id <= 6199) || (id >= 2705 && id <= 2713);
                         if (!isMod)
                         {
                             continue;
@@ -666,7 +666,7 @@ namespace DSPMechDawn.Features.Editor
 
         internal static bool IsModItem(int id)
         {
-            return (id >= 6100 && id <= 6199) || (id >= 2701 && id <= 2714);
+            return (id >= 6100 && id <= 6199) || (id >= 2705 && id <= 2714);
         }
 
         internal static bool IsModRecipe(int id)

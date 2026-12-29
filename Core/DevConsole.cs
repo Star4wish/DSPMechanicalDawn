@@ -331,7 +331,7 @@ namespace DSPMechDawn
             output.AppendLine(string.Format(
                 "[图标] 统计：物品 {0} / 科技 {1} / 配方 {2} / 缺图 {3}",
                 CustomIcons.AppliedItems, CustomIcons.AppliedTechs, CustomIcons.AppliedRecipes, CustomIcons.MissingFiles));
-            int[] itemSamples = new int[] { 6100, 6104, 6107, 6189, 2701, 2710, 1011 };
+            int[] itemSamples = new int[] { 6100, 6104, 6107, 6189, 2705, 2710, 1011 };
             foreach (int id in itemSamples)
             {
                 ItemProto item = LDB.items.Select(id);
@@ -1018,7 +1018,7 @@ namespace DSPMechDawn
                 output.AppendLine(string.Format("  {0}（{1}）type={2} 配方={3} 可显示={4}",
                     def.Id, item.name, type, total, visible));
             }
-            output.AppendLine("  说明〔0.4.0〕：2701–2704 已删除（仅保留 BuildIndex=0 旧档兼容壳，type 应为 0）；2705→21 物质重组炉；2713→20 元素熔炉；配方已并入原版制造台(4)/熔炉(1)/化工厂(2)");
+            output.AppendLine("  说明：2705→21 物质重组炉；2713→20 元素熔炉；配方已并入原版制造台(4)/熔炉(1)/化工厂(2)");
         }
 
         /// <summary>建造菜单分类/槽位自检：分类名、占用槽位、空闲槽、BuildBarTool 第二行伪位、本 MOD 建筑 BuildIndex。</summary>
@@ -1789,8 +1789,8 @@ namespace DSPMechDawn
                     id, proto.Name, proto.name, proto.IsFluid, proto.StackSize, proto.Type, proto.GridIndex, proto.IconPath));
             }
             sb.AppendLine();
-            sb.AppendLine("[建筑 2701-2713]");
-            foreach (int id in new int[] { 2701, 2702, 2703, 2704, 2705, 2706, 2710, 2711, 2713 })
+            sb.AppendLine("[建筑 2705-2715]");
+            foreach (int id in new int[] { 2705, 2706, 2710, 2711, 2713, 2714, 2715 })
             {
                 ItemProto proto = LDB.items.Select(id);
                 if (proto == null)

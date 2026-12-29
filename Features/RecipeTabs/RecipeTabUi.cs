@@ -10,19 +10,20 @@ using UnityEngine;
 namespace DSPMechDawn.Features.RecipeTabs
 {
     /// <summary>
-    /// 合成/配方窗口 `UIReplicatorWindow` 的 4 页签（0.5.0，用户第 3 轮 #4）：
-    /// 物品（制造台配方，排除建筑）/ 建筑（只留建筑）/ 熔炼（Type 1+20）/ 化工（Type 2/3/5/8）。
+    /// 合成窗口 `UIReplicatorWindow` 的 4 页签布局：
+    /// 原版「物品」(typeButton1, slot 1) / 原版「建筑」(typeButton2, slot 2) +
+    /// DSPCore 自定义「熔炼」(mechdawn.recipe.smelt) /「化工」(mechdawn.recipe.chemical)。
     ///
     /// 引擎事实（GameFull.cs:521435，反编译行号见 NOTES.md）：
     /// - `_OnCreate` 里只有 `typeButton1`/`typeButton2` 两个 SerializeField 按钮（:521483-521487），data 写死 1/2；
-    /// - `RefreshRecipeIcons` 按 `GridIndex/1000 == currentType` 落格（:522228-522235）—— 页签内容完全由数据格决定，
-    ///   无法表达「物品/建筑/熔炼/化工」这种按配方类型 + 产物性质的分页。
+    /// - `RefreshRecipeIcons` 按 `GridIndex/1000 == currentType` 落格（:522228-522235）—— 页签内容完全由数据格决定。
     ///
     /// 因此本类**全量接管** `RefreshRecipeIcons`（前缀返回 false，不清引擎的格）：
-    /// 1. 克隆 `typeButton2` 两次，新增第 3/4 个页签「熔炼」「化工」（data=3/4；原 1/2 保留为「物品」「建筑」）；
-    /// 2. 页 1/2 交回原版；页 3/4 按 GridIndex 的 page/row/col 精确铺 112 格（不排序、不重排）；
+    /// 1. 原版 typeButton1/typeButton2 继续承担「物品」「建筑」两页（原版 + MOD 混合配方），
+    ///    本类不改写它们的 interactable；熔炼/化工按钮由 DSPCore.TabRuntime 创建，这里只查找引用并控制显隐/高亮；
+    /// 2. 四个页签都按 GridIndex 的 page/row/col 精确铺 112 格（不排序、不重排）；
     ///    超过 112 时页内分页（`_subPage` 记忆每页签当前页，翻页按钮见同目录 PageBar，或由 `uipage` 命令驱动）；
-    /// 3. `OnTypeButtonClick` 后置修正 4 个按钮的高亮/可交互；
+    /// 3. `OnTypeButtonClick` 后置只同步两个自定义按钮的高亮；
     /// 4. `SetSelectedRecipe` 前缀：点击「配方里的物品」跳转到该配方时，按我们自己的页/槽映射定位
     ///    （原版按 GridIndex 千位切页，对类型分页必然失败 —— 第 2 轮 issue 4 的同类问题）。
     /// </summary>
@@ -71,7 +72,6 @@ namespace DSPMechDawn.Features.RecipeTabs
                 if (_window != null && TabInjected)
                 {
                     DspCoreTabPolicy.ShowOnly(_window,
-                        RecipeTabsFeature.TabIdRecipeItems, RecipeTabsFeature.TabIdRecipeBuildings,
                         RecipeTabsFeature.TabIdSmelt, RecipeTabsFeature.TabIdChemical);
                 }
             }
@@ -105,16 +105,16 @@ namespace DSPMechDawn.Features.RecipeTabs
                     WarnMissing("[RecipeTabs] DSPCore TabRegistry 尚未注册页签，跳过合成器原生页签绑定。");
                     return;
                 }
-                // DSPCore 0.3.0 TabRuntime 已在本窗口 _OnCreate 后置创建了 dspcore-tab-<id> 按钮；
-                // 这里只取得 DSPCore 创建的按钮引用用于刷新/选中，绝不自行克隆按钮。
-                _tabItems = DspCoreTabPolicy.Find(win, RecipeTabsFeature.TabIdRecipeItems);
-                _tabBuildings = DspCoreTabPolicy.Find(win, RecipeTabsFeature.TabIdRecipeBuildings);
+                // 物品/建筑使用引擎原生的 typeButton1/typeButton2（data=1/2）；
+                // 熔炼/化工由 DSPCore TabRuntime 在 _OnCreate 后置创建 dspcore-tab-<id> 按钮，这里只取引用。
+                _tabItems = win.typeButton1;
+                _tabBuildings = win.typeButton2;
                 _tabSmelt = DspCoreTabPolicy.Find(win, RecipeTabsFeature.TabIdSmelt);
                 _tabChemical = DspCoreTabPolicy.Find(win, RecipeTabsFeature.TabIdChemical);
                 if (!TabInjected)
                 {
-                    WarnMissing("[RecipeTabs] 未找到 DSPCore 创建的合成器页签按钮（TabSlot=" + RecipeTabsFeature.RecipeItemsTab.Value + "/" + RecipeTabsFeature.RecipeBuildingsTab.Value
-                        + "/" + RecipeTabsFeature.SmeltTab.Value + "/" + RecipeTabsFeature.ChemicalTab.Value
+                    WarnMissing("[RecipeTabs] 未找到合成器页签按钮（原版 typeButton1/typeButton2 缺失，或 DSPCore 自定义页签 TabSlot="
+                        + RecipeTabsFeature.SmeltTab.Value + "/" + RecipeTabsFeature.ChemicalTab.Value
                         + "；按钮=" + DspCoreTabPolicy.DumpButtons(win) + "）。请确认 DSPCore 0.3.0 已加载。");
                     return;
                 }
@@ -125,9 +125,7 @@ namespace DSPMechDawn.Features.RecipeTabs
                     _subPage[i] = 1;
                 }
                 Plugin.Log.LogInfo(string.Format(
-                    "[RecipeTabs] 已绑定 4 个 DSPCore RegisterTab 返回的 TabSlot：{0}=slot {1} / {2}=slot {3} / {4}=slot {5} / {6}=slot {7}；物品筛选器专用 {8}=slot {9} 在合成器隐藏。按钮={10}",
-                    RecipeTabsFeature.TabIdRecipeItems, RecipeTabsFeature.RecipeItemsTab.Value,
-                    RecipeTabsFeature.TabIdRecipeBuildings, RecipeTabsFeature.RecipeBuildingsTab.Value,
+                    "[RecipeTabs] 已绑定合成器 4 页签：原版[物品]=typeButton1 / 原版[建筑]=typeButton2 / {0}=slot {1}（熔炼） / {2}=slot {3}（化工）；物品筛选器专用 {4}=slot {5} 在合成器隐藏。按钮={6}",
                     RecipeTabsFeature.TabIdSmelt, RecipeTabsFeature.SmeltTab.Value,
                     RecipeTabsFeature.TabIdChemical, RecipeTabsFeature.ChemicalTab.Value,
                     RecipeTabsFeature.TabIdItemPicker, RecipeTabsFeature.ItemPickerTab.Value,
@@ -174,8 +172,8 @@ namespace DSPMechDawn.Features.RecipeTabs
 
         private static void ShowOwnRecipeTabs(UIReplicatorWindow win)
         {
+            // 只保留本 MOD 的两个自定义页签；原版 typeButton1/typeButton2 不归 DspCoreTabPolicy 管。
             DspCoreTabPolicy.ShowOnly(win,
-                RecipeTabsFeature.TabIdRecipeItems, RecipeTabsFeature.TabIdRecipeBuildings,
                 RecipeTabsFeature.TabIdSmelt, RecipeTabsFeature.TabIdChemical);
         }
 
@@ -498,25 +496,19 @@ namespace DSPMechDawn.Features.RecipeTabs
             {
                 return;
             }
-            // 原版两个按钮属于引擎原生页，不参与本 MOD 自定义页高亮；DSPCore.TabRuntime 负责全局绑定。
-            ApplyButtonState(_tabItems, ToRuntimeType(PageItems), runtimeType);
-            ApplyButtonState(_tabBuildings, ToRuntimeType(PageBuildings), runtimeType);
-            ApplyButtonState(_tabSmelt, ToRuntimeType(PageSmelt), runtimeType);
-            ApplyButtonState(_tabChemical, ToRuntimeType(PageChemical), runtimeType);
+            // 原版 typeButton1/typeButton2 的高亮与 interactable 由引擎 OnTypeButtonClick 自行维护，
+            // 这里不再触碰（避免与 DSPCore/原版状态冲突）；只同步两个自定义页签的高亮。
+            HighlightOwnTab(_tabSmelt, RecipeTabsFeature.SmeltTab.Value, runtimeType);
+            HighlightOwnTab(_tabChemical, RecipeTabsFeature.ChemicalTab.Value, runtimeType);
         }
 
-        private static void ApplyButtonState(UIButton button, int runtimeSlot, int currentRuntimeType)
+        private static void HighlightOwnTab(UIButton button, int runtimeSlot, int currentRuntimeType)
         {
-            if (button == null)
+            if (button == null || runtimeSlot <= 0)
             {
                 return;
             }
-            bool selected = runtimeSlot == currentRuntimeType;
-            button.highlighted = selected;
-            if (button.button != null)
-            {
-                button.button.interactable = !selected;
-            }
+            button.highlighted = runtimeSlot == currentRuntimeType;
         }
 
         // ==================================================================

@@ -1,0 +1,243 @@
+using System;
+using UnityEngine;
+
+namespace DSPMechDawn
+{
+    /// <summary>
+    /// WP2 科技树整体配平（全部 109 项原版第 0 页科技 + 分子装配枢纽 1993 位置）。
+    ///
+    /// 本类只做两件事：
+    ///   1. 对表 B 的 109 项原版科技写入精确 Position；
+    ///   2. 对表 B 标 *CHANGED* 的 18 项同步覆盖 PreTechs / HashNeeded / Items / ItemPoints，
+    ///      并调用 Preload2() / RefreshTranslation() 刷新科技自身缓存。
+    ///
+    /// 阶段垂直隔断：S1 X=5..25、S2 33..45、S3 53..65、S4 73..77、S5 85..97、
+    /// S6 105..117、S7 125..129；隔断列 29/49/69/81/101/121 不放置科技。
+    /// 1993 由 DSP-MolecularHub 注册，本类仅在它存在时把位置固定到 (125,-4)，不碰其研究字段。
+    /// </summary>
+    internal static class TechTreeRebalance
+    {
+        private const string Tag = "[科技配平]";
+        private const int MolecularHubTechId = 1993;
+
+        private struct Row
+        {
+            public int Id;
+            public float X;
+            public float Y;
+            public bool Changed;
+            public long HashNeeded;
+            public int[] Pre;
+            public int[] Items;
+            public int[] ItemPoints;
+        }
+
+        private static Row R(int id, float x, float y)
+        {
+            Row row = new Row();
+            row.Id = id;
+            row.X = x;
+            row.Y = y;
+            return row;
+        }
+
+        private static Row C(int id, float x, float y, long hashNeeded, int[] pre, int[] items, int[] itemPoints)
+        {
+            Row row = new Row();
+            row.Id = id;
+            row.X = x;
+            row.Y = y;
+            row.Changed = true;
+            row.HashNeeded = hashNeeded;
+            row.Pre = pre;
+            row.Items = items;
+            row.ItemPoints = itemPoints;
+            return row;
+        }
+
+        private static readonly Row[] Rows = new Row[]
+        {
+            // S1 蓝糖区（含 T0 手搓）X = 5..25
+            R(1, 5f, 1f),
+            R(1001, 9f, 1f),
+            R(1002, 13f, 1f),
+            R(1101, 13f, -27f),
+            R(1102, 17f, -27f),
+            R(1105, 17f, -31f),
+            R(1111, 21f, -31f),
+            R(1120, 13f, -23f),
+            R(1121, 21f, -23f),
+            R(1131, 25f, -19f),
+            R(1151, 21f, -11f),
+            R(1201, 13f, -3f),
+            R(1302, 21f, -7f),
+            R(1311, 17f, -7f),
+            R(1401, 13f, 5f),
+            R(1402, 17f, 5f),
+            R(1411, 17f, 13f),
+            R(1412, 17f, -15f),
+            R(1415, 21f, 9f),
+            R(1501, 21f, 1f),
+            R(1601, 13f, 21f),
+            R(1602, 17f, 21f),
+            R(1701, 13f, -35f),
+            R(1801, 13f, -47f),
+            R(1802, 17f, 9f),
+            R(1805, 13f, -43f),
+            R(1806, 17f, -47f),
+            R(1819, 21f, -59f),
+            R(1826, 17f, -59f),
+
+            // S2 红糖区 X = 33..45
+            R(1103, 33f, -27f),
+            R(1104, 37f, -27f),
+            R(1112, 33f, -31f),
+            R(1113, 37f, -31f),
+            R(1122, 33f, -23f),
+            R(1123, 37f, -23f),
+            R(1124, 41f, -23f),
+            R(1134, 33f, -15f),
+            R(1152, 33f, -11f),
+            R(1202, 33f, -3f),
+            R(1403, 33f, 5f),
+            R(1413, 33f, 13f),
+            C(1502, 37f, 1f, 36000L, new int[] { 1984 }, new int[] { 6001, 6002 }, new int[] { 20, 20 }),
+            R(1503, 41f, 1f),
+            R(1511, 37f, 9f),
+            R(1513, 41f, 5f),
+            R(1603, 33f, 21f),
+            R(1604, 37f, 21f),
+            R(1608, 33f, 17f),
+            R(1702, 33f, -35f),
+            R(1703, 37f, -35f),
+            R(1711, 37f, -39f),
+            R(1807, 33f, -47f),
+            R(1808, 33f, -43f),
+            R(1810, 33f, -51f),
+            R(1812, 33f, -55f),
+            R(1820, 33f, -59f),
+
+            // S3 黄糖区 X = 53..65
+            C(1114, 53f, -31f, 288000L, new int[] { 1113 }, new int[] { 6001, 6002, 6003 }, new int[] { 20, 20, 20 }),
+            R(1132, 53f, -19f),
+            R(1133, 57f, -15f),
+            R(1414, 53f, 13f),
+            R(1416, 53f, -15f),
+            C(1504, 53f, 1f, 108000L, new int[] { 1503 }, new int[] { 6001, 6002, 6003 }, new int[] { 20, 20, 20 }),
+            R(1512, 57f, 9f),
+            R(1521, 53f, 5f),
+            R(1607, 53f, 17f),
+            R(1712, 53f, -39f),
+            C(1803, 53f, -27f, 72000L, new int[] { 1123 }, new int[] { 6001, 6002, 6003 }, new int[] { 20, 20, 20 }),
+            C(1809, 53f, -47f, 180000L, new int[] { 1807 }, new int[] { 6001, 6002, 6003 }, new int[] { 12, 12, 12 }),
+            R(1813, 53f, -55f),
+            C(1814, 53f, -43f, 144000L, new int[] { 1807 }, new int[] { 6001, 6002, 6003 }, new int[] { 10, 10, 10 }),
+            R(1821, 53f, -63f),
+
+            // S4 橙糖区 X = 73..77
+            C(1125, 73f, -23f, 240000L, new int[] { 1124, 1989 }, new int[] { 6001, 6002, 6003, 6011 }, new int[] { 12, 12, 12, 12 }),
+            C(1126, 73f, -19f, 240000L, new int[] { 1132, 1989 }, new int[] { 6001, 6002, 6003, 6011 }, new int[] { 12, 12, 12, 12 }),
+            C(1142, 73f, -31f, 240000L, new int[] { 1124, 1989 }, new int[] { 6001, 6002, 6003, 6011 }, new int[] { 12, 12, 12, 12 }),
+            C(1143, 77f, -31f, 300000L, new int[] { 1142 }, new int[] { 6001, 6002, 6003, 6011 }, new int[] { 12, 12, 12, 12 }),
+            C(1153, 73f, -11f, 360000L, new int[] { 1152, 1132, 1989 }, new int[] { 6001, 6002, 6003, 6011 }, new int[] { 8, 8, 8, 8 }),
+            C(1312, 77f, -7f, 288000L, new int[] { 1302, 1133, 1930 }, new int[] { 6001, 6002, 6003, 6011 }, new int[] { 10, 10, 10, 10 }),
+            C(1815, 73f, -43f, 240000L, new int[] { 1814, 1989 }, new int[] { 6001, 6002, 6003, 6011 }, new int[] { 12, 12, 12, 12 }),
+            C(1824, 73f, -51f, 216000L, new int[] { 1810, 1989 }, new int[] { 6001, 6002, 6003, 6011 }, new int[] { 10, 10, 10, 10 }),
+
+            // S5 紫糖区（含黑雾 3）X = 85..97
+            R(1141, 85f, -23f),
+            R(1203, 93f, -3f),
+            R(1303, 89f, -19f),
+            R(1305, 93f, -31f),
+            R(1417, 89f, -23f),
+            R(1522, 85f, 5f),
+            C(1704, 85f, -35f, 360000L, new int[] { 1143, 1703 }, new int[] { 6001, 6002, 6003, 6011, 6004 }, new int[] { 12, 12, 12, 12, 12 }),
+            C(1705, 93f, -35f, 576000L, new int[] { 1303, 1704, 1942 }, new int[] { 6001, 6002, 6003, 6011, 6004 }, new int[] { 10, 10, 10, 10, 10 }),
+            R(1804, 85f, -27f),
+            R(1811, 85f, -47f),
+            R(1816, 85f, -43f),
+            R(1822, 85f, -59f),
+            R(1901, 85f, -7f),
+            R(1902, 97f, -7f),
+            R(1903, 93f, -23f),
+
+            // S6 绿糖区（含黑雾 2）X = 105..117
+            R(1144, 117f, -3f),
+            R(1145, 113f, -3f),
+            R(1304, 105f, -19f),
+            R(1505, 105f, 1f),
+            R(1506, 109f, 1f),
+            R(1507, 113f, 1f),
+            R(1509, 109f, -3f),
+            R(1523, 105f, 5f),
+            C(1605, 105f, 21f, 360000L, new int[] { 1979, 1414 }, new int[] { 6001, 6002, 6003, 6011, 6004, 6005 }, new int[] { 20, 20, 20, 20, 20, 20 }),
+            C(1606, 109f, 13f, 432000L, new int[] { 1605, 1512 }, new int[] { 6001, 6002, 6003, 6011, 6004, 6005 }, new int[] { 10, 10, 10, 10, 10, 10 }),
+            R(1817, 105f, -43f),
+            R(1818, 117f, -47f),
+            R(1823, 105f, -63f),
+            R(1904, 117f, -7f),
+
+            // S7 白糖与终局 X = 125..129
+            R(1508, 125f, 1f),
+        };
+
+        /// <summary>
+        /// 应用全部位置与 CHANGED 字段；可重复调用（幂等）。
+        /// 调用方在其后统一执行 TechCacheSync.NormalizeAfterLoad() 重建 postTechArray / unlockRecipeArray。
+        /// </summary>
+        internal static void Apply()
+        {
+            if (LDB.techs == null || LDB.techs.dataArray == null)
+            {
+                return;
+            }
+
+            int positioned = 0;
+            int changed = 0;
+            int missing = 0;
+            for (int i = 0; i < Rows.Length; i++)
+            {
+                Row row = Rows[i];
+                TechProto tech = LDB.techs.Select(row.Id);
+                if (tech == null)
+                {
+                    missing++;
+                    Plugin.Log.LogWarning(string.Format("{0} 找不到原版科技 {1}，跳过其位置/字段覆盖。", Tag, row.Id));
+                    continue;
+                }
+
+                tech.Position = new Vector2(row.X, row.Y);
+                positioned++;
+
+                if (!row.Changed)
+                {
+                    continue;
+                }
+
+                tech.PreTechs = Clone(row.Pre);
+                tech.Items = Clone(row.Items);
+                tech.ItemPoints = Clone(row.ItemPoints);
+                tech.HashNeeded = row.HashNeeded;
+                tech.Preload2();
+                tech.RefreshTranslation();
+                changed++;
+            }
+
+            // 1993 由 DSP-MolecularHub 注册：只在存在时固定位置，不触碰该科技的研究字段。
+            TechProto hub = LDB.techs.Select(MolecularHubTechId);
+            if (hub != null)
+            {
+                hub.Position = new Vector2(125f, -4f);
+            }
+
+            Plugin.Log.LogInfo(string.Format(
+                "{0} 已应用：原版科技定位 {1}/{2}，*CHANGED* 字段覆盖 {3} 项，缺失 {4} 项；1993 分子装配枢纽位置={5}。",
+                Tag, positioned, Rows.Length, changed, missing, hub != null ? "(125,-4)" : "未安装"));
+        }
+
+        private static int[] Clone(int[] source)
+        {
+            return source == null ? new int[0] : (int[])source.Clone();
+        }
+    }
+}

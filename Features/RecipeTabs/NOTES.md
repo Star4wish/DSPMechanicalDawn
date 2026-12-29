@@ -159,3 +159,13 @@
   并且显式排除载具 ID 段 `5001–5003 / 5101–5112 / 5201–5206`。
 - 加载时日志打印「#5 建筑判定修正：旧判据产物 X → 新判据 Y；移出建筑页 Z 个」+ 每个移出物品的
   `IsEntity/CanBuild/BuildIndex/hasBuildCollider`，可直接作为修正前后差异表证据。
+
+---
+
+# 0.17.0 增补（WP4）：4 页签收敛、过滤器同步与缓存保护
+
+- **4 页签收敛**：合成器最终为 `[物品]` / `[建筑]` / `[熔炼]` / `[化工]`。物品/建筑配方页回归原版 `TabSlot.Vanilla(1)` / `TabSlot.Vanilla(2)`，原版 `typeButton1/typeButton2` 不再被本 MOD 改写（`DspCoreTabPolicy` 只在对应窗口保留/隐藏 DSPCore 自定义按钮）；`[熔炼]` / `[化工]` 由 DSPCore 自定义页签承载。
+- **仅 3 次 `Mod.RegisterTab`**：`mechdawn.recipe.smelt`、`mechdawn.recipe.chemical`、`mechdawn.item-picker.items`；原 `mechdawn.recipe.items` / `mechdawn.recipe.buildings` 已取消。
+- **过滤器 1:1 同步**：物品选择器 `[建筑]` 页 71 条 = 63 原版 + 7 MOD 建筑 + 6007；`[机械黎明]` 页 81 种材料。`IsModItem` 修复为 `id == 6011 || (id >= 6100 && id <= 6299)`，补回 `6011` 与 `6201–6210`。
+- **缓存保护**：`GridLayoutAllocator.VerifyAndEnforceAfterLoad()` 在 PostLoad 末尾复核并恢复被旧缓存（如 `LDBTool.CustomGridIndex.cfg`）改写的 GridIndex，并保护 6007/163 的 2410 格；进游戏前仍需清理旧缓存（说明见 0.17.0 基线 §6）。
+- 以上口径取代本文 0.5.0–0.6.0 中「物品/建筑为自定义页签」「克隆并改写 typeButton1/2」的描述；旧文保留作历史记录。

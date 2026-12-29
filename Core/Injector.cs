@@ -369,12 +369,7 @@ namespace DSPMechDawn
                     Plugin.Log.LogError(string.Format("{0} 注册建筑 {1} 失败：{2}", Tag, def.Id, ex));
                 }
             }
-            int shells = 0;
-            foreach (ItemDef def in GeneratedItems.Buildings)
-            {
-                if (def.LegacyShell) shells++;
-            }
-            Plugin.Log.LogInfo(string.Format("{0} 建筑注册完成：{1}/{2}（DSPCore CloneBuilding 深克隆模型；2715 共享原版模型 72；旧档兼容壳 {3} 个）", Tag, ok, GeneratedItems.Buildings.Length, shells));
+            Plugin.Log.LogInfo(string.Format("{0} 建筑注册完成：{1}/{2}（DSPCore CloneBuilding 深克隆模型；2715 共享原版模型 72）", Tag, ok, GeneratedItems.Buildings.Length));
         }
 
         private static void RegisterRecipes(ProtoPhaseContext ctx)
@@ -521,6 +516,12 @@ namespace DSPMechDawn
             try { ReportCounts(); }
             catch (Exception ex) { Plugin.Log.LogWarning(Tag + " 统计输出失败：" + ex.Message); }
 
+            // WP2：全部科技树位置与 *CHANGED* 字段在此最终落定；随后统一重建科技派生缓存。
+            try { TechTreeRebalance.Apply(); }
+            catch (Exception ex) { Plugin.Log.LogError(Tag + " 科技树配平失败：" + ex); }
+            try { TechCacheSync.NormalizeAfterLoad(); }
+            catch (Exception ex) { Plugin.Log.LogWarning(Tag + " DataFinalFixes 科技缓存重建失败：" + ex.Message); }
+
             finalFixesApplied = true;
             Plugin.Log.LogInfo(Tag + " DSPCore DataFinalFixes 完成；随后由 DSPCore 重建派生缓存，再进入 DataPostLoad 执行依赖 prefabDesc 的玩法收尾。");
         }
@@ -537,6 +538,12 @@ namespace DSPMechDawn
             try { ApplyBuildingRecipeTypes(); }
             catch (Exception ex) { Plugin.Log.LogError(Tag + " 写入建筑配方类型失败：" + ex); }
             FeatureRegistry.OnLoadingFinished();
+            // WP2：FeatureRegistry 内的 MassDriverTechPatch / 其它特性可能再次改写科技字段；
+            // 这里再跑一次 TechTreeRebalance（含 CHANGED 项的 Preload2/RefreshTranslation）并重建派生缓存。
+            try { TechTreeRebalance.Apply(); }
+            catch (Exception ex) { Plugin.Log.LogError(Tag + " 科技树配平二次确认失败：" + ex); }
+            try { TechCacheSync.NormalizeAfterLoad(); }
+            catch (Exception ex) { Plugin.Log.LogWarning(Tag + " PostLoad 科技缓存二次重建失败：" + ex.Message); }
             try
             {
                 RepairModItemMaincraft(true);
@@ -555,8 +562,9 @@ namespace DSPMechDawn
             {
                 Plugin.Log.LogError(Tag + " 自定义图标落地失败：" + ex);
             }
-            try { TechCacheSync.NormalizeAfterLoad(); }
-            catch (Exception ex) { Plugin.Log.LogWarning(Tag + " PostLoad 科技缓存核对失败：" + ex.Message); }
+            // WP4：PostLoad 末尾复核最终落格；若被外部旧缓存（如 LDBTool.CustomGridIndex.cfg）改写，立即恢复并统计。
+            try { GridLayoutAllocator.VerifyAndEnforceAfterLoad(); }
+            catch (Exception ex) { Plugin.Log.LogError(Tag + " PostLoad GridIndex 缓存保护失败：" + ex); }
             postLoadApplied = true;
             Plugin.Log.LogInfo(Tag + " DSPCore DataPostLoad 完成：特性收尾、科技关系、图标与 maincraft 已全部落地。");
             try { DevAutoLoad.Arm(); }
@@ -736,7 +744,7 @@ namespace DSPMechDawn
                 }
             }
             ItemProto p2705 = LDB.items.Select(2705);
-            Plugin.Log.LogInfo(string.Format("{0} 建筑配方类型（DSPCore 重建后）：2705={1}（2701–2704 兼容壳不分配；2713 由元素熔炉特性接管）", Tag, p2705 != null && p2705.prefabDesc != null ? p2705.prefabDesc.assemblerRecipeType.ToString() : "missing"));
+            Plugin.Log.LogInfo(string.Format("{0} 建筑配方类型（DSPCore 重建后）：2705={1}（2713 由元素熔炉特性接管）", Tag, p2705 != null && p2705.prefabDesc != null ? p2705.prefabDesc.assemblerRecipeType.ToString() : "missing"));
         }
 
         private static void DisableVanillaRecipes()
@@ -1073,18 +1081,10 @@ namespace DSPMechDawn
             foreach (RecipeDef def in GeneratedRecipes.NewRecipes) if (LDB.recipes.Select(def.Id) == null) missingRecipes++;
             int missingTechs = 0;
             foreach (TechDef def in GeneratedTechs.All) if (LDB.techs.Select(def.Id) == null) missingTechs++;
-            int shells = 0, shellBuildable = 0;
-            foreach (ItemDef def in GeneratedItems.Buildings)
-            {
-                if (!def.LegacyShell) continue;
-                shells++;
-                ItemProto p = LDB.items.Select(def.Id);
-                if (p != null && p.BuildIndex > 0) shellBuildable++;
-            }
             Plugin.Log.LogInfo(string.Format(
-                "{0} 加载完成自检：LDB items={1} recipes={2} techs={3} models={4}；缺失物品 {5} / 缺失配方 {6} / 缺失科技 {7}；建筑 {8}（兼容壳 {9}，兼容壳可建造 {10}）",
+                "{0} 加载完成自检：LDB items={1} recipes={2} techs={3} models={4}；缺失物品 {5} / 缺失配方 {6} / 缺失科技 {7}；建筑 {8}",
                 Tag, LDB.items.dataArray.Length, LDB.recipes.dataArray.Length, LDB.techs.dataArray.Length, LDB.models.dataArray.Length,
-                missingItems, missingRecipes, missingTechs, buildingItems.Count, shells, shellBuildable));
+                missingItems, missingRecipes, missingTechs, buildingItems.Count));
         }
     }
 }

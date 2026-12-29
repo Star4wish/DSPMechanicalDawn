@@ -71,7 +71,7 @@ foreach ($d in $deps) {
 }
 
 # description：工程里那份是长文（1280 字符），这里单独维护一份 <=250 的摘要。
-$defaultDescription = '机械黎明 0.16.0（统一开发方案 v3.0）：新增橙糖化工矩阵 6011 与 6201–6210 共 11 种物品、33 条配方、5 项科技；重构黄/橙/紫糖科技层级；引力弹弓支持同星系目标与 0.8 GW 功耗系数；母星系删硅钛矿；元素熔炉 5.4 MW。硬依赖 DSPCore 0.3.0。'
+$defaultDescription = '0.17.0：科技树 159 项 6 道垂直隔断重排，1984 引力弹弓上 Y=1 主线，彻底删除 2701–2704；合成器 4 标签页与过滤器 1:1 同步，修复 6011/6201–6210 缺失，PostLoad 防 LDBTool 缓存覆盖。'
 if ($Description) { $defaultDescription = $Description }
 $desc = $defaultDescription.Trim()
 if ($desc -match '[\r\n]') { Fail 'description 必须单行' }

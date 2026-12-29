@@ -19,9 +19,7 @@ namespace DSPMechDawn.Features.RecipeTabs
         {
             RecipeTabsFeature.TabIdSmelt,
             RecipeTabsFeature.TabIdChemical,
-            RecipeTabsFeature.TabIdItemPicker,
-            RecipeTabsFeature.TabIdRecipeItems,
-            RecipeTabsFeature.TabIdRecipeBuildings
+            RecipeTabsFeature.TabIdItemPicker
         };
 
         internal static string ButtonName(string tabId)
@@ -142,9 +140,9 @@ namespace DSPMechDawn.Features.RecipeTabs
         [HarmonyPatch(typeof(UIRecipePicker), "_OnCreate")]
         private static void RecipePickerCreated(UIRecipePicker __instance)
         {
-            // 机器配方选择器保留四个配方页签，由 DSPCore.PickerRuntime 按 currentType/filter 原生填充；仅隐藏物品筛选器专用页。
+            // 机器配方选择器保留「熔炼」「化工」两个 DSPCore 页签，由 DSPCore.PickerRuntime 按 currentType/filter 原生填充；
+            // 物品/建筑配方页已回归原版 typeButton1/typeButton2，仅隐藏物品筛选器专用页。
             DspCoreTabPolicy.ShowOnly(__instance,
-                RecipeTabsFeature.TabIdRecipeItems, RecipeTabsFeature.TabIdRecipeBuildings,
                 RecipeTabsFeature.TabIdSmelt, RecipeTabsFeature.TabIdChemical);
         }
 

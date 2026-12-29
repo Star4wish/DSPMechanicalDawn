@@ -255,7 +255,8 @@ namespace DSPMechDawn.Features.RecipeTabs
         // ==================================================================
 
         /// <summary>
-        /// 某个语义类别在其 DSPCore TabSlot 上的实际配方（正常模式只取已解锁）。
+        /// 某个语义类别在其目标 TabSlot 上的实际配方（正常模式只取已解锁）。
+        /// 原版页 Vanilla(1)/(2) 与原版/自定义页混排的原版配方都会按 GridIndex 正常收录；
         /// 归属完全由最终 GridIndex / 1000 == TabSlot.Value 判定，不按 ERecipeType、标题或产物反推页签。
         /// </summary>
         internal static List<RecipeProto> Collect(RecipeCategory category, bool instantItem)
@@ -280,19 +281,36 @@ namespace DSPMechDawn.Features.RecipeTabs
             return list;
         }
 
+        /// <summary>
+        /// 该配方是否应显示在 runtimeSlot 对应的页签上。
+        /// 归属以**最终 GridIndex**（/1000 == runtimeSlot）为唯一依据：
+        /// - 原版页 Vanilla(1)/(2) 上是原版 + MOD 混合配方；
+        /// - 熔炼/化工自定义页上同样同时存在原版配方（元素熔炉直熔、精炼厂等）与 MOD 配方；
+        /// 因此不能再用 GeneratedRecipes.NewRecipes 的 ID 白名单过滤，否则原版配方会被全部丢掉、统计为 0。
+        /// 仅对已退役/停用的 MOD 配方按数据表兜底拦截（其 GridIndex 已被清零）。
+        /// </summary>
         internal static bool IsOwnPlacedRecipe(int recipeId, int runtimeSlot)
         {
+            if (runtimeSlot <= 0)
+            {
+                return false;
+            }
+            RecipeProto recipe = LDB.recipes != null ? LDB.recipes.Select(recipeId) : null;
+            if (recipe == null || recipe.GridIndex < 1101 || recipe.GridIndex / 1000 != runtimeSlot)
+            {
+                return false;
+            }
             for (int i = 0; i < GeneratedRecipes.NewRecipes.Length; i++)
             {
                 RecipeDef def = GeneratedRecipes.NewRecipes[i];
                 if (def.Id != recipeId) continue;
-                if (def.Retired || def.Placement == RecipePlacement.None) return false;
-                return RecipeTabsFeature.RecipeTabFor(def.Placement).Value == runtimeSlot;
+                return !def.Retired && def.Placement != RecipePlacement.None;
             }
-            return false;
+            // 原版配方（可能落在原版页，也可能被精确落格到熔炼/化工页）。
+            return true;
         }
 
-        /// <summary>按目标 TabSlot 精确呈现：只收最终 GridIndex/1000 == TabSlot.Value 的机械黎明配方，按 row/col 落格。</summary>
+        /// <summary>按目标 TabSlot 精确呈现：只收最终 GridIndex/1000 == TabSlot.Value 的配方（原版 + MOD），按 row/col 落格。</summary>
         internal static List<List<RecipeProto>> BuildGridPages(RecipeCategory category, bool instantItem)
         {
             TabSlot target = RecipeTabsFeature.RecipeTabFor(category);
@@ -476,7 +494,7 @@ namespace DSPMechDawn.Features.RecipeTabs
             }
         }
 
-        /// <summary>加载完成：直接报告各注册 TabSlot 上实际落格的机械黎明原型及占用格。</summary>
+        /// <summary>加载完成：直接报告各目标 TabSlot（含原版 Vanilla(1)/(2)）上实际落格的原版 + MOD 配方及占用格。</summary>
         internal static void LogPlacedSummary()
         {
             Plugin.Log.LogInfo("[RecipeTabs] DSPCore TabSlot 实际布局（非类型推断）：");
