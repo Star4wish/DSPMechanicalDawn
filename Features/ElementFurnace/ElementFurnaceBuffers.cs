@@ -154,7 +154,7 @@ namespace DSPMechDawn.Features.ElementFurnace
                     // 不是 2713（防止别的机器误装 Type=20 配方时被改写）。
                     return;
                 }
-                a.recipeType = (ERecipeType)ElementFurnaceConsts.SmeltRecipeType;
+                assembler.recipeType = (ERecipeType)ElementFurnaceConsts.SmeltRecipeType;
 
                 if (!_loggedOutput && ElementFurnaceConfig.VerboseLog)
                 {

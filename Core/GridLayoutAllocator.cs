@@ -327,6 +327,8 @@ namespace DSPMechDawn
 
         internal static void AssignFinalGridIndexes()
         {
+            expectedItemGrid.Clear();
+            expectedRecipeGrid.Clear();
             if (LDB.items == null || LDB.recipes == null || !RecipeTabsFeature.TabsRegistered)
             {
                 throw new InvalidOperationException("LDB 或 DSPCore TabSlot 尚未就绪，拒绝分配 GridIndex。");
@@ -345,10 +347,10 @@ namespace DSPMechDawn
                 throw new InvalidOperationException("RecipeTabsFeature 必须把 Items/Buildings 映射到原版 TabSlot.Vanilla(1)/(2)。");
             }
 
-            expectedItemGrid.Clear();
-            expectedRecipeGrid.Clear();
-
             ValidateTableCounts();
+
+            Dictionary<int, int> newExpectedItemGrid = new Dictionary<int, int>();
+            Dictionary<int, int> newExpectedRecipeGrid = new Dictionary<int, int>();
 
             // 本 MOD 接管（可整体重排）的 ID 集合；未接管的原型现有 GridIndex 才视为第三方占用。
             HashSet<int> managedItemIds = new HashSet<int>();
@@ -362,7 +364,7 @@ namespace DSPMechDawn
             foreach (GridEntry e in VanillaRecipeSmelt) managedRecipeIds.Add(e.Id);
             foreach (GridEntry e in VanillaRecipeChemical) managedRecipeIds.Add(e.Id);
             foreach (int id in DisabledVanillaRecipes) managedRecipeIds.Add(id);
-            foreach (RecipeDef def in GeneratedRecipes.NewRecipes) managedRecipeIds.Add(def.Id);
+            foreach (RecipeDef def in GeneratedRecipes.NewRecipes) managedRecipeIds.Add(Injector.ResolveRecipeId(def.Id));
 
             HashSet<int> thirdPartyItemRaws = CollectThirdPartyItemRaws(managedItemIds);
             HashSet<int> thirdPartyRecipeRaws = CollectThirdPartyRecipeRaws(managedRecipeIds);
@@ -386,35 +388,36 @@ namespace DSPMechDawn
 
             // ---- 物品：63 原版建筑 + 7 MOD 建筑 → Vanilla(2)；81 MOD 材料 → ItemPickerTab ----
             foreach (GridEntry e in VanillaBuildings)
-                AssignItem(e.Id, buildingsTab, e.Row, e.Col, thirdPartyItemRaws, claimedItemRaws, report, ref itemFallbacks);
+                AssignItem(e.Id, buildingsTab, e.Row, e.Col, thirdPartyItemRaws, claimedItemRaws, report, newExpectedItemGrid, ref itemFallbacks);
             foreach (ItemDef def in GeneratedItems.Buildings)
-                AssignItem(def.Id, buildingsTab, def.Row, def.Index, thirdPartyItemRaws, claimedItemRaws, report, ref itemFallbacks);
+                AssignItem(def.Id, buildingsTab, def.Row, def.Index, thirdPartyItemRaws, claimedItemRaws, report, newExpectedItemGrid, ref itemFallbacks);
             foreach (ItemDef def in GeneratedItems.Materials)
-                AssignItem(def.Id, itemPickerTab, def.Row, def.Index, thirdPartyItemRaws, claimedItemRaws, report, ref itemFallbacks);
+                AssignItem(def.Id, itemPickerTab, def.Row, def.Index, thirdPartyItemRaws, claimedItemRaws, report, newExpectedItemGrid, ref itemFallbacks);
 
             // ---- 配方：157 原版（表 1）+ 176 MOD（读 GeneratedRecipes 的 Placement/Row/Index）----
             foreach (GridEntry e in VanillaRecipeItems)
-                AssignRecipe(e.Id, itemsTab, e.Row, e.Col, thirdPartyRecipeRaws, claimedRecipeRaws, report, ref recipeFallbacks);
+                AssignRecipe(e.Id, itemsTab, e.Row, e.Col, thirdPartyRecipeRaws, claimedRecipeRaws, report, newExpectedRecipeGrid, ref recipeFallbacks);
             foreach (GridEntry e in VanillaRecipeBuildings)
-                AssignRecipe(e.Id, buildingsTab, e.Row, e.Col, thirdPartyRecipeRaws, claimedRecipeRaws, report, ref recipeFallbacks);
+                AssignRecipe(e.Id, buildingsTab, e.Row, e.Col, thirdPartyRecipeRaws, claimedRecipeRaws, report, newExpectedRecipeGrid, ref recipeFallbacks);
             foreach (GridEntry e in VanillaRecipeSmelt)
-                AssignRecipe(e.Id, smeltTab, e.Row, e.Col, thirdPartyRecipeRaws, claimedRecipeRaws, report, ref recipeFallbacks);
+                AssignRecipe(e.Id, smeltTab, e.Row, e.Col, thirdPartyRecipeRaws, claimedRecipeRaws, report, newExpectedRecipeGrid, ref recipeFallbacks);
             foreach (GridEntry e in VanillaRecipeChemical)
-                AssignRecipe(e.Id, chemicalTab, e.Row, e.Col, thirdPartyRecipeRaws, claimedRecipeRaws, report, ref recipeFallbacks);
+                AssignRecipe(e.Id, chemicalTab, e.Row, e.Col, thirdPartyRecipeRaws, claimedRecipeRaws, report, newExpectedRecipeGrid, ref recipeFallbacks);
 
             foreach (RecipeDef def in GeneratedRecipes.NewRecipes)
             {
-                RecipeProto proto = LDB.recipes.Select(def.Id);
-                if (proto == null) throw new InvalidOperationException("找不到待落格的配方 " + def.Id);
+                int runtimeId = Injector.ResolveRecipeId(def.Id);
+                RecipeProto proto = LDB.recipes.Select(runtimeId);
+                if (proto == null) throw new InvalidOperationException("找不到待落格的配方 " + def.Id + "（运行期 ID " + runtimeId + "）");
                 if (def.Retired || def.Placement == RecipePlacement.None)
                 {
                     proto.GridIndex = 0;
-                    AddExpected(expectedRecipeGrid, def.Id, 0, "配方");
-                    report.AppendLine("recipe " + def.Id + " retired-or-not-placed finalGridIndex=0");
+                    AddExpected(newExpectedRecipeGrid, runtimeId, 0, "配方");
+                    report.AppendLine("recipe " + runtimeId + " retired-or-not-placed finalGridIndex=0");
                     continue;
                 }
                 TabSlot tab = RecipeTabsFeature.RecipeTabFor(def.Placement);
-                AssignRecipe(def.Id, tab, def.Row, def.Index, thirdPartyRecipeRaws, claimedRecipeRaws, report, ref recipeFallbacks);
+                AssignRecipe(runtimeId, tab, def.Row, def.Index, thirdPartyRecipeRaws, claimedRecipeRaws, report, newExpectedRecipeGrid, ref recipeFallbacks);
             }
 
             // 停用原版高效配方 → 0
@@ -423,11 +426,15 @@ namespace DSPMechDawn
                 RecipeProto proto = LDB.recipes.Select(id);
                 if (proto == null) throw new InvalidOperationException("找不到要停用的原版配方 " + id);
                 proto.GridIndex = 0;
-                AddExpected(expectedRecipeGrid, id, 0, "配方");
+                AddExpected(newExpectedRecipeGrid, id, 0, "配方");
                 report.AppendLine("recipe " + id + " disabled-vanilla finalGridIndex=0");
             }
 
-            string summary = ValidateAfterAssign(itemFallbacks, recipeFallbacks);
+            string summary = ValidateAfterAssign(newExpectedItemGrid, newExpectedRecipeGrid, itemFallbacks, recipeFallbacks);
+            expectedItemGrid.Clear();
+            expectedRecipeGrid.Clear();
+            foreach (KeyValuePair<int, int> kv in newExpectedItemGrid) expectedItemGrid[kv.Key] = kv.Value;
+            foreach (KeyValuePair<int, int> kv in newExpectedRecipeGrid) expectedRecipeGrid[kv.Key] = kv.Value;
             lastReport = report.ToString() + summary;
             try
             {
@@ -571,7 +578,7 @@ namespace DSPMechDawn
                 throw new InvalidOperationException("活跃配方总数=" + (vanillaRecipes + activeMod) + "，应为 " + ExpectedActiveRecipeCount + "。");
         }
 
-        private static void AssignItem(int id, TabSlot tab, int row, int col, HashSet<int> thirdParty, HashSet<int> claimed, StringBuilder report, ref int fallbacks)
+        private static void AssignItem(int id, TabSlot tab, int row, int col, HashSet<int> thirdParty, HashSet<int> claimed, StringBuilder report, Dictionary<int, int> expected, ref int fallbacks)
         {
             ItemProto proto = LDB.items.Select(id);
             if (proto == null) throw new InvalidOperationException("找不到待落格的物品 " + id);
@@ -596,12 +603,12 @@ namespace DSPMechDawn
             proto.SetGridIndex(tab, row, col);
             if (proto.GridIndex != raw)
                 throw new InvalidOperationException("物品 " + id + " 写入后 GridIndex=" + proto.GridIndex + " 与目标 " + raw + " 不一致。");
-            AddExpected(expectedItemGrid, id, raw, "物品");
+            AddExpected(expected, id, raw, "物品");
             report.AppendLine("item " + id + " slot=" + tab.Value + " row=" + row + " index=" + col + " gridIndex=" + raw
                 + " fallback=" + (fallback ? "true" : "false"));
         }
 
-        private static void AssignRecipe(int id, TabSlot tab, int row, int col, HashSet<int> thirdParty, HashSet<int> claimed, StringBuilder report, ref int fallbacks)
+        private static void AssignRecipe(int id, TabSlot tab, int row, int col, HashSet<int> thirdParty, HashSet<int> claimed, StringBuilder report, Dictionary<int, int> expected, ref int fallbacks)
         {
             RecipeProto proto = LDB.recipes.Select(id);
             if (proto == null) throw new InvalidOperationException("找不到待落格的配方 " + id);
@@ -626,7 +633,7 @@ namespace DSPMechDawn
             proto.SetGridIndex(tab, row, col);
             if (proto.GridIndex != raw)
                 throw new InvalidOperationException("配方 " + id + " 写入后 GridIndex=" + proto.GridIndex + " 与目标 " + raw + " 不一致。");
-            AddExpected(expectedRecipeGrid, id, raw, "配方");
+            AddExpected(expected, id, raw, "配方");
             report.AppendLine("recipe " + id + " slot=" + tab.Value + " row=" + row + " index=" + col + " gridIndex=" + raw
                 + " fallback=" + (fallback ? "true" : "false"));
         }
@@ -693,7 +700,7 @@ namespace DSPMechDawn
                 throw new InvalidOperationException(label + " 的 GridIndex=" + raw + " 解码越界：page=" + page + " row=" + row + " col=" + col + "。");
         }
 
-        private static string ValidateAfterAssign(int itemFallbacks, int recipeFallbacks)
+        private static string ValidateAfterAssign(Dictionary<int, int> expectedItems, Dictionary<int, int> expectedRecipes, int itemFallbacks, int recipeFallbacks)
         {
             StringBuilder summary = new StringBuilder();
             HashSet<int> itemRaws = new HashSet<int>();
@@ -702,7 +709,7 @@ namespace DSPMechDawn
             int activeRecipeCount = 0;
             int zeroRecipeCount = 0;
 
-            foreach (KeyValuePair<int, int> kv in expectedItemGrid)
+            foreach (KeyValuePair<int, int> kv in expectedItems)
             {
                 ItemProto proto = LDB.items.Select(kv.Key);
                 if (proto == null) throw new InvalidOperationException("物品落格校验缺失：" + kv.Key);
@@ -716,7 +723,7 @@ namespace DSPMechDawn
                 itemCount++;
             }
 
-            foreach (KeyValuePair<int, int> kv in expectedRecipeGrid)
+            foreach (KeyValuePair<int, int> kv in expectedRecipes)
             {
                 RecipeProto proto = LDB.recipes.Select(kv.Key);
                 if (proto == null) throw new InvalidOperationException("配方落格校验缺失：" + kv.Key);
@@ -734,10 +741,10 @@ namespace DSPMechDawn
                 activeRecipeCount++;
             }
 
-            int expectedItems = VanillaBuildings.Length + GeneratedItems.Materials.Length + GeneratedItems.Buildings.Length;
+            int expectedItemCount = VanillaBuildings.Length + GeneratedItems.Materials.Length + GeneratedItems.Buildings.Length;
             int expectedZero = DisabledVanillaRecipes.Length + ExpectedRetiredModRecipeCount;
-            if (itemCount != expectedItems)
-                throw new InvalidOperationException("物品落格数量=" + itemCount + "，应为 " + expectedItems + "（遗漏）。");
+            if (itemCount != expectedItemCount)
+                throw new InvalidOperationException("物品落格数量=" + itemCount + "，应为 " + expectedItemCount + "（遗漏）。");
             if (activeRecipeCount != ExpectedActiveRecipeCount)
                 throw new InvalidOperationException("活跃配方落格数量=" + activeRecipeCount + "，应为 " + ExpectedActiveRecipeCount + "（遗漏）。");
             if (zeroRecipeCount != expectedZero)
@@ -748,7 +755,7 @@ namespace DSPMechDawn
             if (!hubOk)
                 Plugin.Log.LogWarning(Tag + " 2410 共同检查未通过：" + hubDetail + "（6007 物品与 163 配方应共同占据 Vanilla(2) R4C10）。");
 
-            summary.AppendLine(Tag + " 最终落格校验 PASS：物品 " + itemCount + "/" + expectedItems
+            summary.AppendLine(Tag + " 最终落格校验 PASS：物品 " + itemCount + "/" + expectedItemCount
                 + "（原版建筑 " + VanillaBuildings.Length + " + MOD 建筑 " + GeneratedItems.Buildings.Length + " + MOD 材料 " + GeneratedItems.Materials.Length + "）"
                 + "、活跃配方 " + activeRecipeCount + "/" + ExpectedActiveRecipeCount
                 + "（原版 " + ExpectedVanillaRecipeCount + " + MOD " + (ExpectedActiveRecipeCount - ExpectedVanillaRecipeCount) + "）"

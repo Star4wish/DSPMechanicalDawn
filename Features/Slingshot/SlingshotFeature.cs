@@ -111,7 +111,7 @@ namespace DSPMechDawn.Features.Slingshot
                             + "能量门槛只能靠运行时 coreEnergyCap 校验兜底。");
                     }
                 }
-                RecipeProto recipe = LDB.recipes.Select(SlingshotConsts.RecipeId);
+                RecipeProto recipe = LDB.recipes.Select(Injector.ResolveRecipeId(SlingshotConsts.RecipeId));
                 if (recipe == null)
                 {
                     Plugin.Log.LogError("[Slingshot] 找不到配方 " + SlingshotConsts.RecipeId);

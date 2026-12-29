@@ -82,7 +82,7 @@ namespace DSPMechDawn.Features.MaterialReformer
             for (int i = 0; i < RecipeTextOverrides.All.Length; i++)
             {
                 RecipeTextDef def = RecipeTextOverrides.All[i];
-                RecipeProto proto = LDB.recipes.Select(def.RecipeId);
+                RecipeProto proto = LDB.recipes.Select(Injector.ResolveRecipeId(def.RecipeId));
                 if (proto == null)
                 {
                     missing++;

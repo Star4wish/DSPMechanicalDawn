@@ -37,6 +37,7 @@ namespace DSPMechDawn.Features.ElementFurnace
         private static bool _inventoryVerified;
         private static bool _inventoryWarned;
         private static bool _inventoryPageWarned;
+        private static bool _inventoryTypeErrorLogged;
         private static IDisposable _recipeTypeMatcher;
 
         internal static void Install(Harmony harmony)
@@ -508,13 +509,33 @@ namespace DSPMechDawn.Features.ElementFurnace
                 }
 
                 List<int> missing = new List<int>();
+                List<string> wrongTypes = new List<string>();
                 for (int i = 0; i < ElementFurnaceConsts.SpecExclusiveRecipeIds.Length; i++)
                 {
                     int id = ElementFurnaceConsts.SpecExclusiveRecipeIds[i];
-                    if (!customIds.Contains(id))
+                    int runtimeId = Injector.ResolveRecipeId(id);
+                    RecipeProto proto = LDB.recipes.Select(runtimeId);
+                    if (proto == null)
                     {
-                        missing.Add(id);
+                        missing.Add(runtimeId);
+                        continue;
                     }
+                    if ((byte)proto.Type != ElementFurnaceConsts.CustomRecipeType)
+                    {
+                        wrongTypes.Add(runtimeId + "(type=" + (byte)proto.Type + ")");
+                    }
+                }
+
+                if (wrongTypes.Count > 0)
+                {
+                    if (!_inventoryTypeErrorLogged)
+                    {
+                        _inventoryTypeErrorLogged = true;
+                        Plugin.Log.LogError(string.Format(
+                            "{0} 专属配方类型异常：以下 {1} 条仍为 Smelt(1) 或非 CustomRecipeType({2})，未通过自检：{3}。",
+                            Tag, wrongTypes.Count, ElementFurnaceConsts.CustomRecipeType, string.Join(", ", wrongTypes)));
+                    }
+                    return;
                 }
 
                 if (missing.Count > 0)
@@ -543,10 +564,11 @@ namespace DSPMechDawn.Features.ElementFurnace
                 for (int i = 0; i < ElementFurnaceConsts.SpecExclusiveRecipeIds.Length; i++)
                 {
                     int id = ElementFurnaceConsts.SpecExclusiveRecipeIds[i];
-                    RecipeProto proto = LDB.recipes.Select(id);
+                    int runtimeId = Injector.ResolveRecipeId(id);
+                    RecipeProto proto = LDB.recipes.Select(runtimeId);
                     if (proto == null)
                     {
-                        bad.Add(id + "@missing");
+                        bad.Add(runtimeId + "@missing");
                         continue;
                     }
                     if (proto.GridIndex >= 1101 && (byte)proto.Type == ElementFurnaceConsts.CustomRecipeType)
@@ -555,7 +577,7 @@ namespace DSPMechDawn.Features.ElementFurnace
                     }
                     else
                     {
-                        bad.Add(id + "@" + proto.GridIndex + "/type" + (byte)proto.Type);
+                        bad.Add(runtimeId + "@" + proto.GridIndex + "/type" + (byte)proto.Type);
                     }
                 }
                 if (bad.Count == 0)

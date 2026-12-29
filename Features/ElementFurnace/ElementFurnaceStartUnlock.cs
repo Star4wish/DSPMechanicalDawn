@@ -41,7 +41,7 @@ namespace DSPMechDawn.Features.ElementFurnace
                 int[] ids = ElementFurnaceConsts.SpecExclusiveRecipeIds;
                 for (int i = 0; i < ids.Length; i++)
                 {
-                    if (GameMain.history.recipeUnlocked.Add(ids[i]))
+                    if (GameMain.history.recipeUnlocked.Add(Injector.ResolveRecipeId(ids[i])))
                     {
                         added++;
                     }

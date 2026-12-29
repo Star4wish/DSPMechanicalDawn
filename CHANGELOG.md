@@ -47,7 +47,14 @@
 
 - 构建：DSP-MechDawn Release **0 Error / 0 Warning**；两个工程（DSP-MechDawn 与 DSP-MolecularHub）构建通过。
 - 离线：**100 项 PASS**；数据口径 **159 科技**、**334 条活跃配方 + 9 条停用/退役**（5 条停用原版 `29/32/35/69/100` + 4 条退役 MOD `8002/8035/8037/8042`）、**152 物品**（63 原版建筑 + 7 MOD 建筑 + 6007 + 81 MOD 材料）。
-- 本版尚无 0.17.0 实机验收记录；待实机核对项（科技树坐标/页签位置、4 页签与过滤器显示、旧档 2701–2704 残留、清理缓存后的落格、6007/163/1993 协同等）见 [0.17.0 基线](docs/机械黎明-当前开发基线-0.17.0.md) 与 [文档索引](<docs/机械黎明 · 文档索引.md>)。
+- 2026-12-29 已完成首轮实机修复与双场景验证，详情见下方增补与 [0.17.0 基线](docs/机械黎明-当前开发基线-0.17.0.md) §7；文档入口见 [文档索引](<docs/机械黎明 · 文档索引.md>)。
+
+### 2026-12-29 实机修复与验收增补
+
+- **运行期配方 ID 重映射防御与 `DataFinalFixes` 故障隔离（修复实机 38/49 MOD 科技被拒隐藏与元素熔炉配方泄漏）**：`Core/Injector.cs` 新增 `recipeRuntimeIds` 与 `ResolveRecipeId(int)`，`RegisterRecipes` 记录 DSPCore 实际运行期 ID 并在重映射时改打 Warning 不抛异常；`RegisterTechs` 通过 `ResolveRecipeId` 解析并去重 `UnlockRecipes`；`FinalizeData` 将 `AssignFinalGridIndexes` 异常降级为 `LogError` 隔离，确保后续 `ApplyRecipeEdits`、`ApplyRecipeFlags`、`DisableRetiredModRecipes`、`AppendRecipeUnlocksToTechs`、`RepairModItemMaincraft` 必执行；`Core/GridLayoutAllocator.cs` 改为本地字典校验通过后再原子提交 `expectedItemGrid`/`expectedRecipeGrid`（避免半途失败导致误报 PASS），并与 `Core/CustomIcons.cs`、`Core/DevConsole.cs`、`Features/ElementFurnace/*`、`Features/MaterialReformer/V050DataPostPass.cs`、`Features/Slingshot/SlingshotFeature.cs` 一并统一通过 `ResolveRecipeId` 查询 MOD 配方。
+- **元素熔炉输出缓冲写回与启动自检**：修复 `Features/ElementFurnace/ElementFurnaceBuffers.cs` 中 `ApplyOutputBuffer(ref AssemblerComponent)` 误写局部值副本 `a.recipeType` 未回写 `assembler.recipeType` 的 struct 副本缺陷；`ElementFurnaceFeature.VerifyRecipeInventoryOnce` 在 14 条专属配方中任一条非 `Type=26` 时升级为 `LogError` 输出具体 ID 与实际 `Type`。
+- **配方选择器隐藏「机械黎明」页签（不影响物品筛选器）**：`Features/RecipeTabs/DspCoreTabPolicy.cs` 补齐 `DspCoreTabSurfacePatches` 缺失的类级 `[HarmonyPatch]`（此前 `harmony.PatchAll` 跳过整类），并补充 `UIRecipePicker._OnOpen`（`RecipePickerOpened`）与 `UIRecipePicker.OnTypeButtonClick`（`RecipePickerClicked`）两个 `[HarmonyPostfix][HarmonyAfter(DspCoreHarmonyId)]` 守卫，仅在配方选择器显示 `[熔炼]` / `[化工]` 而隐藏 `mechdawn.item-picker.items`（「机械黎明」）；物品选择器 `UIItemPicker` 侧保持显示「机械黎明」页签不变。
+- **验证口径**：前两项（9 个 `.cs` 文件）已在 `TESTMD` 存档完成**双场景实机验证 PASS**（干净 `StableProtoIds.tsv` + 保留 39 条脏 `11xxx` 行回归场景）：配方 `180/180`、科技 `49/49`、`Rejected prerequisite=0`、机械黎明 `[Error]=0`、`DataFinalFixes` 异常 `0`、原版改造 `19/19`、`NonProductive=10/10`、元素熔炉 14 条专属配方全为 `Type=26` 且 `GridIndex>=1101`、GridIndex 与 PostLoad 校验 PASS、科技树可见 `48/48` 非隐藏 MOD 节点（`1976` 按设计 `Hidden=true`），蓝炉 `2302` / 红炉 `2315` / 黑炉 `2319` 配方选择器「熔炼」页仅显示 16 条常规熔炼配方，元素熔炉 `2713` 显示 16 条常规 + 14 条专属配方。第三项（`DspCoreTabPolicy.cs`）已通过 Release 构建（0 Error / 0 Warning）与 Harmony 反射自检（类级 `[HarmonyPatch]` 与全部 8 个补丁方法均在 `Assembly-CSharp.dll` 中解析通过），待下次进游戏顺带目视复核。
 
 ### 关键数据口径
 
@@ -69,7 +76,7 @@
 - 最终 DLL 元数据（0.17.0 发布构建）：
 
 ```text
-DSP-MechDawn.dll | 字节大小=1,214,976 | 最后修改=2026-12-29 12:32:38.1170308 +08:00 (UTC 2026-12-29 04:32:38.1170308Z) | FileVersion=0.17.0.0 | ProductVersion=0.17.0+cd186728837941a4a93fa071a1680a3e23888f0d | SHA256=8C182E29944FAD54C3434C2CFD2C5524D0391FA28F72A3448C97F66347DADF63
+DSP-MechDawn.dll | 字节大小=1,216,512 | 最后修改=2026-12-29 15:58:17.1301996 +08:00 (UTC 2026-12-29 07:58:17.1301996Z) | FileVersion=0.17.0.0 | ProductVersion=0.17.0+48b6fdfe6dfd599ca55eeace7b98409bde53d98e | SHA256=582A1444D955257A639342CBAC862E83289CD25FD3B641E2DA125C04C75EE555
 ```
 
 - 发布包哈希以最终打包结果为准。

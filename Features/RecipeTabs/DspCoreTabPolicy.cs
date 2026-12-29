@@ -123,8 +123,9 @@ namespace DSPMechDawn.Features.RecipeTabs
 
     /// <summary>
     /// DSPCore 是 TabRegistry 唯一的 UI 投射者；这里的后置只做表面过滤。
-    /// 物品选择器（筛选器）只保留「机械黎明」；信号/掉落过滤/机器配方选择器不使用这三个全局页签。
+    /// 物品选择器（筛选器）只保留「机械黎明」；机器配方选择器仅保留「熔炼」「化工」；信号/掉落过滤隐藏全部三个全局页签。
     /// </summary>
+    [HarmonyPatch]
     internal static class DspCoreTabSurfacePatches
     {
         [HarmonyPostfix]
@@ -142,6 +143,24 @@ namespace DSPMechDawn.Features.RecipeTabs
         {
             // 机器配方选择器保留「熔炼」「化工」两个 DSPCore 页签，由 DSPCore.PickerRuntime 按 currentType/filter 原生填充；
             // 物品/建筑配方页已回归原版 typeButton1/typeButton2，仅隐藏物品筛选器专用页。
+            DspCoreTabPolicy.ShowOnly(__instance,
+                RecipeTabsFeature.TabIdSmelt, RecipeTabsFeature.TabIdChemical);
+        }
+
+        [HarmonyPostfix]
+        [HarmonyAfter(DspCoreTabPolicy.DspCoreHarmonyId)]
+        [HarmonyPatch(typeof(UIRecipePicker), "_OnOpen")]
+        private static void RecipePickerOpened(UIRecipePicker __instance)
+        {
+            DspCoreTabPolicy.ShowOnly(__instance,
+                RecipeTabsFeature.TabIdSmelt, RecipeTabsFeature.TabIdChemical);
+        }
+
+        [HarmonyPostfix]
+        [HarmonyAfter(DspCoreTabPolicy.DspCoreHarmonyId)]
+        [HarmonyPatch(typeof(UIRecipePicker), "OnTypeButtonClick")]
+        private static void RecipePickerClicked(UIRecipePicker __instance)
+        {
             DspCoreTabPolicy.ShowOnly(__instance,
                 RecipeTabsFeature.TabIdSmelt, RecipeTabsFeature.TabIdChemical);
         }

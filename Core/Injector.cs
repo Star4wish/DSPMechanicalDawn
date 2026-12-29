@@ -35,6 +35,7 @@ namespace DSPMechDawn
         private static readonly List<ItemDef> materialDefs = new List<ItemDef>();
         private static readonly List<ItemProto> buildingItems = new List<ItemProto>();
         private static readonly List<int> registeredItemIds = new List<int>();
+        private static readonly Dictionary<int, int> recipeRuntimeIds = new Dictionary<int, int>();
 
         internal const int DisabledVanillaRecipeCount = 5;
         private static readonly int[] DisabledVanillaRecipes = new int[] { 32, 29, 35, 69, 100 };
@@ -62,6 +63,13 @@ namespace DSPMechDawn
         private static string StableKey(string kind, int id)
         {
             return kind + "." + id;
+        }
+
+        /// <summary>把数据表中的逻辑配方 ID 解析为本次加载实际注册的运行期 ID（若被 StableProtoIds.tsv 重映射）。</summary>
+        internal static int ResolveRecipeId(int logicalId)
+        {
+            int runtimeId;
+            return recipeRuntimeIds.TryGetValue(logicalId, out runtimeId) ? runtimeId : logicalId;
         }
 
         /// <summary>DSPCore 0.3.0 的 CreateItem 要求 1–6 位 ASCII 字母/数字文本图标标签；生成只属于本 MOD 的稳定标签。</summary>
@@ -184,6 +192,7 @@ namespace DSPMechDawn
             materialDefs.Clear();
             materialDefs.AddRange(GeneratedItems.Materials);
             registeredItemIds.Clear();
+            recipeRuntimeIds.Clear();
             newRecipeList.Clear();
             newRecipeList.AddRange(GeneratedRecipes.NewRecipes);
             editRecipeList.Clear();
@@ -375,6 +384,7 @@ namespace DSPMechDawn
         private static void RegisterRecipes(ProtoPhaseContext ctx)
         {
             int ok = 0;
+            int remapped = 0;
             foreach (RecipeDef def in newRecipeList)
             {
                 try
@@ -397,6 +407,14 @@ namespace DSPMechDawn
                         inputs,
                         outputs);
                     RecipeProto p = rb.Proto;
+                    recipeRuntimeIds[def.Id] = rb.Id;
+                    if (rb.Id != def.Id)
+                    {
+                        remapped++;
+                        Plugin.Log.LogWarning(string.Format(
+                            "{0} 配方首选 ID {1} 被占用或由 StableProtoIds.tsv 重映射为运行期 ID {2}，已自动按运行期 ID 映射。",
+                            Tag, def.Id, rb.Id));
+                    }
                     p.Type = type;
                     p.TimeSpend = Math.Max(1, def.Time);
                     p.Items = (int[])def.In.Clone();
@@ -411,10 +429,6 @@ namespace DSPMechDawn
                     // 不在此处写任何固定数字/继承格位；DataFinalFixes 的唯一分配点用目标 TabSlot 生成最终 GridIndex。
                     p.GridIndex = 0;
                     p.IconPath = string.Empty;
-                    if (rb.Id != def.Id)
-                    {
-                        throw new InvalidOperationException("preferred recipe id " + def.Id + " unavailable, got " + rb.Id);
-                    }
                     ok++;
                 }
                 catch (Exception ex)
@@ -422,7 +436,7 @@ namespace DSPMechDawn
                     Plugin.Log.LogError(string.Format("{0} 注册配方 {1} 失败：{2}", Tag, def.Id, ex));
                 }
             }
-            Plugin.Log.LogInfo(string.Format("{0} 配方注册完成：新增 {1}/{2}（DSPCore 原生多产物/宽输入投影；本 MOD 不再依赖 DSP-RecipeSlots）", Tag, ok, newRecipeList.Count));
+            Plugin.Log.LogInfo(string.Format("{0} 配方注册完成：新增 {1}/{2}（运行期 ID 重映射 {3} 条；DSPCore 原生多产物/宽输入投影；本 MOD 不再依赖 DSP-RecipeSlots）", Tag, ok, newRecipeList.Count, remapped));
         }
 
         private static void RegisterTechs(ProtoPhaseContext ctx)
@@ -454,7 +468,20 @@ namespace DSPMechDawn
                     p.PreTechsImplicit = new int[0];
                     p.Items = def.Items != null ? (int[])def.Items.Clone() : new int[0];
                     p.ItemPoints = def.ItemPoints != null ? (int[])def.ItemPoints.Clone() : new int[0];
-                    p.UnlockRecipes = def.Unlock != null ? (int[])def.Unlock.Clone() : new int[0];
+                    List<int> runtimeUnlock = new List<int>(def.Unlock != null ? def.Unlock.Length : 0);
+                    HashSet<int> seenUnlock = new HashSet<int>();
+                    if (def.Unlock != null)
+                    {
+                        for (int i = 0; i < def.Unlock.Length; i++)
+                        {
+                            int rid = ResolveRecipeId(def.Unlock[i]);
+                            if (seenUnlock.Add(rid))
+                            {
+                                runtimeUnlock.Add(rid);
+                            }
+                        }
+                    }
+                    p.UnlockRecipes = runtimeUnlock.ToArray();
                     p.HashNeeded = def.HashNeeded;
                     p.Position = new Vector2(def.X, def.Y);
                     p.IsHiddenTech = def.Hidden;
@@ -489,8 +516,7 @@ namespace DSPMechDawn
             }
             catch (Exception ex)
             {
-                Plugin.Log.LogError(Tag + " DSPCore GridIndex 最终落格失败（拒绝部分落格）：" + ex);
-                throw;
+                Plugin.Log.LogError(Tag + " DSPCore GridIndex 最终落格失败（已隔离，继续执行其余 DataFinalFixes）：" + ex);
             }
             try { ApplyRecipeEdits(); }
             catch (Exception ex) { Plugin.Log.LogError(Tag + " 原版配方编辑失败：" + ex); }
@@ -682,7 +708,7 @@ namespace DSPMechDawn
             int flagsApplied = 0;
             foreach (RecipeDef def in newRecipeList)
             {
-                RecipeProto p = LDB.recipes != null ? LDB.recipes.Select(def.Id) : null;
+                RecipeProto p = LDB.recipes != null ? LDB.recipes.Select(ResolveRecipeId(def.Id)) : null;
                 if (p == null)
                 {
                     Plugin.Log.LogWarning(string.Format("{0} 最终回填找不到新配方 {1}", Tag, def.Id));
@@ -700,7 +726,7 @@ namespace DSPMechDawn
             int already = 0;
             foreach (int id in NonProductiveRecipes)
             {
-                RecipeProto p = LDB.recipes != null ? LDB.recipes.Select(id) : null;
+                RecipeProto p = LDB.recipes != null ? LDB.recipes.Select(ResolveRecipeId(id)) : null;
                 if (p == null)
                 {
                     Plugin.Log.LogWarning(string.Format("{0} 防永动机标记找不到配方 {1}", Tag, id));
@@ -771,7 +797,7 @@ namespace DSPMechDawn
             int n = 0;
             foreach (int id in RetiredModRecipes)
             {
-                RecipeProto proto = LDB.recipes != null ? LDB.recipes.Select(id) : null;
+                RecipeProto proto = LDB.recipes != null ? LDB.recipes.Select(ResolveRecipeId(id)) : null;
                 if (proto == null)
                 {
                     Plugin.Log.LogWarning(Tag + " 找不到要停用的 MOD 旧配方 " + id);
@@ -845,6 +871,11 @@ namespace DSPMechDawn
 
         private static void AppendRecipeUnlocksToTechs()
         {
+            HashSet<int> retiredRuntimeIds = new HashSet<int>();
+            foreach (int id in RetiredModRecipes)
+            {
+                retiredRuntimeIds.Add(ResolveRecipeId(id));
+            }
             int stripped = 0;
             foreach (TechProto tech in LDB.techs.dataArray)
             {
@@ -855,7 +886,7 @@ namespace DSPMechDawn
                 List<int> kept = new List<int>(tech.UnlockRecipes.Length);
                 foreach (int rid in tech.UnlockRecipes)
                 {
-                    if (Array.IndexOf(RetiredModRecipes, rid) >= 0 || Array.IndexOf(DisabledVanillaRecipes, rid) >= 0)
+                    if (retiredRuntimeIds.Contains(rid) || Array.IndexOf(DisabledVanillaRecipes, rid) >= 0)
                     {
                         stripped++;
                         continue;
@@ -875,7 +906,8 @@ namespace DSPMechDawn
             int added = 0;
             foreach (RecipeDef def in newRecipeList)
             {
-                if (def.Tech <= 0 || Array.IndexOf(RetiredModRecipes, def.Id) >= 0)
+                int runtimeId = ResolveRecipeId(def.Id);
+                if (def.Tech <= 0 || retiredRuntimeIds.Contains(runtimeId))
                 {
                     continue;
                 }
@@ -885,15 +917,27 @@ namespace DSPMechDawn
                     continue;
                 }
                 List<int> merged = new List<int>(tech.UnlockRecipes ?? new int[0]);
-                if (merged.Contains(def.Id))
+                if (merged.Contains(runtimeId))
                 {
                     continue;
                 }
-                merged.Add(def.Id);
+                merged.Add(runtimeId);
                 TechCacheSync.SetUnlockRecipes(tech, merged.ToArray());
                 added++;
             }
             Plugin.Log.LogInfo(string.Format("{0} [解锁闭环] 配方→科技 UnlockRecipes 补入 {1} 条", Tag, added));
+        }
+
+        private static bool IsRetiredModRecipeId(int runtimeId)
+        {
+            for (int i = 0; i < RetiredModRecipes.Length; i++)
+            {
+                if (ResolveRecipeId(RetiredModRecipes[i]) == runtimeId)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static void RepairModItemMaincraft(bool verbose)
@@ -915,7 +959,7 @@ namespace DSPMechDawn
                 // 矩阵研究站（UILabWindow/LabComponent）只按 ItemProto.maincraft 选择 Type=15 的科研配方，
                 // 不依赖菜谱页 GridIndex；8252 等 Research 配方不入页（GridIndex=0），
                 // 不能因此被当成幽灵主配方清空，否则 6011 会在研究站变成不可生产。
-                bool currentRetired = current != null && Array.IndexOf(RetiredModRecipes, current.ID) >= 0;
+                bool currentRetired = current != null && IsRetiredModRecipeId(current.ID);
                 bool currentUsable = current != null &&
                     (current.GridIndex >= 1101 || current.Type == ERecipeType.Research);
                 bool needsRepair = current != null && (currentRetired || !currentUsable);
@@ -928,7 +972,7 @@ namespace DSPMechDawn
                 for (int i = 0; i < LDB.recipes.dataArray.Length; i++)
                 {
                     RecipeProto r = LDB.recipes.dataArray[i];
-                    if (r == null || r.Results == null || Array.IndexOf(RetiredModRecipes, r.ID) >= 0)
+                    if (r == null || r.Results == null || IsRetiredModRecipeId(r.ID))
                     {
                         continue;
                     }
@@ -1078,7 +1122,7 @@ namespace DSPMechDawn
             foreach (ItemDef def in GeneratedItems.Materials) if (LDB.items.Select(def.Id) == null) missingItems++;
             foreach (ItemDef def in GeneratedItems.Buildings) if (LDB.items.Select(def.Id) == null) missingItems++;
             int missingRecipes = 0;
-            foreach (RecipeDef def in GeneratedRecipes.NewRecipes) if (LDB.recipes.Select(def.Id) == null) missingRecipes++;
+            foreach (RecipeDef def in GeneratedRecipes.NewRecipes) if (LDB.recipes.Select(ResolveRecipeId(def.Id)) == null) missingRecipes++;
             int missingTechs = 0;
             foreach (TechDef def in GeneratedTechs.All) if (LDB.techs.Select(def.Id) == null) missingTechs++;
             Plugin.Log.LogInfo(string.Format(

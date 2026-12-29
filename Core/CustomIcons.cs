@@ -225,7 +225,7 @@ namespace DSPMechDawn
         {
             foreach (Data.RecipeDef def in Data.GeneratedRecipes.NewRecipes)
             {
-                int rid = def.Id;
+                int rid = Injector.ResolveRecipeId(def.Id);
                 RecipeProto recipe = LDB.recipes.Select(rid);
                 if (recipe == null || recipe.Results == null || recipe.Results.Length == 0)
                 {

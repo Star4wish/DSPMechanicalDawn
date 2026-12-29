@@ -4504,10 +4504,10 @@ namespace DSPMechDawn
             }
         }
 
-        /// <summary>开发命令里允许写文档配方 ID（46xxx），自动映射到运行期 ID（8001–8999；当前用到 8213）。</summary>
+        /// <summary>开发命令里允许写数据表逻辑配方 ID，自动映射到本次加载的运行期 ID（如 StableProtoIds.tsv 重映射）。</summary>
         private static int ResolveRecipeIdArg(int id)
         {
-            return id;
+            return Injector.ResolveRecipeId(id);
         }
 
         private static void DumpRecipeArg(string[] parts, StringBuilder output)
