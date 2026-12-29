@@ -8,16 +8,19 @@ using UnityEngine.UI;
 namespace DSPMechDawn.Features.ThemeBonus
 {
     /// <summary>
-    /// 0.8.3 飓风石林风电 800%：
-    ///  - ThemeProto.Wind = 8 → 新宇宙该主题的风能利用率 800%（原版 PlanetData.windStrength = ThemeProto.Wind）；
-    ///  - PlanetData.NotifyFactoryLoaded 后置：旧档/已生成星球也把 windStrength 拉到 8；
-    ///  - 星球预览 UIPlanetDetail.OnPlanetDataSet：前缀修正 windStrength，后置把「风能利用率」标签与数值
-    ///    改成与稀有资源相同的亮黄色（UIResAmountEntry.highlightColor）。
+    /// 〔0.8.3 → 0.17.x 扩展〕主题环境加成：
+    ///  - 飓风石林（theme 19）：风能利用率 → 1000%（Wind=10），太阳能利用率 → 45%（luminosity=0.45）；
+    ///  - 熔岩星球（theme 9）：太阳能利用率 → 200%（luminosity=2.0）；
+    ///  - 新宇宙 PlanetGen.CreatePlanet 后置 + 旧档 NotifyFactoryLoaded 后置 + 星球预览 OnPlanetDataSet 同步生效；
+    ///  - 星球预览「风能利用率」（≥1000%）与「太阳能利用率」（≥200%）使用亮黄色高亮。
     /// </summary>
     internal static class HurricaneWindFeature
     {
-        internal const float WindMultiplier = 8f;
+        internal const float WindMultiplier = 10f;
+        internal const float HurricaneSolarMultiplier = 0.45f;
+        internal const float LavaSolarMultiplier = 2.0f;
         private const string WindLabel = "风能利用率";
+        private const string SolarLabel = "光能利用率";
 
         private static FieldInfo _entriesField;
         private static bool _loggedTheme;
@@ -26,17 +29,26 @@ namespace DSPMechDawn.Features.ThemeBonus
         {
             try
             {
+                MethodInfo createPlanet = AccessTools.Method(typeof(PlanetGen), "CreatePlanet");
+                if (createPlanet != null)
+                {
+                    harmony.Patch(createPlanet, postfix: new HarmonyMethod(
+                        typeof(HurricaneWindFeature).GetMethod(nameof(CreatePlanetPostfix),
+                            BindingFlags.Static | BindingFlags.NonPublic)));
+                    Plugin.Log.LogInfo("[ThemeBonus] 补丁已装：PlanetGen.CreatePlanet Postfix（熔岩太阳能 200% / 飓风太阳能 45% & 风能 1000%）。");
+                }
+
                 MethodInfo notify = AccessTools.Method(typeof(PlanetData), "NotifyFactoryLoaded");
                 if (notify != null)
                 {
                     harmony.Patch(notify, postfix: new HarmonyMethod(
                         typeof(HurricaneWindFeature).GetMethod(nameof(NotifyFactoryLoadedPostfix),
                             BindingFlags.Static | BindingFlags.NonPublic)));
-                    Plugin.Log.LogInfo("[HurricaneWind] 补丁已装：PlanetData.NotifyFactoryLoaded Postfix。");
+                    Plugin.Log.LogInfo("[ThemeBonus] 补丁已装：PlanetData.NotifyFactoryLoaded Postfix。");
                 }
                 else
                 {
-                    Plugin.Log.LogWarning("[HurricaneWind] 找不到 PlanetData.NotifyFactoryLoaded，旧档风力不会被补到 800%。");
+                    Plugin.Log.LogWarning("[ThemeBonus] 找不到 PlanetData.NotifyFactoryLoaded，旧档主题加成不会自动补全。");
                 }
 
                 MethodInfo ui = AccessTools.Method(typeof(UIPlanetDetail), "OnPlanetDataSet");
@@ -47,11 +59,11 @@ namespace DSPMechDawn.Features.ThemeBonus
                             nameof(OnPlanetDataSetPrefix), BindingFlags.Static | BindingFlags.NonPublic)),
                         postfix: new HarmonyMethod(typeof(HurricaneWindFeature).GetMethod(
                             nameof(OnPlanetDataSetPostfix), BindingFlags.Static | BindingFlags.NonPublic)));
-                    Plugin.Log.LogInfo("[HurricaneWind] 补丁已装：UIPlanetDetail.OnPlanetDataSet Prefix/Postfix（800% 黄色高亮）。");
+                    Plugin.Log.LogInfo("[ThemeBonus] 补丁已装：UIPlanetDetail.OnPlanetDataSet Prefix/Postfix（高亮 1000% 风能 / 200% 太阳能）。");
                 }
                 else
                 {
-                    Plugin.Log.LogWarning("[HurricaneWind] 找不到 UIPlanetDetail.OnPlanetDataSet，星球预览高亮不可用。");
+                    Plugin.Log.LogWarning("[ThemeBonus] 找不到 UIPlanetDetail.OnPlanetDataSet，星球预览高亮不可用。");
                 }
             }
             catch (Exception ex)
@@ -87,7 +99,7 @@ namespace DSPMechDawn.Features.ThemeBonus
                 {
                     _loggedTheme = true;
                     Plugin.Log.LogInfo(string.Format(
-                        "[HurricaneWind] 飓风石林主题 Wind → {0}（本次修改 {1} 个主题；星球预览显示 800%）。",
+                        "[ThemeBonus] 飓风石林主题 Wind → {0}（修改 {1} 个主题；预览显示 1000%），太阳能 熔岩=200% / 飓风=45%。",
                         WindMultiplier, changed));
                 }
             }
@@ -97,21 +109,59 @@ namespace DSPMechDawn.Features.ThemeBonus
             }
         }
 
+        private static void ApplyPlanetThemeBonuses(PlanetData planet, bool logChange)
+        {
+            if (planet == null)
+            {
+                return;
+            }
+            if (IsHurricanePlanet(planet))
+            {
+                bool changed = Mathf.Abs(planet.windStrength - WindMultiplier) > 0.001f
+                    || Mathf.Abs(planet.luminosity - HurricaneSolarMultiplier) > 0.001f;
+                planet.windStrength = WindMultiplier;
+                planet.luminosity = HurricaneSolarMultiplier;
+                if (logChange && changed)
+                {
+                    Plugin.Log.LogInfo(string.Format(
+                        "[ThemeBonus] 飓风石林 {0}(id={1}) 已应用：风能={2} (1000%)，太阳能={3} (45%)。",
+                        planet.displayName, planet.id, WindMultiplier, HurricaneSolarMultiplier));
+                }
+            }
+            else if (IsLavaPlanet(planet))
+            {
+                bool changed = Mathf.Abs(planet.luminosity - LavaSolarMultiplier) > 0.001f;
+                planet.luminosity = LavaSolarMultiplier;
+                if (logChange && changed)
+                {
+                    Plugin.Log.LogInfo(string.Format(
+                        "[ThemeBonus] 熔岩星球 {0}(id={1}) 已应用：太阳能={2} (200%)。",
+                        planet.displayName, planet.id, LavaSolarMultiplier));
+                }
+            }
+        }
+
+        private static void CreatePlanetPostfix(PlanetData __result)
+        {
+            try
+            {
+                ApplyPlanetThemeBonuses(__result, false);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogDebug("[ThemeBonus] CreatePlanet 后置失败：" + ex.Message);
+            }
+        }
+
         private static void NotifyFactoryLoadedPostfix(PlanetData __instance)
         {
             try
             {
-                if (__instance != null && IsHurricanePlanet(__instance) && Mathf.Abs(__instance.windStrength - WindMultiplier) > 0.001f)
-                {
-                    __instance.windStrength = WindMultiplier;
-                    Plugin.Log.LogInfo(string.Format(
-                        "[HurricaneWind] 旧档/已生成星球 {0}(id={1}) 风力补到 {2}。",
-                        __instance.displayName, __instance.id, WindMultiplier));
-                }
+                ApplyPlanetThemeBonuses(__instance, true);
             }
             catch (Exception ex)
             {
-                Plugin.Log.LogWarning("[HurricaneWind] NotifyFactoryLoaded 后置失败：" + ex.Message);
+                Plugin.Log.LogWarning("[ThemeBonus] NotifyFactoryLoaded 后置失败：" + ex.Message);
             }
         }
 
@@ -120,14 +170,11 @@ namespace DSPMechDawn.Features.ThemeBonus
             try
             {
                 PlanetData planet = __instance == null ? null : __instance.planet;
-                if (planet != null && IsHurricanePlanet(planet))
-                {
-                    planet.windStrength = WindMultiplier;
-                }
+                ApplyPlanetThemeBonuses(planet, false);
             }
             catch (Exception ex)
             {
-                Plugin.Log.LogDebug("[HurricaneWind] 预览前缀失败：" + ex.Message);
+                Plugin.Log.LogDebug("[ThemeBonus] 预览前缀失败：" + ex.Message);
             }
         }
 
@@ -136,7 +183,13 @@ namespace DSPMechDawn.Features.ThemeBonus
             try
             {
                 PlanetData planet = __instance == null ? null : __instance.planet;
-                if (planet == null || planet.windStrength < WindMultiplier - 0.001f)
+                if (planet == null)
+                {
+                    return;
+                }
+                bool highlightWind = planet.windStrength >= WindMultiplier - 0.001f;
+                bool highlightSolar = planet.luminosity >= LavaSolarMultiplier - 0.001f;
+                if (!highlightWind && !highlightSolar)
                 {
                     return;
                 }
@@ -154,7 +207,8 @@ namespace DSPMechDawn.Features.ThemeBonus
                 {
                     return;
                 }
-                string label = WindLabel.Translate();
+                string windLabel = WindLabel.Translate();
+                string solarLabel = SolarLabel.Translate();
                 for (int i = 0; i < entries.Count; i++)
                 {
                     UIResAmountEntry entry = entries[i];
@@ -162,20 +216,68 @@ namespace DSPMechDawn.Features.ThemeBonus
                     {
                         continue;
                     }
-                    if (entry.labelText.text != label)
+                    string text = entry.labelText.text;
+                    if (highlightWind && text == windLabel)
                     {
-                        continue;
+                        entry.valueText.text = ((int)Mathf.Round(planet.windStrength * 100f)) + "%";
+                        entry.labelText.color = entry.highlightColor;
+                        entry.valueText.color = entry.highlightColor;
                     }
-                    // 与稀有资源同一个 highlightColor（亮黄色）：标签 + 数值一起突出。
-                    entry.labelText.color = entry.highlightColor;
-                    entry.valueText.color = entry.highlightColor;
-                    break;
+                    else if (highlightSolar && text == solarLabel)
+                    {
+                        entry.valueText.text = ((int)Mathf.Round(planet.luminosity * 100f)) + "%";
+                        entry.labelText.color = entry.highlightColor;
+                        entry.valueText.color = entry.highlightColor;
+                    }
                 }
             }
             catch (Exception ex)
             {
-                Plugin.Log.LogWarning("[HurricaneWind] 预览黄色高亮失败：" + ex.Message);
+                Plugin.Log.LogWarning("[ThemeBonus] 预览黄色高亮失败：" + ex.Message);
             }
+        }
+
+        private static bool IsLavaPlanet(PlanetData planet)
+        {
+            try
+            {
+                if (planet == null || LDB.themes == null)
+                {
+                    return false;
+                }
+                return IsLavaTheme(LDB.themes.Select(planet.theme));
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static bool IsLavaTheme(ThemeProto theme)
+        {
+            if (theme == null)
+            {
+                return false;
+            }
+            if (theme.ID == 9)
+            {
+                return true;
+            }
+            string haystack;
+            try
+            {
+                haystack = string.Concat(theme.sid, "\u0001", theme.SID, "\u0001", theme.Name, "\u0001", theme.DisplayName, "\u0001", theme.displayName);
+            }
+            catch
+            {
+                haystack = string.Concat(theme.Name, "\u0001", theme.DisplayName);
+            }
+            if (string.IsNullOrEmpty(haystack))
+            {
+                return false;
+            }
+            return haystack.IndexOf("熔岩", StringComparison.OrdinalIgnoreCase) >= 0
+                || haystack.IndexOf("lava", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private static bool IsHurricanePlanet(PlanetData planet)

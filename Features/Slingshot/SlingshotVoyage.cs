@@ -681,7 +681,7 @@ namespace DSPMechDawn.Features.Slingshot
         private static void BeginArrival(Player player, PlanetData target, VectorLF3 dir, double surfaceDistance)
         {
             player.warpCommand = false;
-            player.uVelocity = dir * 50.0;
+            player.uVelocity = dir * SlingshotConsts.ArrivalExitSpeedU;
             player.warpState = SlingshotConsts.CruiseWarpState;
             try
             {

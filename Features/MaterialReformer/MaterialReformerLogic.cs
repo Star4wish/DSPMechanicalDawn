@@ -71,9 +71,9 @@ namespace DSPMechDawn.Features.MaterialReformer
                 return true;
             }
 
-            // 液体/气体不允许送入（传送带本来就送不进来，这里再兜一层）。
+            // 仅排除无法作为实物流通货物的虚拟项（1099 沙土 / 堆叠上限<=0），流体/气体同样纳入转化。
             ItemProto proto = LDB.items.Select(itemId);
-            if (proto == null || proto.IsFluid)
+            if (proto == null || proto.ID == 1099 || proto.StackSize <= 0)
             {
                 return false;
             }

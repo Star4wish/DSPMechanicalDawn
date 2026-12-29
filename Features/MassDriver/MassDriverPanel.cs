@@ -15,11 +15,16 @@ namespace DSPMechDawn.Features.MassDriver
         internal FeTextTone TargetTone;
         internal string CargoText;
         internal FeTextTone CargoTone;
+        internal string BrakeNetText;
+        internal FeTextTone BrakeNetTone;
+        internal float CooldownProgress;
+        internal string CooldownText;
         internal string HintText;
         internal string PowerText;
         internal FeTextTone PowerTone;
         internal string LoadButtonText;
         internal bool CanLoad;
+        internal bool CanLoadNet;
         internal bool CanReturn;
     }
 
@@ -37,7 +42,7 @@ namespace DSPMechDawn.Features.MassDriver
     public sealed class MassDriverPanel : UiWindow
     {
         internal const float PanelWidth = 580f;
-        internal const float PanelHeight = 414f;
+        internal const float PanelHeight = 472f;
 
         // 与引力弹弓主按钮同源的暗琥珀底（137,69,25）；按钮根 Image 置空 material 后按校准色原样绘制，
         // 避免叠乘高亮成荧光橙导致金色文字对比不足。
@@ -57,31 +62,40 @@ namespace DSPMechDawn.Features.MassDriver
         private UiComboBox _planetCombo;
         private UiComboBox _stationCombo;
         private UiFlatButton _loadButton;
+        private UiFlatButton _loadNetButton;
         private UiFlatButton _returnButton;
         private Image _loadImage;
+        private Image _loadNetImage;
         private Image _returnImage;
         private Text _phaseValue;
         private Text _targetValue;
         private Text _cargoValue;
+        private Text _netValue;
+        private Image _cooldownFill;
+        private Text _cooldownValue;
         private Text _hintValue;
         private Text _powerValue;
         private FeTextTone _phaseTone = (FeTextTone)(-1);
         private FeTextTone _targetTone = (FeTextTone)(-1);
         private FeTextTone _cargoTone = (FeTextTone)(-1);
+        private FeTextTone _netTone = (FeTextTone)(-1);
         private FeTextTone _powerTone = (FeTextTone)(-1);
+        private bool _loadNetEnabled = true;
 
         internal Action<int> PlanetSelected;
         internal Action<int> StationSelected;
         internal Action LoadCargoRequested;
+        internal Action LoadNetRequested;
         internal Action ReturnCargoRequested;
         internal Action UserClosed;
 
         internal void Configure(Action<int> planetSelected, Action<int> stationSelected,
-            Action loadCargoRequested, Action returnCargoRequested, Action userClosed)
+            Action loadCargoRequested, Action loadNetRequested, Action returnCargoRequested, Action userClosed)
         {
             PlanetSelected = planetSelected;
             StationSelected = stationSelected;
             LoadCargoRequested = loadCargoRequested;
+            LoadNetRequested = loadNetRequested;
             ReturnCargoRequested = returnCargoRequested;
             UserClosed = userClosed;
         }
@@ -162,9 +176,9 @@ namespace DSPMechDawn.Features.MassDriver
         private void BuildLayout()
         {
             // 0.3.0：窗口内容区为标题栏下、四周留 24 的外边距区域（580x414 窗口 → 532x342）；
-            // 六行固定轨道 + 5 个 8px 行距正好铺满 342；列 [88, Fr(1)]。
+            // 六行固定轨道 + 5 个 8px 行距正好铺满 400（580x472 窗口 → 532x400 内容区）；列 [88, Fr(1)]。
             LayoutGrid layout = GridDsl.Grid(
-                rows: [GridDsl.Px(32f), GridDsl.Px(32f), GridDsl.Px(32f), GridDsl.Px(42f), GridDsl.Px(136f), GridDsl.Px(28f)],
+                rows: [GridDsl.Px(32f), GridDsl.Px(32f), GridDsl.Px(32f), GridDsl.Px(42f), GridDsl.Px(194f), GridDsl.Px(28f)],
                 cols: [GridDsl.Px(88f), GridDsl.Fr(1f)],
                 rowGap: 8f,
                 columnGap: 12f,
@@ -226,16 +240,27 @@ namespace DSPMechDawn.Features.MassDriver
         {
             float width = cell.sizeDelta.x;
             float height = cell.sizeDelta.y;
-            const float returnWidth = 126f;
+            const float netWidth = 148f;
+            const float returnWidth = 112f;
             const float gap = 10f;
+            float loadWidth = Math.Max(1f, width - netWidth - returnWidth - gap * 2f);
 
             _loadButton = Ui.FlatButton(cell, 0f, height * 0.5f, string.Empty,
-                () => LoadCargoRequested?.Invoke(), 17, "md-load-button");
+                () => LoadCargoRequested?.Invoke(), 16, "md-load-button");
             if (_loadButton != null)
             {
-                _loadButton.WithSize(Math.Max(1f, width - returnWidth - gap), height);
+                _loadButton.WithSize(loadWidth, height);
                 FeRect.NormalizeRectWithTopLeft(_loadButton.RectTrans, 0f, 0f, cell);
-                _loadImage = StyleRoundedButton(_loadButton, GoldButtonFill, FeTextTone.Gold, 17, true);
+                _loadImage = StyleRoundedButton(_loadButton, GoldButtonFill, FeTextTone.Gold, 16, true);
+            }
+
+            _loadNetButton = Ui.FlatButton(cell, loadWidth + gap, height * 0.5f, UiText.T("装填减速网", "Load nets"),
+                () => LoadNetRequested?.Invoke(), 15, "md-load-net-button");
+            if (_loadNetButton != null)
+            {
+                _loadNetButton.WithSize(netWidth, height);
+                FeRect.NormalizeRectWithTopLeft(_loadNetButton.RectTrans, loadWidth + gap, 0f, cell);
+                _loadNetImage = StyleRoundedButton(_loadNetButton, SecondaryButtonFill, FeTextTone.Accent, 15, true);
             }
 
             _returnButton = Ui.FlatButton(cell, width - returnWidth, height * 0.5f, UiText.T("全部取回", "Return all"),
@@ -317,6 +342,8 @@ namespace DSPMechDawn.Features.MassDriver
                 UiText.T("阶段", "Phase"),
                 UiText.T("目标", "Target"),
                 UiText.T("货物", "Cargo"),
+                UiText.T("减速网", "Nets"),
+                UiText.T("冷却", "CD"),
                 UiText.T("提示", "Hint")
             ];
             float width = cell.sizeDelta.x;
@@ -325,16 +352,53 @@ namespace DSPMechDawn.Features.MassDriver
             {
                 float top = 9f + i * 28f;
                 CreateText(cell, labels[i], 14, FeTextTone.Muted, TextAnchor.MiddleLeft,
-                    14f, top, 44f, 24f, "md-status-label-" + i, false);
+                    14f, top, 52f, 24f, "md-status-label-" + i, false);
+                if (i == 4)
+                {
+                    // 冷却进度条 + 右侧文本
+                    float barX = 72f;
+                    float barW = Math.Max(100f, width - 86f - 170f);
+                    GameObject trackGo = new GameObject("md-cd-track", typeof(RectTransform));
+                    RectTransform track = trackGo.transform as RectTransform;
+                    track.SetParent(cell, false);
+                    FeRect.NormalizeRectWithTopLeft(track, barX, top + 5f, cell);
+                    track.sizeDelta = new Vector2(barW, 14f);
+                    Image trackImg = trackGo.AddComponent<Image>();
+                    trackImg.sprite = FeRoundedSprite.GetFillSprite();
+                    trackImg.type = Image.Type.Sliced;
+                    trackImg.color = new Color(1f, 1f, 1f, 0.10f);
+                    trackImg.raycastTarget = false;
+
+                    GameObject fillGo = new GameObject("md-cd-fill", typeof(RectTransform));
+                    RectTransform fillRect = fillGo.transform as RectTransform;
+                    fillRect.SetParent(track, false);
+                    fillRect.anchorMin = Vector2.zero;
+                    fillRect.anchorMax = Vector2.one;
+                    fillRect.offsetMin = Vector2.zero;
+                    fillRect.offsetMax = Vector2.zero;
+                    Image fillImg = fillGo.AddComponent<Image>();
+                    fillImg.color = new Color(0.29f, 0.72f, 0.96f, 0.92f);
+                    fillImg.raycastTarget = false;
+                    fillImg.type = Image.Type.Filled;
+                    fillImg.fillMethod = Image.FillMethod.Horizontal;
+                    fillImg.fillOrigin = (int)Image.OriginHorizontal.Left;
+                    fillImg.fillAmount = 1f;
+                    _cooldownFill = fillImg;
+
+                    _cooldownValue = CreateText(cell, "—", 13, FeTextTone.Body, TextAnchor.MiddleRight,
+                        barX + barW + 8f, top, 162f, 24f, "md-cd-text", false);
+                    continue;
+                }
                 if (i == labels.Length - 1) continue;
                 Text value = CreateText(cell, "—", 15, FeTextTone.Body, TextAnchor.MiddleLeft,
-                    68f, top, Math.Max(80f, width - 82f), 24f, "md-status-value-" + i, false);
+                    72f, top, Math.Max(80f, width - 86f), 24f, "md-status-value-" + i, false);
                 if (i == 0) _phaseValue = value;
                 else if (i == 1) _targetValue = value;
-                else _cargoValue = value;
+                else if (i == 2) _cargoValue = value;
+                else _netValue = value;
             }
             _hintValue = CreateText(cell, "—", 14, FeTextTone.Muted, TextAnchor.UpperLeft,
-                68f, 94f, Math.Max(80f, width - 82f), Math.Max(24f, height - 100f), "md-status-hint", true);
+                72f, 150f, Math.Max(80f, width - 86f), Math.Max(24f, height - 156f), "md-status-hint", true);
             if (_hintValue != null)
             {
                 _hintValue.horizontalOverflow = HorizontalWrapMode.Wrap;
@@ -419,10 +483,23 @@ namespace DSPMechDawn.Features.MassDriver
             SetToneText(_phaseValue, model.PhaseText, model.PhaseTone, ref _phaseTone);
             SetToneText(_targetValue, model.TargetText, model.TargetTone, ref _targetTone);
             SetToneText(_cargoValue, model.CargoText, model.CargoTone, ref _cargoTone);
+            SetToneText(_netValue, model.BrakeNetText, model.BrakeNetTone, ref _netTone);
             SetToneText(_powerValue, model.PowerText, model.PowerTone, ref _powerTone);
+            if (_cooldownFill != null)
+            {
+                float p = Mathf.Clamp01(model.CooldownProgress);
+                _cooldownFill.fillAmount = p;
+                _cooldownFill.color = p >= 0.999f
+                    ? new Color(0.28f, 0.82f, 0.48f, 0.92f)
+                    : new Color(0.29f, 0.72f, 0.96f, 0.92f);
+            }
+            if (_cooldownValue != null && !string.Equals(_cooldownValue.text, model.CooldownText, StringComparison.Ordinal))
+                _cooldownValue.text = model.CooldownText ?? string.Empty;
             if (_hintValue != null && !string.Equals(_hintValue.text, model.HintText, StringComparison.Ordinal))
                 _hintValue.text = model.HintText ?? string.Empty;
             SetButtonState(_loadButton, _loadImage, GoldButtonFill, FeTextTone.Gold, model.LoadButtonText, model.CanLoad, ref _loadEnabled);
+            SetButtonState(_loadNetButton, _loadNetImage, SecondaryButtonFill, FeTextTone.Accent,
+                UiText.T("装填减速网", "Load nets"), model.CanLoadNet, ref _loadNetEnabled);
             SetButtonState(_returnButton, _returnImage, SecondaryButtonFill, FeTextTone.Body,
                 UiText.T("全部取回", "Return all"), model.CanReturn, ref _returnEnabled);
         }

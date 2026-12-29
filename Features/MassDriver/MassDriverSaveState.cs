@@ -20,8 +20,8 @@ namespace DSPMechDawn.Features.MassDriver
         /// <summary>'M''D''R''V'：容器段里本特性的 featureMagic。</summary>
         internal const uint SaveMagic = 0x4D445256u;
 
-        /// <summary>本特性 payload 的版本号。</summary>
-        internal const byte SaveVersion = 1;
+        /// <summary>本特性 payload 的版本号（v2：末尾新增 brakeNetCount）。</summary>
+        internal const byte SaveVersion = 2;
 
         /// <summary>段内条目数上限（防坏档把内存撑爆）。</summary>
         internal const int MaxEntries = 200000;
@@ -56,6 +56,8 @@ namespace DSPMechDawn.Features.MassDriver
         /// <summary>若处于待发射，本次装填已经等了多少 tick。</summary>
         internal int LaunchElapsedTicks;
         internal byte Status;
+        /// <summary>v2 新增：本体独立货物减速网缓冲数量（0..20）。</summary>
+        internal int BrakeNetCount;
     }
 
     /// <summary>
@@ -193,6 +195,7 @@ namespace DSPMechDawn.Features.MassDriver
                     }
                     bw.Write((int)launchElapsed);
                     bw.Write((byte)((int)st.Status < 0 ? 0 : ((int)st.Status > 255 ? 255 : (int)st.Status)));
+                    bw.Write(st.BrakeNetCount > 0 ? st.BrakeNetCount : 0);
                 }
                 bw.Flush();
                 return ms.ToArray();
@@ -224,14 +227,14 @@ namespace DSPMechDawn.Features.MassDriver
                     return false;
                 }
                 byte version = r.ReadByte();
-                if (version != MassDriverSaveConsts.SaveVersion)
+                if (version != 1 && version != MassDriverSaveConsts.SaveVersion)
                 {
                     reason = "段版本不匹配：" + version;
                     return false;
                 }
                 List<DriverSaveEntry> entries;
                 string parseError;
-                if (!ParseEntries(r, out entries, out parseError))
+                if (!ParseEntries(r, version, out entries, out parseError))
                 {
                     reason = "存档段解析失败（按空状态处理）：" + parseError;
                     return false;
@@ -265,7 +268,7 @@ namespace DSPMechDawn.Features.MassDriver
             }
         }
 
-        private static bool ParseEntries(BinaryReader br, out List<DriverSaveEntry> entries, out string error)
+        private static bool ParseEntries(BinaryReader br, byte version, out List<DriverSaveEntry> entries, out string error)
         {
             entries = null;
             error = null;
@@ -302,6 +305,18 @@ namespace DSPMechDawn.Features.MassDriver
                     e.ReadyTicksRemaining = br.ReadInt32();
                     e.LaunchElapsedTicks = br.ReadInt32();
                     e.Status = br.ReadByte();
+                    if (version >= 2)
+                    {
+                        e.BrakeNetCount = br.ReadInt32();
+                        if (e.BrakeNetCount < 0)
+                        {
+                            e.BrakeNetCount = 0;
+                        }
+                    }
+                    else
+                    {
+                        e.BrakeNetCount = 0;
+                    }
                     if (e.EntityId <= 0)
                     {
                         error = "出现非法 entityId：" + e.EntityId;

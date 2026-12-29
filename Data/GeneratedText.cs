@@ -747,6 +747,23 @@ new TextDef { Key = "MechDawn_Recipe_46216_Name", En = "Drone Mining Base", Cn =
             new TextDef { Key = "MechDawn_Recipe_Edit_83_Desc", En = "In the assembler, two Dyson Sphere Components, four deuteron fuel rods, two quantum chips and two Orichalcum assemble one Small Carrier Rocket; six seconds per rocket, with Orichalcum providing ultimate structural strength.", Cn = "在制造台中以两份戴森球组件、四份氘核燃料棒、两份量子芯片与两份奥利哈刚组装一枚小型运载火箭；6 秒一枚，奥利哈刚提供极限结构强度。" },
             new TextDef { Key = "MechDawn_Recipe_Edit_102_Name", En = "Gravity Matrix (Green)", Cn = "引力矩阵（绿糖）" },
             new TextDef { Key = "MechDawn_Recipe_Edit_102_Desc", En = "One graviton lens, one quantum chip and one high-entropy alloy synthesize two Gravity Matrices (green) in the matrix lab; twenty-four seconds per batch, doubling output with high-entropy alloy.", Cn = "在研究站中以一份引力透镜、一份量子芯片与一份高熵合金合成两份引力矩阵（绿糖）；24 秒一炉，绑定高熵合金后单炉产出翻倍。" },
+            // 〔#4〕质量驱动提速科技 1990–1992
+            new TextDef { Key = "MechDawn_Tech_1990_Name", En = "Mass Driver Acceleration I", Cn = "质量驱动加速 I" },
+            new TextDef { Key = "MechDawn_Tech_1990_Desc", En = "Upgrades mass driver capacitor recharge banks and launch rails, reducing launch cooldown from 16 seconds to 12 seconds.", Cn = "升级质量驱动器的电容充电组与加速导轨，将发射间隔从 16 秒缩短至 12 秒。" },
+            new TextDef { Key = "MechDawn_Tech_1990_Conclusion", En = "Mass Driver Acceleration I complete. Launch cooldown is now 12 seconds.", Cn = "质量驱动加速 I 研究完成，质量驱动器发射间隔现已缩短至 12 秒。" },
+            new TextDef { Key = "MechDawn_Tech_1991_Name", En = "Mass Driver Acceleration II", Cn = "质量驱动加速 II" },
+            new TextDef { Key = "MechDawn_Tech_1991_Desc", En = "Applies superconducting pulse shaping and cooled induction coils to mass drivers, reducing launch cooldown from 12 seconds to 8 seconds.", Cn = "为质量驱动器加装超导脉冲整形与冷却感应线圈，将发射间隔从 12 秒缩短至 8 秒。" },
+            new TextDef { Key = "MechDawn_Tech_1991_Conclusion", En = "Mass Driver Acceleration II complete. Launch cooldown is now 8 seconds.", Cn = "质量驱动加速 II 研究完成，质量驱动器发射间隔现已缩短至 8 秒。" },
+            new TextDef { Key = "MechDawn_Tech_1992_Name", En = "Mass Driver Acceleration III", Cn = "质量驱动加速 III" },
+            new TextDef { Key = "MechDawn_Tech_1992_Desc", En = "Synchronizes multi-stage electromagnetic timing and rapid braking net feeders, reducing launch cooldown from 8 seconds to 4 seconds.", Cn = "同步多级电磁发射时序并升级高速减速网装填机构，将发射间隔从 8 秒缩短至 4 秒。" },
+            new TextDef { Key = "MechDawn_Tech_1992_Conclusion", En = "Mass Driver Acceleration III complete. Launch cooldown is now 4 seconds.", Cn = "质量驱动加速 III 研究完成，质量驱动器发射间隔现已缩短至 4 秒。" },
+            // 〔#9〕超级抽水机 2716 / 配方 8253 / 科技 1994
+            new TextDef { Key = "MechDawn_Item_2716_Name", En = "Super Water Pump", Cn = "超级抽水机" },
+            new TextDef { Key = "MechDawn_Item_2716_Desc", En = "An oceanic extraction and local logistics station built from orbital collector technology. Deployed on any liquid ocean (water, sulfuric acid, crude oil, brine, naphtha or benzene), it pumps at 30× the rate of a standard water pump (9 MW) and supplies directly to the planetary logistics network.", Cn = "基于轨道采集器架构改造的海上物流一体超级抽水机。可部署于任意液态海洋（水、硫酸、原油、卤水、石脑油或苯），以普通抽水机 30 倍的速率抽取并消耗 30 倍功耗（9 MW），自带储液与行星物流供应能力。" },
+            new TextDef { Key = "MechDawn_Recipe_8253_Name", En = "Super Water Pump", Cn = "超级抽水机" },
+            new TextDef { Key = "MechDawn_Tech_1994_Name", En = "Super Water Pump", Cn = "超级抽水机" },
+            new TextDef { Key = "MechDawn_Tech_1994_Desc", En = "Adapts orbital collector frameworks for planetary oceans, integrating high-rate liquid extraction directly with planetary logistics drones.", Cn = "将轨道采集器结构改造用于行星海洋，集成 30 倍高速抽液与行星物流运输能力。" },
+            new TextDef { Key = "MechDawn_Tech_1994_Conclusion", En = "Super Water Pump unlocked. You can now deploy integrated oceanic extraction stations on any liquid ocean.", Cn = "超级抽水机已解锁，现在可以在任意液态海洋上建造海上物流一体抽取站。" },
         };
     }
 }

@@ -60,8 +60,11 @@ namespace DSPMechDawn.Features.Slingshot
         /// <summary>进入巡航的最小地表距离（u）：超过后锁满 warpState / 恒定速度。</summary>
         internal const double CruiseMinAltitude = 4000.0;
 
-        /// <summary>到达段交还 warpCommand 的阈值（距目标行星表面 u）：给每帧 2,667 u 的步长留余量。</summary>
-        internal const double DefaultArriveThreshold = 8000.0;
+        /// <summary>到达段交还 warpCommand 的阈值（距目标行星表面 u）：步长已钳制，贴近近轨退出避免漫长滑行。</summary>
+        internal const double DefaultArriveThreshold = 1800.0;
+
+        /// <summary>到达段退出曲速瞬间保留的前进初速（u/s）：平滑落入大气层，避免停在太空慢飞。</summary>
+        internal const double ArrivalExitSpeedU = 450.0;
 
         /// <summary>巡航满速时的 warpState（1 = 原版满曲速隧道视觉）。</summary>
         internal const float CruiseWarpState = 1f;

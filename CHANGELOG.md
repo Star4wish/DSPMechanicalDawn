@@ -49,6 +49,28 @@
 - 离线：**100 项 PASS**；数据口径 **159 科技**、**334 条活跃配方 + 9 条停用/退役**（5 条停用原版 `29/32/35/69/100` + 4 条退役 MOD `8002/8035/8037/8042`）、**152 物品**（63 原版建筑 + 7 MOD 建筑 + 6007 + 81 MOD 材料）。
 - 2026-12-29 已完成首轮实机修复与双场景验证，详情见下方增补与 [0.17.0 基线](docs/机械黎明-当前开发基线-0.17.0.md) §7；文档入口见 [文档索引](<docs/机械黎明 · 文档索引.md>)。
 
+### 2026-12-30 功能扩展、平衡性与图标补齐（16 项需求 + 6 项补充）
+
+- **物流与建筑**：
+  - **`#5` 物流塔第 17 层双层 24 端口**：新增 `Features/StationDoubleLayer/StationDoubleLayerFeature.cs`。行星内（`2103`）与星际（`2104`）物流运输站在第 17 层（`17f * 1.3333333f - 0.01f` ≈ `22.657m`）新增 12 个进出口（共 24 端口）；精确替换 20 个方法中的连接池步长 `16 → 24`（专用 Transpiler 保护 `BuildTool_Path.CheckBuildConditions` 中 3 处 `EBuildCondition.TooSteep` 枚举值 `16`）；`PlanetFactory.Export` 写入版本号 `10010`（保护 `SignData` `UnsafeIO.Write` 长度 `16` 与 `ESaveDataEntry` `16`），`PlanetFactory.Import` 无损兼容旧 16 槽存档（读完 Entity 段原地从后向前解包 `16 → 24`，保留 `UnsafeIO.Read` `16` / `SetEnemyCapacity(16)` / `SetRuinCapacity(16)`）与新 24 槽存档；`PlanetTransport.Import` 与 `NotifyFactoryLoaded` 自动将旧塔 `slots` 从 `12` 扩容至 `24`；适配 `BuildingGizmo.portsGizmos` 动态扩容、`UISlotPicker._OnUpdate` 高层图标下移 `50f`、`BuildTool_BlueprintPaste.CheckBuildConditions` 跳过 `2103`/`2104` 远距离报错；检测到已安装 `OrbitalRing` 插件时自动跳过。**注：保存为 `10010` 新格式后不可脱离本 MOD 在原版中正常读回 24 槽连接。**
+  - **`#9` 超级抽水机 `2716`**：新增 `Features/SuperPump/SuperPumpFeature.cs`；克隆轨道采集器 `2105` 模型为独立 `710`，紫糖科技 `1994` 解锁、配方 `8253`（造价对标大矿机）；海上物流一体形态，支持全部 6 种液态海洋，30× 普通抽水机抽液速率与功耗（约 `9 MW` 工作 / `360 kW` 待机），固定复制 `2103` 前 **12 个一层端口**（不受双层扩展顺序影响）。
+  - **`#7` 采矿设备四堆叠**：新增 `Features/MinerPiler/MinerPilerFeature.cs`；Harmony Transpiler 拦截 `MinerComponent.InternalUpdate`，让钻井（`2307`）、矿机（`2301/2316`）、抽水机（`2306`）跟随 `stationPilerLevel`（1..4）自动堆叠输出（含枯竭尾料刷新）。
+- **质量驱动器 / 物质重组炉 / 引力弹弓**：
+  - **`#1` 物质重组炉支持流体**：`MaterialReformerMapping.cs` / `MaterialReformerLogic.cs` 移除 `IsFluid` 跳过逻辑，全部物品纳入转化范围（仅排除 `1099` 沙土与 `StackSize <= 0` 虚拟项）。
+  - **`#2/#3/#4/#10/#12` 质量驱动器全面升级**：消除初次点击前 1s UI 延迟（`Resolve` 即时注册 + `UIEjectorWindow._OnOpen` 后置绑定 + 逻辑帧预热）；UI 新增冷却进度条；新增三级提速科技 `1990/1991/1992`（`16s → 12s → 8s → 4s`）；支持发射至星球内物流站（PLS `2103`，排除采集器与 `2716`）；重新启用货物减速网 `6188`（本体独立槽上限 **20**，每次发射消耗 1 个，配方 `8188` 改为 `钢材(1103)×2 + 石墨烯(1123)×4 + 碳纳米管(1124)×1 → 6188×10`）；`DispenserBridge` 修复按星球/星系/物品/搜索筛选、按星球分组、美化左上角目标 UI，并在原配送运输机位显示减速网填充（`当前/20`）。
+  - **`#11` 引力弹弓退出曲速时机**：`SlingshotConsts.cs` / `SlingshotVoyage.cs` 调整 `DefaultArriveThreshold` `8000u → 1800u`、`ArrivalExitSpeedU` `50 → 450 u/s`。
+- **电力 / 太阳能 / 主题海洋**：
+  - **`#6` `2711` 黎明之光全球电网**：新增 `Features/PowerPlants/PowerGridAndSolarFeature.cs`，`isPowerNode=true`、`powerConnectDistance/powerCoverRadius=420f`，并在 `PowerSystemRenderer.RefreshPowerCover` 中隐藏全球覆盖视觉罩。
+  - **`#13` `2212` 卫星配电站范围翻倍**：连接距离与供电半径均翻倍，并兼容旧档已建节点同步。
+  - **`#14` 太阳能板重做 + 主题效率调整**：`2205` 太阳能板单块发电量提升至 **36 MW**（`600,000/tick`），配方 `67` 成本 ×10，互连范围 `295m`（相邻两块成环），限制仅在赤道 4 等分点建造（全星最多 4 座，含预览吸附与蓝图校验）；`HurricaneWindFeature.cs` 采用方案 1 改星球 `luminosity`：熔岩星球（`Theme 9`）太阳能 **`200%`**、飓风石林（`Theme 19`）太阳能 **`45%`** 且风能 **`1000%`**（显式覆写星球详情 `valueText` 防止原版 3 位数宽截断）。
+  - **`#8` 新增液态海洋**：新增 `Features/Worldgen/OceanThemesFeature.cs`；无生命原版主题 `17 黑石盐滩 → 1007 原油`、`10 冰原冻土 → 6201 卤水`、`12 戈壁 → 6209 石脑油`、`7 灰烬冻土 → 6109 苯`，硫酸海洋（`1116`）仅保留火山灰（`Theme 13`）；`2306` 抽水机支持全部 6 种海洋（仅新宇宙海盆生成生效）。
+- **配方停用 / 科技矩阵规范 / 图标补齐**：
+  - **`#15/#16` 停用配方彻底清理**：原版停用列表增至 **6 条**（`29/32/35/69/100/112`，原版 `57` 玻璃与 `63` 钢材按用户要求搁置不动），清空 `preTech`、剔除 `ItemProto.recipes`、旧档 `GameHistoryData.Import` 清理与 `UnlockRecipe` 拦截；`1960 炉渣利用`（含 `8101 工业地基`）前移至 S2 红糖。
+  - **橙糖补齐与白糖简化**：`TechTreeRebalance.cs` 新增幂等 `NormalizeMatrixRequirements()`——全部紫/绿糖实验室科技（及 `1303` 信息矩阵）按 `蓝→红→黄→橙→紫→绿` 自动补齐 `6011` 橙糖；全部含 `6006` 白糖的实验室科技（含 MOD `1966/1970/1971`）精简为仅需 `6006` 白糖（跳过 `1993` 分子装配枢纽）。
+  - **耗糖 50 整数倍对齐**：`GeneratedTechs.cs` 中全部 31 项不合规实验室科技调整 `HashNeeded`（按 `HashNeeded × ItemPoints / 3600`），校验 `TECH_BAD50=0 TECH_BADWHITE=0`。
+  - **补齐 21 张缺失图标**：经 DSH 调用 `byted-ark-seedream-skill`（当前可用最高画质模型 **`doubao-seedream-5.0-pro`**；skill 清单暂未发布 5.5）重绘 12 张物品/建筑图标（`item_6011`、`item_6201–6210`、`item_2716`）与 9 张纯白科技图标（`tech_1985–1992`、`tech_1994`），均为 `80×80` `Format32bppArgb` 透明底 PNG；`Resources/icons/` 现共 **149 张**。
+- **验证口径**：上述 2026-12-30 改动已完成 Release 编译（**0 Error / 0 Warning**）、Batch 1–3 反射与 IL 校验（`BATCH3_IL_VERIFY=PASS`）、耗糖与白糖校验（`TECH_BAD50=0 TECH_BADWHITE=0`）、21 张新图标尺寸/透明通道校验与目视抽检；**按用户要求未执行本轮实机测试，直接更新文档并同步 GitHub**。
+
 ### 2026-12-29 实机修复与验收增补
 
 - **运行期配方 ID 重映射防御与 `DataFinalFixes` 故障隔离（修复实机 38/49 MOD 科技被拒隐藏与元素熔炉配方泄漏）**：`Core/Injector.cs` 新增 `recipeRuntimeIds` 与 `ResolveRecipeId(int)`，`RegisterRecipes` 记录 DSPCore 实际运行期 ID 并在重映射时改打 Warning 不抛异常；`RegisterTechs` 通过 `ResolveRecipeId` 解析并去重 `UnlockRecipes`；`FinalizeData` 将 `AssignFinalGridIndexes` 异常降级为 `LogError` 隔离，确保后续 `ApplyRecipeEdits`、`ApplyRecipeFlags`、`DisableRetiredModRecipes`、`AppendRecipeUnlocksToTechs`、`RepairModItemMaincraft` 必执行；`Core/GridLayoutAllocator.cs` 改为本地字典校验通过后再原子提交 `expectedItemGrid`/`expectedRecipeGrid`（避免半途失败导致误报 PASS），并与 `Core/CustomIcons.cs`、`Core/DevConsole.cs`、`Features/ElementFurnace/*`、`Features/MaterialReformer/V050DataPostPass.cs`、`Features/Slingshot/SlingshotFeature.cs` 一并统一通过 `ResolveRecipeId` 查询 MOD 配方。
@@ -60,23 +82,25 @@
 
 | 口径 | 数量 |
 |---|---:|
-| MOD 物品 | **88 = 81 材料 + 7 建筑** |
-| `NewRecipes` | **180 = 176 活跃 + 4 退役** |
-| 活跃配方 | **334 = 157 原版 + 176 MOD + 1 枢纽（配方 ID 163，即「163 枢纽」）** |
-| 科技 | **159 = 109 原版 + 49 MOD + 1993** |
+| MOD 物品 | **89 = 81 材料 + 8 建筑**（含 `2716 超级抽水机`） |
+| `NewRecipes` | **181 = 177 活跃 + 4 退役** |
+| 活跃配方 | **334 = 156 原版 + 177 MOD + 1 枢纽（配方 ID 163，即「163 枢纽」）** |
+| 停用/退役配方 | **10 = 6 原版（29/32/35/69/100/112）+ 4 MOD（8002/8035/8037/8042）** |
+| 科技 | **163 = 109 原版 + 53 MOD + 1993** |
 | 6 道垂直隔断 | **X = 29 / 49 / 69 / 81 / 101 / 121** |
-| 过滤器建筑条目 | **71 = 63 原版 + 7 MOD + 6007** |
+| 过滤器建筑条目 | **72 = 63 原版 + 8 MOD + 6007** |
 | 材料 | **81 种** |
-| 全量物品 | **152 = 63 原版建筑 + 7 MOD 建筑 + 6007 + 81 材料** |
+| 全量物品 | **153 = 63 原版建筑 + 8 MOD 建筑 + 6007 + 81 材料** |
+| 自定义图标 | **149 张**（`80×80` 透明底 PNG，已补齐 `6011/6201–6210/2716` 与 `1985–1992/1994`） |
 
-> 说明：`334 活跃配方` 中的「163 枢纽」是**配方 ID 163 这 1 条**（DSP-MolecularHub），不是 163 条；等价算式为 `157 + 176 + 1 = 334`。同理，`159 科技 = 109 原版 + 49 MOD + 1993` 中的 `1993` 是**科技 ID**（DSP-MolecularHub 的 1 项），不是 1993 条科技；等价算式为 `109 + 49 + 1 = 159`。
+> 说明：`334 活跃配方` 中的「163 枢纽」是**配方 ID 163 这 1 条**（DSP-MolecularHub），不是 163 条；等价算式为 `156 + 177 + 1 = 334`。同理，`163 科技 = 109 原版 + 53 MOD + 1993` 中的 `1993` 是**科技 ID**（DSP-MolecularHub 的 1 项），不是 1993 条科技；等价算式为 `109 + 53 + 1 = 163`。
 
 ### 产物
 
-- 最终 DLL 元数据（0.17.0 发布构建）：
+- 最终 DLL 元数据（0.17.0 / 2026-12-30 构建）：
 
 ```text
-DSP-MechDawn.dll | 字节大小=1,216,512 | 最后修改=2026-12-29 15:58:17.1301996 +08:00 (UTC 2026-12-29 07:58:17.1301996Z) | FileVersion=0.17.0.0 | ProductVersion=0.17.0+48b6fdfe6dfd599ca55eeace7b98409bde53d98e | SHA256=582A1444D955257A639342CBAC862E83289CD25FD3B641E2DA125C04C75EE555
+DSP-MechDawn.dll | 字节大小=1,275,904 | 最后修改=2026-12-30 01:45:07 +08:00 (UTC 2026-12-29 17:45:07Z) | FileVersion=0.17.0.0 | SHA256=A556DD2D991D8B6384F340527F39684C114520CFE43F9575F148DC283D4942B5
 ```
 
 - 发布包哈希以最终打包结果为准。

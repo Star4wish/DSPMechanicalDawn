@@ -158,6 +158,24 @@ namespace DSPMechDawn.Features.MassDriver
             }
         }
 
+        /// <summary>〔#2〕打开 2706 时在 _OnOpen 后置立即接管，消除首帧闪出原版窗口及等待扫描的 1 秒延迟。</summary>
+        [HarmonyPatch(typeof(UIEjectorWindow), "_OnOpen")]
+        internal static class OnOpenInstantBindPatch
+        {
+            [HarmonyPostfix]
+            private static void Postfix(UIEjectorWindow __instance)
+            {
+                try
+                {
+                    Refresh(__instance);
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning(UiTag + " _OnOpen 即时接管异常（已隔离）：" + ex.Message);
+                }
+            }
+        }
+
         /// <summary>原版弹射器窗口无论由谁关闭（游戏 ShutAllFunctionWindow / DevConsole closeui / 切到2311再关），同步收起 DSPCore 面板。</summary>
         [HarmonyPatch(typeof(UIEjectorWindow), "_OnClose")]
         internal static class OnClosePatch
@@ -237,8 +255,8 @@ namespace DSPMechDawn.Features.MassDriver
                     }
                     return false;
                 }
-                _panel.Configure(OnPlanetSelectedFromPanel, OnStationSelectedFromPanel, OnLoadCargoRequested, OnReturnCargoRequested, OnPanelUserClosed);
-                Plugin.Log.LogInfo(UiTag + " 已创建 DSPCore 0.3.0 通用 UI 面板：UiWindow + GridDsl + UiComboBox + UiFlatButton + FeRoundedSprite（580x414）。");
+                _panel.Configure(OnPlanetSelectedFromPanel, OnStationSelectedFromPanel, OnLoadCargoRequested, OnLoadNetRequested, OnReturnCargoRequested, OnPanelUserClosed);
+                Plugin.Log.LogInfo(UiTag + " 已创建 DSPCore 0.3.0 通用 UI 面板：UiWindow + GridDsl + UiComboBox + UiFlatButton + FeRoundedSprite（580x472）。");
             }
             if (_panel.gameObject == null || !_panel.gameObject.activeSelf)
             {
@@ -248,6 +266,26 @@ namespace DSPMechDawn.Features.MassDriver
                 Plugin.Log.LogInfo(UiTag + " 已打开质量驱动器 DSPCore 面板（entity=" + entityId + "）。");
             }
             return true;
+        }
+
+        /// <summary>〔#2〕进档后预创建并隐藏面板单例，避免首次点击时产生建表/UI 构造延迟。</summary>
+        internal static void PrewarmPanel()
+        {
+            try
+            {
+                if (_panel != null && !_panel.destroyed) return;
+                if (Plugin.Mod == null) return;
+                _panel = Plugin.Mod.CreateWindow<MassDriverPanel>(PanelObjectName, PanelTitle);
+                if (_panel != null)
+                {
+                    _panel.Configure(OnPlanetSelectedFromPanel, OnStationSelectedFromPanel, OnLoadCargoRequested, OnLoadNetRequested, OnReturnCargoRequested, OnPanelUserClosed);
+                    _panel.CloseFromController();
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogDebug(UiTag + " 预创建面板失败（已隔离，首次点击将按懒创建兜底）：" + ex.Message);
+            }
         }
 
         /// <summary>2311 普通弹射器/窗口已关闭/状态失效：收起面板并恢复原版窗口可见性。</summary>
@@ -343,19 +381,24 @@ namespace DSPMechDawn.Features.MassDriver
         private static void RefreshView(UIEjectorWindow win, DriverState st)
         {
             int powerPercent = ReadPowerPercent(win, st);
+            long totalTicks = Math.Max(1L, MassDriverConsts.GetEffectiveIntervalTicks());
+            long remainTicks = Math.Max(0L, st.ReadyTick - MassDriverCore.CurrentTick);
+            if (remainTicks > totalTicks) remainTicks = totalTicks;
+            long remainTenth = (remainTicks + 5L) / 6L;
             string hint = !string.IsNullOrEmpty(_lastHint) ? _lastHint : BuildDefaultHint(st);
             ViewKeyBuffer.Length = 0;
             ViewKeyBuffer.Append((int)st.Status).Append('|').Append(st.CargoItemId).Append('|').Append(st.CargoCount).Append('|').Append(st.CargoInc)
+                .Append('|').Append(st.BrakeNetCount).Append('|').Append(remainTenth).Append('|').Append(totalTicks)
                 .Append('|').Append(st.TargetStationId).Append('|').Append(st.TargetPlanetId)
                 .Append('|').Append(st.LastResolvedStationId).Append('|').Append(st.LastResolvedPlanetId)
                 .Append('|').Append(st.LaunchPending ? 1 : 0).Append('|').Append(powerPercent).Append('|').Append(hint);
             string key = ViewKeyBuffer.ToString();
             if (string.Equals(key, _lastViewKey, StringComparison.Ordinal)) return;
             _lastViewKey = key;
-            if (_panel != null) _panel.Apply(BuildModel(st, powerPercent, hint));
+            if (_panel != null) _panel.Apply(BuildModel(st, powerPercent, hint, remainTicks, totalTicks));
         }
 
-        private static MassDriverUiModel BuildModel(DriverState st, int powerPercent, string hint)
+        private static MassDriverUiModel BuildModel(DriverState st, int powerPercent, string hint, long remainTicks, long totalTicks)
         {
             MassDriverUiModel model = new MassDriverUiModel();
             switch (st.Status)
@@ -397,7 +440,7 @@ namespace DSPMechDawn.Features.MassDriver
                     model.PhaseTone = FeTextTone.Warning;
                     break;
                 case MassDriverStatus.NoNet:
-                    model.PhaseText = UiText.T("目标塔不接收该货物", "Target station refuses this cargo");
+                    model.PhaseText = UiText.T("缺少货物减速网", "Missing Cargo Braking Net");
                     model.PhaseTone = FeTextTone.Warning;
                     break;
                 case MassDriverStatus.LaunchBlocked:
@@ -458,6 +501,29 @@ namespace DSPMechDawn.Features.MassDriver
                     : UiText.T("装填货物", "Load cargo");
             }
 
+            int netCap = MassDriverConsts.BrakeNetBufferMax;
+            if (MassDriverConfig.EnableBrakeNet && MassDriverConsts.BrakeNetItemId > 0)
+            {
+                model.BrakeNetText = st.BrakeNetCount + " / " + netCap + UiText.T("（每发消耗 1）", " (1 per launch)");
+                model.BrakeNetTone = st.BrakeNetCount <= 0 ? FeTextTone.Warning : (st.BrakeNetCount >= netCap ? FeTextTone.Gold : FeTextTone.Body);
+                model.CanLoadNet = st.BrakeNetCount < netCap;
+            }
+            else
+            {
+                model.BrakeNetText = UiText.T("已禁用", "Disabled");
+                model.BrakeNetTone = FeTextTone.Muted;
+                model.CanLoadNet = false;
+            }
+
+            float safeTotal = Math.Max(1f, (float)totalTicks);
+            model.CooldownProgress = remainTicks <= 0L ? 1f : Mathf.Clamp01(1f - (float)remainTicks / safeTotal);
+            double totalSec = totalTicks / (double)MassDriverConsts.TicksPerSecond;
+            double remainSec = remainTicks / (double)MassDriverConsts.TicksPerSecond;
+            model.CooldownText = remainTicks <= 0L
+                ? UiText.T("已就绪（间隔 " + totalSec.ToString("0.#") + "s）", "Ready (" + totalSec.ToString("0.#") + "s)")
+                : UiText.T("冷却 " + remainSec.ToString("0.0") + "s / " + totalSec.ToString("0.#") + "s",
+                    "CD " + remainSec.ToString("0.0") + "s / " + totalSec.ToString("0.#") + "s");
+
             model.HintText = hint;
             if (powerPercent < 0)
             {
@@ -495,7 +561,7 @@ namespace DSPMechDawn.Features.MassDriver
                 case MassDriverStatus.Launching: return UiText.T("发射中", "Launching");
                 case MassDriverStatus.TargetMissing: return UiText.T("无可用目标塔", "No target station");
                 case MassDriverStatus.NoSlot: return UiText.T("目标塔无空槽", "No free station capacity");
-                case MassDriverStatus.NoNet: return UiText.T("目标塔不接收该货物", "Station refuses this cargo");
+                case MassDriverStatus.NoNet: return UiText.T("缺少货物减速网", "Missing braking net");
                 case MassDriverStatus.LaunchTimeout: return UiText.T("超时取消", "Cancelled (timeout)");
                 case MassDriverStatus.LaunchBlocked: return UiText.T("发射受阻", "Launch blocked");
                 default: return status.ToString();
@@ -523,8 +589,8 @@ namespace DSPMechDawn.Features.MassDriver
                     return UiText.T("目标物流塔没有足够空槽；请清空容量，或在「目标物流塔」改选其它塔。",
                         "The target station has not enough free capacity; free some space or choose another station in \"Target station\".");
                 case MassDriverStatus.NoNet:
-                    return UiText.T("目标塔不接收该货物；请改选能接收的塔，或改回自动选择。",
-                        "The target station does not accept this cargo; choose a station that accepts it or switch back to Auto.");
+                    return UiText.T("缺少货物减速网（6188）；请点击「装填减速网」或用分拣器送入（上限 20，每发消耗 1）。",
+                        "Missing Cargo Braking Net (6188); click \"Load nets\" or feed via inserter (cap 20, 1 per launch).");
                 case MassDriverStatus.WaitWindow:
                 case MassDriverStatus.LaunchBlocked:
                     return UiText.T("冷却结束且货物攒够一个堆叠时会自动投送；请保持供电。",
@@ -676,6 +742,37 @@ namespace DSPMechDawn.Features.MassDriver
                 _lastHint = UiText.T("装填货物异常：", "Loading cargo failed: ") + ex.Message;
                 _lastViewKey = null;
                 Plugin.Log.LogWarning(UiTag + " 装填货物回调异常（已隔离）：" + ex);
+            }
+        }
+
+        private static void OnLoadNetRequested()
+        {
+            try
+            {
+                DriverState st = CurrentState();
+                PlanetData planet = GameMain.localPlanet;
+                if (st == null || planet == null || planet.factory == null)
+                {
+                    _lastHint = UiText.T("找不到质量驱动器状态，无法装填减速网。", "Cannot find the mass driver state; failed to load nets.");
+                    _lastViewKey = null;
+                    return;
+                }
+                int moved;
+                string message;
+                bool ok = MassDriverCore.TryLoadBrakeNetFromPlayer(planet.factory, _cache.entityId, out moved, out message);
+                _lastHint = message;
+                _lastViewKey = null;
+                if (!string.IsNullOrEmpty(message))
+                {
+                    try { UIRealtimeTip.PopupAhead(message); } catch { }
+                }
+                Plugin.Log.LogInfo(UiTag + " 「装填减速网」ok=" + ok + " moved=" + moved + " message=" + message);
+            }
+            catch (Exception ex)
+            {
+                _lastHint = UiText.T("装填减速网异常：", "Loading nets failed: ") + ex.Message;
+                _lastViewKey = null;
+                Plugin.Log.LogWarning(UiTag + " 装填减速网回调异常（已隔离）：" + ex);
             }
         }
 
@@ -918,28 +1015,21 @@ namespace DSPMechDawn.Features.MassDriver
             }
         }
 
-        /// <summary>所选星球上的全部物流塔（行星物流站 + 星际物流站，排除轨道采集器），按距驱动器所在星球由近到远排序。</summary>
+        /// <summary>所选星球上的全部物流塔（行星物流站 2103 + 星际物流站 2104，排除轨道采集器/大矿机），按距驱动器所在星球由近到远排序。</summary>
         private static List<StationComponent> SameStarStations(StarData star, PlanetData origin, int planetId)
         {
             List<StationComponent> list = new List<StationComponent>(8);
-            if (star == null || GameMain.data == null || GameMain.data.galacticTransport == null || planetId <= 0)
+            if (star == null || GameMain.data == null || planetId <= 0)
             {
                 return list;
             }
-            GalacticTransport gt = GameMain.data.galacticTransport;
-            if (gt.stationPool == null)
-            {
-                return list;
-            }
-            List<KeyValuePair<double, StationComponent>> tmp = new List<KeyValuePair<double, StationComponent>>(8);
+            List<StationComponent> raw = new List<StationComponent>(16);
+            MassDriverCore.CollectSameStarStations(star, planetId, raw);
+            List<KeyValuePair<double, StationComponent>> tmp = new List<KeyValuePair<double, StationComponent>>(raw.Count);
             VectorLF3 o = origin != null ? origin.uPosition : new VectorLF3(0, 0, 0);
-            for (int i = 1; i < gt.stationCursor && i < gt.stationPool.Length; i++)
+            for (int i = 0; i < raw.Count; i++)
             {
-                StationComponent s = gt.stationPool[i];
-                if (s == null || s.isCollector)
-                {
-                    continue;
-                }
+                StationComponent s = raw[i];
                 PlanetData p = PlanetById(s.planetId);
                 if (p == null || p.star == null || p.star.id != star.id || p.id != planetId)
                 {
@@ -1143,33 +1233,28 @@ namespace DSPMechDawn.Features.MassDriver
             return list;
         }
 
-        /// <summary>物流塔显示名：原版改名走 <see cref="PlanetFactory.ReadExtraInfoOnEntity"/>；空则编号。</summary>
+        /// <summary>物流塔显示名：带 [行星]/[星际] 类型前缀；原版改名走 <see cref="PlanetFactory.ReadExtraInfoOnEntity"/>；空则编号。</summary>
         internal static string StationLabel(int stationId, int planetId)
         {
             try
             {
-                GalacticTransport gt = GameMain.data != null ? GameMain.data.galacticTransport : null;
-                if (gt != null && gt.stationPool != null && stationId > 0)
+                StationComponent s = MassDriverCore.FindStationById(planetId, stationId);
+                if (s != null)
                 {
-                    for (int i = 1; i < gt.stationCursor && i < gt.stationPool.Length; i++)
+                    string prefix = s.isStellar
+                        ? UiText.T("[星际] ", "[ILS] ")
+                        : UiText.T("[行星] ", "[PLS] ");
+                    PlanetData p = PlanetById(s.planetId);
+                    string custom = null;
+                    if (p != null && p.factory != null)
                     {
-                        StationComponent s = gt.stationPool[i];
-                        if (s == null || s.id != stationId)
-                        {
-                            continue;
-                        }
-                        PlanetData p = PlanetById(s.planetId);
-                        string custom = null;
-                        if (p != null && p.factory != null)
-                        {
-                            custom = p.factory.ReadExtraInfoOnEntity(s.entityId);
-                        }
-                        if (!string.IsNullOrEmpty(custom))
-                        {
-                            return custom;
-                        }
-                        break;
+                        custom = p.factory.ReadExtraInfoOnEntity(s.entityId);
                     }
+                    if (!string.IsNullOrEmpty(custom))
+                    {
+                        return prefix + custom;
+                    }
+                    return prefix + UiText.T("物流塔# ", "Station # ") + stationId;
                 }
             }
             catch
@@ -1234,7 +1319,7 @@ namespace DSPMechDawn.Features.MassDriver
             {
                 return false;
             }
-            return MassDriverCore.TryGetState(factory, entityId, out st) && st != null;
+            return MassDriverCore.TryRegister(factory, entityId) != null && MassDriverCore.TryGetState(factory, entityId, out st) && st != null;
         }
 
         private static DriverState CurrentState()

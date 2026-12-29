@@ -34,9 +34,10 @@ namespace DSPMechDawn.Features.MassDriver
         /// <summary>每发发射数量（= 该物品一个堆叠）。</summary>
         internal int PerShot;
 
-        /// <summary>是否涉及减速网：货舱里就是减速网，或目标塔有减速网库存（旧版消耗口径）。</summary>
+        /// <summary>〔#10〕本体独立减速网库存与上限（20）。</summary>
         internal bool HasBrakeNet;
         internal int BrakeNetCount;
+        internal int BrakeNetMax;
 
         /// <summary>累计发射次数 + 最后一次发射的逻辑 tick。</summary>
         internal int LaunchCount;
@@ -229,35 +230,34 @@ namespace DSPMechDawn.Features.MassDriver
                 {
                 }
 
-                // 目标塔
-                if (st.TargetStationId > 0 && gt != null && gt.stationPool != null
-                    && st.TargetStationId < gt.stationPool.Length)
+                // 〔#10〕减速网以质量驱动器本体槽位为准（上限 20）。
+                info.BrakeNetCount = st.BrakeNetCount;
+                info.BrakeNetMax = MassDriverConsts.BrakeNetBufferMax;
+                info.HasBrakeNet = st.BrakeNetCount > 0;
+
+                // 目标塔（同时支持 PLS 2103 与 ILS 2104）
+                int resolvedStationId = info.TargetStationId;
+                int resolvedPlanetId = info.TargetPlanetId;
+                if (resolvedStationId > 0)
                 {
-                    StationComponent station = gt.stationPool[st.TargetStationId];
-                    if (station != null && station.id == st.TargetStationId)
+                    StationComponent station = MassDriverCore.FindStationById(resolvedPlanetId, resolvedStationId);
+                    if (station != null)
                     {
                         info.TargetStationEntityId = station.entityId;
                         info.TargetPlanetName = MassDriverWindow.PlanetName(station.planetId);
                         info.TargetStationName = MassDriverWindow.StationLabel(station.id, station.planetId);
-                        int netId = MassDriverConsts.BrakeNetItemId;
-                        if (netId > 0)
-                        {
-                            info.BrakeNetCount = CountInStation(station, netId);
-                        }
                     }
                 }
                 if (string.IsNullOrEmpty(info.TargetStationName))
                 {
-                    info.TargetStationName = st.TargetStationId > 0
-                        ? (UiText.T("物流塔# ", "Station # ") + st.TargetStationId)
+                    info.TargetStationName = resolvedStationId > 0
+                        ? (UiText.T("物流塔# ", "Station # ") + resolvedStationId)
                         : UiText.T("自动（目标行星内最近）", "Auto (nearest in target planet)");
                 }
                 if (string.IsNullOrEmpty(info.TargetPlanetName))
                 {
-                    info.TargetPlanetName = st.TargetPlanetId > 0 ? MassDriverWindow.PlanetName(st.TargetPlanetId) : "-";
+                    info.TargetPlanetName = resolvedPlanetId > 0 ? MassDriverWindow.PlanetName(resolvedPlanetId) : "-";
                 }
-                int netItem = MassDriverConsts.BrakeNetItemId;
-                info.HasBrakeNet = netItem > 0 && (st.CargoItemId == netItem || info.BrakeNetCount > 0);
                 output.Add(info);
             }
         }

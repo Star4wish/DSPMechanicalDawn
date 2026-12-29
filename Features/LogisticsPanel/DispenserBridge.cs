@@ -29,6 +29,16 @@ namespace DSPMechDawn.Features.LogisticsPanel
         private static readonly Dictionary<long, MassDriverInfo> Targets = new Dictionary<long, MassDriverInfo>();
         private static readonly List<UIControlPanelDispenserEntry> LiveEntries = new List<UIControlPanelDispenserEntry>();
         private static MethodInfo _addFilterResult;
+        private static FieldInfo _resultsField;
+        private static FieldInfo _resultPositionsField;
+        private static FieldInfo _resultEntriesField;
+        private static FieldInfo _prefabHeightsField;
+        private static FieldInfo _needVisibleField;
+        private static Sprite _origCourierSprite;
+        private static Color _origCourierIconColor;
+        private static Color _origCourierTextColor;
+        private static Color _origIdTextColor;
+        private static bool _origSaved;
 
         private static long KeyOf(int planetId, int entityId)
         {
@@ -61,31 +71,195 @@ namespace DSPMechDawn.Features.LogisticsPanel
                     }
                 }
 
+                if (_resultsField == null) _resultsField = AccessTools.Field(typeof(UIControlPanelWindow), "results");
+                if (_resultPositionsField == null) _resultPositionsField = AccessTools.Field(typeof(UIControlPanelWindow), "resultPositions");
+                if (_resultEntriesField == null) _resultEntriesField = AccessTools.Field(typeof(UIControlPanelWindow), "resultEntries");
+                if (_prefabHeightsField == null) _prefabHeightsField = AccessTools.Field(typeof(UIControlPanelWindow), "objectEntryPrefabHeights");
+                if (_needVisibleField == null) _needVisibleField = AccessTools.Field(typeof(UIControlPanelWindow), "needDetermineEntryVisible");
+
+                List<ControlPanelTarget> results = _resultsField != null ? _resultsField.GetValue(window) as List<ControlPanelTarget> : null;
+                List<int> resultPositions = _resultPositionsField != null ? _resultPositionsField.GetValue(window) as List<int> : null;
+                List<UIControlPanelObjectEntry> resultEntries = _resultEntriesField != null ? _resultEntriesField.GetValue(window) as List<UIControlPanelObjectEntry> : null;
+                int[] prefabHeights = _prefabHeightsField != null ? _prefabHeightsField.GetValue(window) as int[] : null;
+
                 Targets.Clear();
                 LiveEntries.Clear();
                 List<MassDriverInfo> drivers = MassDriverQuery.CollectAll(true);
+                if (drivers.Count == 0)
+                {
+                    return;
+                }
+
+                int localPlanetAstroId = GameMain.localPlanet != null ? GameMain.localPlanet.astroId : 0;
+                int localStarAstroId = GameMain.localStar != null ? GameMain.localStar.astroId : 0;
+                int netItemId = MassDriverConsts.BrakeNetItemId;
+                bool hasItemFilter = filter.hasItemFilter;
+                bool hasSearch = !string.IsNullOrWhiteSpace(filter.searchFilter);
+                int searchNum = 0;
+                bool searchIsNum = hasSearch && int.TryParse(filter.searchFilter, out searchNum);
+
+                // 先按所属星球 astroId 分组并执行完整筛选（星球/星系/物品/搜索）
+                Dictionary<int, List<MassDriverInfo>> byAstro = new Dictionary<int, List<MassDriverInfo>>();
+                List<int> astroOrder = new List<int>();
                 int injected = 0;
                 for (int i = 0; i < drivers.Count; i++)
                 {
                     MassDriverInfo info = drivers[i];
-                    if (info.EntityId <= 0 || info.PlanetId <= 0)
+                    if (info.EntityId <= 0 || info.PlanetId <= 0 || !IsDriverEntityValid(info.PlanetId, info.EntityId))
                     {
                         continue;
                     }
-                    if (!IsDriverEntityValid(info.PlanetId, info.EntityId))
+                    PlanetData planet = GameMain.data.galaxy != null ? GameMain.data.galaxy.PlanetById(info.PlanetId) : null;
+                    if (planet == null)
                     {
                         continue;
                     }
-                    ControlPanelTarget target = new ControlPanelTarget(
-                        EObjectType.None, info.EntityId, info.PlanetId, EControlPanelEntryType.Dispenser);
-                    object[] args = new object[] { target, true };
-                    _addFilterResult.Invoke(window, args);
+                    int astroId = planet.astroId;
+                    int starAstroId = planet.star != null ? planet.star.astroId : 0;
+
+                    // 1) 星球/星系筛选（严格对齐 GameFull.cs:490174）
+                    if (filter.astroFilter != -1
+                        && (filter.astroFilter != 0 || (astroId != localPlanetAstroId && (localPlanetAstroId != 0 || starAstroId != localStarAstroId)))
+                        && filter.astroFilter != astroId
+                        && filter.astroFilter != starAstroId)
+                    {
+                        continue;
+                    }
+                    // 2) 物品筛选（匹配货舱物品或减速网 6188）
+                    if (hasItemFilter)
+                    {
+                        bool matchCargo = info.CargoItemId > 0 && filter.ItemFilterPass(info.CargoItemId);
+                        bool matchNet = netItemId > 0 && filter.ItemFilterPass(netItemId);
+                        if (!matchCargo && !matchNet)
+                        {
+                            continue;
+                        }
+                    }
+                    // 3) 搜索筛选（实体 ID / 自定义名 / 星球名 / 目标塔名）
+                    if (hasSearch)
+                    {
+                        bool hit = searchIsNum && info.EntityId == searchNum;
+                        if (!hit && !string.IsNullOrEmpty(info.PlanetName)
+                            && info.PlanetName.IndexOf(filter.searchFilter, StringComparison.OrdinalIgnoreCase) >= 0) hit = true;
+                        if (!hit && !string.IsNullOrEmpty(info.TargetStationName)
+                            && info.TargetStationName.IndexOf(filter.searchFilter, StringComparison.OrdinalIgnoreCase) >= 0) hit = true;
+                        if (!hit && planet.factory != null)
+                        {
+                            string custom = planet.factory.ReadExtraInfoOnEntity(info.EntityId);
+                            if (!string.IsNullOrEmpty(custom)
+                                && custom.IndexOf(filter.searchFilter, StringComparison.OrdinalIgnoreCase) >= 0) hit = true;
+                        }
+                        if (!hit)
+                        {
+                            continue;
+                        }
+                    }
+
+                    List<MassDriverInfo> bucket;
+                    if (!byAstro.TryGetValue(astroId, out bucket))
+                    {
+                        bucket = new List<MassDriverInfo>(4);
+                        byAstro[astroId] = bucket;
+                        astroOrder.Add(astroId);
+                    }
+                    bucket.Add(info);
                     Targets[KeyOf(info.PlanetId, info.EntityId)] = info;
                     injected++;
                 }
-                if (injected > 0 && LogisticsPanelFeature.Verbose)
+
+                if (injected == 0)
                 {
-                    Plugin.Log.LogInfo("[物流面板] 配送器分页已注入质量驱动器条目 " + injected + " 条（typeFilter=" + (int)filter.typeFilter + "）。");
+                    return;
+                }
+
+                if (results != null && resultPositions != null && resultEntries != null && prefabHeights != null)
+                {
+                    // 按星球分组插入到对应星球标题段末尾（无则补建星球标题段）
+                    for (int a = 0; a < astroOrder.Count; a++)
+                    {
+                        int astroId = astroOrder[a];
+                        List<MassDriverInfo> bucket = byAstro[astroId];
+                        int headerIdx = -1;
+                        for (int idx = 0; idx < results.Count; idx++)
+                        {
+                            if (results[idx].entryType == EControlPanelEntryType.None && results[idx].astroId == astroId)
+                            {
+                                headerIdx = idx;
+                                break;
+                            }
+                        }
+                        if (headerIdx >= 0)
+                        {
+                            int insertAt = headerIdx + 1;
+                            while (insertAt < results.Count && results[insertAt].entryType != EControlPanelEntryType.None)
+                            {
+                                insertAt++;
+                            }
+                            for (int b = 0; b < bucket.Count; b++)
+                            {
+                                MassDriverInfo info = bucket[b];
+                                ControlPanelTarget target = new ControlPanelTarget(
+                                    EObjectType.None, info.EntityId, astroId, EControlPanelEntryType.Dispenser);
+                                results.Insert(insertAt++, target);
+                            }
+                        }
+                        else
+                        {
+                            ControlPanelTarget header = new ControlPanelTarget(
+                                EObjectType.None, 0, astroId, EControlPanelEntryType.None);
+                            results.Add(header);
+                            for (int b = 0; b < bucket.Count; b++)
+                            {
+                                MassDriverInfo info = bucket[b];
+                                ControlPanelTarget target = new ControlPanelTarget(
+                                    EObjectType.None, info.EntityId, astroId, EControlPanelEntryType.Dispenser);
+                                results.Add(target);
+                            }
+                        }
+                    }
+
+                    // 严格按原版 AddFilterResult 口径重算 resultPositions 与 resultEntries
+                    resultPositions.Clear();
+                    resultPositions.Add(-4);
+                    resultEntries.Clear();
+                    bool currentVisible = true;
+                    for (int idx = 0; idx < results.Count; idx++)
+                    {
+                        ControlPanelTarget t = results[idx];
+                        if (t.entryType == EControlPanelEntryType.None)
+                        {
+                            currentVisible = window.astroExpands != null && (localPlanetAstroId == t.astroId
+                                ? !window.astroExpands.Contains(0)
+                                : window.astroExpands.Contains(t.astroId));
+                            resultPositions.Add(resultPositions[resultPositions.Count - 1] + prefabHeights[(int)t.entryType]);
+                        }
+                        else
+                        {
+                            resultPositions.Add(resultPositions[resultPositions.Count - 1] + (currentVisible ? prefabHeights[(int)t.entryType] : 0));
+                        }
+                        resultEntries.Add(null);
+                    }
+                    if (_needVisibleField != null) _needVisibleField.SetValue(window, true);
+                }
+                else
+                {
+                    // 回退：私有字段签名改变时走原有 AddFilterResult 追加（仍保留上面筛选结果）
+                    for (int a = 0; a < astroOrder.Count; a++)
+                    {
+                        List<MassDriverInfo> bucket = byAstro[astroOrder[a]];
+                        for (int b = 0; b < bucket.Count; b++)
+                        {
+                            MassDriverInfo info = bucket[b];
+                            ControlPanelTarget target = new ControlPanelTarget(
+                                EObjectType.None, info.EntityId, astroOrder[a], EControlPanelEntryType.Dispenser);
+                            object[] args = new object[] { target, true };
+                            _addFilterResult.Invoke(window, args);
+                        }
+                    }
+                }
+                if (LogisticsPanelFeature.Verbose)
+                {
+                    Plugin.Log.LogInfo("[物流面板] 配送器分页已按星球注入质量驱动器条目 " + injected + " 条（astroFilter=" + filter.astroFilter + "）。");
                 }
             }
             catch (Exception ex)
@@ -176,7 +350,7 @@ namespace DSPMechDawn.Features.LogisticsPanel
             return false;
         }
 
-        /// <summary>`OnUnsetTarget` 前缀：清空我们设置的字段，避免条目复用/回收时残留。</summary>
+        /// <summary>`OnUnsetTarget` 前缀：清空我们设置的字段并还原被改写的复用控件外观，避免条目回收给原版配送器时残留。</summary>
         internal static bool OnUnsetTarget(UIControlPanelDispenserEntry entry)
         {
             MassDriverInfo info;
@@ -187,6 +361,25 @@ namespace DSPMechDawn.Features.LogisticsPanel
             LiveEntries.Remove(entry);
             try
             {
+                if (_origSaved)
+                {
+                    if (entry.courierIconImage != null)
+                    {
+                        entry.courierIconImage.sprite = _origCourierSprite;
+                        entry.courierIconImage.color = _origCourierIconColor;
+                    }
+                    if (entry.courierCountText != null) entry.courierCountText.color = _origCourierTextColor;
+                    if (entry.dispenserIdText != null) entry.dispenserIdText.color = _origIdTextColor;
+                }
+                if (entry.courierIconButton != null)
+                {
+                    entry.courierIconButton.tips.itemId = 5003;
+                    entry.courierIconButton.tips.itemInc = 0;
+                    entry.courierIconButton.tips.itemCount = 0;
+                    entry.courierIconButton.tips.type = UIButton.ItemTipType.Other;
+                }
+                if (entry.mechaDeliveryImage != null) entry.mechaDeliveryImage.gameObject.SetActive(true);
+                if (entry.storageDeliveryImage != null) entry.storageDeliveryImage.gameObject.SetActive(true);
                 entry.dispenser = null;
                 entry.factory = null;
                 entry.id = 0;
@@ -225,6 +418,17 @@ namespace DSPMechDawn.Features.LogisticsPanel
 
         private static void UpdateEntry(UIControlPanelDispenserEntry entry, MassDriverInfo info)
         {
+            if (!_origSaved)
+            {
+                _origSaved = true;
+                if (entry.courierIconImage != null)
+                {
+                    _origCourierSprite = entry.courierIconImage.sprite;
+                    _origCourierIconColor = entry.courierIconImage.color;
+                }
+                if (entry.courierCountText != null) _origCourierTextColor = entry.courierCountText.color;
+                if (entry.dispenserIdText != null) _origIdTextColor = entry.dispenserIdText.color;
+            }
             ItemProto driverItem = LDB.items.Select(DriverItemId);
             if (entry.dispenserIcon != null)
             {
@@ -240,11 +444,14 @@ namespace DSPMechDawn.Features.LogisticsPanel
 
             if (entry.dispenserNameText != null)
             {
-                entry.dispenserNameText.text = string.Format("{0} #{1} · {2}",
-                    UiText.T("质量驱动器", "Mass Driver"), info.EntityId,
-                    string.IsNullOrEmpty(info.PlanetName)
-                        ? (UiText.T("星球#", "Planet #") + info.PlanetId)
-                        : info.PlanetName);
+                string custom = null;
+                if (entry.factory != null)
+                {
+                    try { custom = entry.factory.ReadExtraInfoOnEntity(info.EntityId); } catch { }
+                }
+                entry.dispenserNameText.text = !string.IsNullOrEmpty(custom)
+                    ? custom
+                    : (UiText.T("质量驱动器 #", "Mass Driver #") + info.EntityId);
             }
             if (entry.dispenserIdText != null)
             {
@@ -252,11 +459,30 @@ namespace DSPMechDawn.Features.LogisticsPanel
                 if (string.IsNullOrEmpty(targetName))
                 {
                     targetName = info.TargetStationId > 0
-                        ? (UiText.T("物流塔# ", "Station # ") + info.TargetStationId)
-                        : UiText.T("自动（目标行星内最近）", "Auto (nearest in target planet)");
+                        ? (UiText.T("塔#", "Stn#") + info.TargetStationId)
+                        : UiText.T("自动", "Auto");
                 }
-                entry.dispenserIdText.text = UiText.T("目标：", "Target: ") + targetName;
+                string compact = targetName;
+                if (info.TargetPlanetId > 0 && info.TargetPlanetId != info.PlanetId && !string.IsNullOrEmpty(info.TargetPlanetName))
+                {
+                    compact = targetName + " @ " + info.TargetPlanetName;
+                }
+                if (compact.Length > 22)
+                {
+                    compact = compact.Substring(0, 21) + "…";
+                }
+                entry.dispenserIdText.text = "→ " + compact;
+                entry.dispenserIdText.color = new Color(0.76f, 0.85f, 0.96f, 0.9f);
             }
+
+            // 显式隐藏原版配送器残留的配送模式图标，避免左上角杂乱
+            if (entry.mechaDeliveryImage != null) entry.mechaDeliveryImage.gameObject.SetActive(false);
+            if (entry.mechaDeliverySupply != null) entry.mechaDeliverySupply.gameObject.SetActive(false);
+            if (entry.mechaDeliveryDemand != null) entry.mechaDeliveryDemand.gameObject.SetActive(false);
+            if (entry.mechaDeliverySupplyDemand != null) entry.mechaDeliverySupplyDemand.gameObject.SetActive(false);
+            if (entry.storageDeliveryImage != null) entry.storageDeliveryImage.gameObject.SetActive(false);
+            if (entry.storageDeliverySupply != null) entry.storageDeliverySupply.gameObject.SetActive(false);
+            if (entry.storageDeliveryDemand != null) entry.storageDeliveryDemand.gameObject.SetActive(false);
 
             if (LogisticsPanelFeature.Verbose)
             {
@@ -306,9 +532,28 @@ namespace DSPMechDawn.Features.LogisticsPanel
             {
                 entry.warningItemCanvasGroup.alpha = 0f;
             }
+            // 〔#12〕原配送运输机位显示货物减速网（6188）填充情况
+            int netItemId = MassDriverConsts.BrakeNetItemId;
+            ItemProto netProto = netItemId > 0 && LDB.items != null ? LDB.items.Select(netItemId) : null;
+            if (entry.courierIconImage != null && netProto != null && netProto.iconSprite != null)
+            {
+                entry.courierIconImage.sprite = netProto.iconSprite;
+                entry.courierIconImage.color = info.BrakeNetCount <= 0 ? new Color(1f, 0.45f, 0.45f, 1f) : Color.white;
+            }
+            if (entry.courierIconButton != null)
+            {
+                entry.courierIconButton.tips.itemId = netItemId > 0 ? netItemId : 5003;
+                entry.courierIconButton.tips.itemInc = 0;
+                entry.courierIconButton.tips.itemCount = info.BrakeNetCount;
+                entry.courierIconButton.tips.type = netItemId > 0 ? UIButton.ItemTipType.Item : UIButton.ItemTipType.Other;
+            }
             if (entry.courierCountText != null)
             {
-                entry.courierCountText.text = string.Empty;
+                int netMax = info.BrakeNetMax > 0 ? info.BrakeNetMax : MassDriverConsts.BrakeNetBufferMax;
+                entry.courierCountText.text = info.BrakeNetCount + "/" + netMax;
+                entry.courierCountText.color = info.BrakeNetCount <= 0
+                    ? new Color(1f, 0.42f, 0.42f, 1f)
+                    : (info.BrakeNetCount >= netMax ? new Color(0.98f, 0.86f, 0.42f, 1f) : Color.white);
             }
             if (entry.powerText != null)
             {

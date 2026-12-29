@@ -5,7 +5,7 @@ using System.Text;
 namespace DSPMechDawn.Features.MaterialReformer
 {
     /// <summary>
-    /// 物品后继映射表：把全部已注册的非液体物品按 ItemProto.ID 升序排成一条链，
+    /// 物品后继映射表：把全部已注册物品（含流体/气体，仅排除 1099 沙土与 StackSize<=0 的虚拟占位项）按 ItemProto.ID 升序排成一条链，
     /// 第 i 个 → 第 i+1 个，最后一个没有后继。
     ///
     /// 设计依据：spec-machines.md §5.2 / §7.15.2（"物品按 ID 升序，第 i 个 → 第 i+1 个已注册物品；
@@ -83,8 +83,8 @@ namespace DSPMechDawn.Features.MaterialReformer
                 {
                     continue;
                 }
-                // 液体/气体无法用传送带送入，也不该出现在重组链上（规格 §7.15.2 "液体/气体无法送入"）。
-                if (proto.IsFluid)
+                // 排除无法作为实物流通货物的虚拟项（1099 沙土 / 堆叠上限<=0），其余全部物品（含流体/气体）纳入转化链。
+                if (proto.ID == 1099 || proto.StackSize <= 0)
                 {
                     continue;
                 }
@@ -108,7 +108,7 @@ namespace DSPMechDawn.Features.MaterialReformer
             _generation++;
 
             Plugin.Log.LogInfo(string.Format(
-                "{0} 后继映射表已生成（第 {1} 代）：非液体物品 {2} 个，映射 {3} 对（物品 ID 升序逐个后继）。",
+                "{0} 后继映射表已生成（第 {1} 代）：全部物品 {2} 个，映射 {3} 对（物品 ID 升序逐个后继）。",
                 MaterialReformerConsts.LogTag, _generation, ids.Count, NextByItem.Count));
             if (MaterialReformerConfig.VerboseLog)
             {
@@ -117,7 +117,7 @@ namespace DSPMechDawn.Features.MaterialReformer
             return true;
         }
 
-        /// <summary>查一个物品的后继；没有后继（表尾/不在表内/液体）返回 false。</summary>
+        /// <summary>查一个物品的后继；没有后继（表尾/不在表内）返回 false。</summary>
         internal static bool TryGetNext(int itemId, out int next)
         {
             if (NextByItem.Count == 0)
@@ -129,7 +129,7 @@ namespace DSPMechDawn.Features.MaterialReformer
 
         /// <summary>
         /// 该物品能否作为重组炉输入：
-        /// 非液体、有后继（表尾不消耗）、且不是黎明核心（核心走核心缓冲，不进输入缓冲）。
+        /// 全部可流通物品（含流体/气体）、有后继（表尾不消耗）、且不是黎明核心（核心走核心缓冲，不进输入缓冲）。
         /// </summary>
         internal static bool CanConvert(int itemId, out int next)
         {
@@ -143,7 +143,7 @@ namespace DSPMechDawn.Features.MaterialReformer
                 return false;
             }
             ItemProto proto = LDB.items.Select(itemId);
-            if (proto == null || proto.IsFluid)
+            if (proto == null || proto.ID == 1099 || proto.StackSize <= 0)
             {
                 return false;
             }

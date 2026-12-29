@@ -138,7 +138,7 @@ namespace DSPMechDawn.Features.MassDriver
 
         private static void Complete(Delivery d)
         {
-            StationComponent station = FindStation(d.StationId);
+            StationComponent station = MassDriverCore.FindStationById(d.TargetPlanetId, d.StationId);
             int added = 0;
             if (station != null && station.id == d.StationId && station.planetId == d.TargetPlanetId)
             {

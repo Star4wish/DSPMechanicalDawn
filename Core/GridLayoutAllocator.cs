@@ -30,11 +30,11 @@ namespace DSPMechDawn
         private const int HubRaw = 2410;
 
         private const int ExpectedVanillaBuildingCount = 63;
-        private const int ExpectedVanillaRecipeCount = 157;
-        private const int ExpectedModBuildingCount = 7;
+        private const int ExpectedVanillaRecipeCount = 156;
+        private const int ExpectedModBuildingCount = 8;
         private const int ExpectedModMaterialCount = 81;
         private const int ExpectedRetiredModRecipeCount = 4;
-        private const int ExpectedDisabledVanillaRecipeCount = 5;
+        private const int ExpectedDisabledVanillaRecipeCount = 6;
         private const int ExpectedActiveRecipeCount = 333;
 
         private struct GridEntry
@@ -254,7 +254,6 @@ namespace DSPMechDawn
             new GridEntry(132, 5, 10),
             new GridEntry(71, 5, 11),
             new GridEntry(82, 5, 12),
-            new GridEntry(112, 6, 1),
         };
         private static readonly GridEntry[] VanillaRecipeSmelt = new GridEntry[]
         {
@@ -291,7 +290,7 @@ namespace DSPMechDawn
             new GridEntry(74, 6, 8),
         };
 
-        private static readonly int[] DisabledVanillaRecipes = new int[] { 29, 32, 35, 69, 100 };
+        private static readonly int[] DisabledVanillaRecipes = new int[] { 29, 32, 35, 69, 100, 112 };
 
         private static readonly Cell[] SparseOrder = BuildSparseOrder();
 

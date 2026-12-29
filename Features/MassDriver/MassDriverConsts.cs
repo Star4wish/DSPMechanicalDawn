@@ -32,6 +32,47 @@ namespace DSPMechDawn.Features.MassDriver
         /// <summary>网模式每发消耗的减速网数量。</summary>
         internal const int BrakeNetPerShot = 1;
 
+        /// <summary>质量驱动器本体货物减速网独立缓冲上限（用户定稿 20）。</summary>
+        internal const int BrakeNetBufferMax = 20;
+
+        /// <summary>〔#4〕质量驱动器逐级提速科技 ID（S3 黄糖 / S4 橙糖 / S5 紫糖；避开 1993 分子装配枢纽）。</summary>
+        internal const int SpeedTech1Id = 1990;
+        internal const int SpeedTech2Id = 1991;
+        internal const int SpeedTech3Id = 1992;
+
+        /// <summary>读取质量驱动器已解锁的最高提速科技等级（0..3）。</summary>
+        internal static int GetSpeedTechLevel()
+        {
+            try
+            {
+                GameHistoryData h = GameMain.history;
+                if (h == null) return 0;
+                if (h.TechUnlocked(SpeedTech3Id)) return 3;
+                if (h.TechUnlocked(SpeedTech2Id)) return 2;
+                if (h.TechUnlocked(SpeedTech1Id)) return 1;
+            }
+            catch
+            {
+            }
+            return 0;
+        }
+
+        /// <summary>实际发射间隔（秒）：默认 16→12→8→4，若配置改过基础值则按 1.0/0.75/0.50/0.25 缩放且≥1s。</summary>
+        internal static int GetEffectiveIntervalSeconds()
+        {
+            int baseSec = MassDriverConfig.BaseIntervalSeconds;
+            int level = GetSpeedTechLevel();
+            double factor = level == 3 ? 0.25 : (level == 2 ? 0.50 : (level == 1 ? 0.75 : 1.0));
+            int sec = (int)System.Math.Round(baseSec * factor);
+            if (sec < 1) sec = 1;
+            return sec;
+        }
+
+        internal static long GetEffectiveIntervalTicks()
+        {
+            return (long)GetEffectiveIntervalSeconds() * TicksPerSecond;
+        }
+
         /// <summary>帆缓存上限。等于一发消耗量：塞满 = 可打一发。</summary>
         internal const int SailBufferMax = 20;
 
@@ -252,7 +293,7 @@ namespace DSPMechDawn.Features.MassDriver
             get { return _enabled == null || _enabled.Value; }
         }
 
-        internal static long IntervalTicks
+        internal static int BaseIntervalSeconds
         {
             get
             {
@@ -265,7 +306,15 @@ namespace DSPMechDawn.Features.MassDriver
                 {
                     sec = 120;
                 }
-                return (long)sec * MassDriverConsts.TicksPerSecond;
+                return sec;
+            }
+        }
+
+        internal static long IntervalTicks
+        {
+            get
+            {
+                return MassDriverConsts.GetEffectiveIntervalTicks();
             }
         }
 
@@ -288,7 +337,7 @@ namespace DSPMechDawn.Features.MassDriver
             get { return _workPowerMW != null ? _workPowerMW.Value : 30; }
         }
 
-        /// <summary>（旧版兼容，v0.5.0+ 已不生效）是否启用减速网模式；保留配置键以兼容旧配置文件。</summary>
+        /// <summary>是否启用货物减速网消耗（每发消耗 1 个，本体槽位上限 20）。</summary>
         internal static bool EnableBrakeNet
         {
             get { return _enableBrakeNet == null || _enableBrakeNet.Value; }
@@ -366,8 +415,8 @@ namespace DSPMechDawn.Features.MassDriver
                     "Features",
                     "MassDriverEnableBrakeNet",
                     true,
-                    "（旧版兼容）减速网模式开关。v0.5.0 起质量驱动器改为无帆直发，不再消耗太阳帆或货物减速网，本开关不再参与发射判定，仅保留以兼容旧配置文件。\n"
-                    + "(Legacy compatibility) Brake-net mode switch. Since v0.5.0 the Mass Driver launches directly without sails and no longer consumes solar sails or brake nets; this switch no longer affects launches and is kept only for old config files.");
+                    "是否启用货物减速网消耗：每次发射消耗质量驱动器本体槽位中的 1 张货物减速网（6188，上限 20）。\n"
+                    + "Enable Cargo Braking Net consumption: each launch consumes 1 net (6188) from the driver's own net buffer (capacity 20).");
                 _brakeNetItemIdOverride = config.Bind(
                     "Features",
                     "MassDriverBrakeNetItemId",

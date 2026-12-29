@@ -131,6 +131,8 @@ namespace DSPMechDawn.Data
             // 外观/炮口/充能动画与 2311 逐像素一致；prefabDesc 同实例，因此功率/血量/放置规则继承 2311（1.8MW / 60kW）。
             // 弹射行为（选中目标星系 → 2 m 内点「弹射」→ 伊卡洛斯跨星系航行）由 Features/Slingshot 接管。
             new ItemDef { DocId = 2715, Id = 2715, NameKey = "MechDawn_Item_2715_Name", DescKey = "MechDawn_Item_2715_Desc", Stack = 10, Fluid = false, Icon = "Icons/ItemRecipe/em-rail-ejector", Row = 5, Index = 14, IsEntity = true, ModelId = 0, BuildIndex = 0, SrcModelId = 72, SrcItemId = 2311, PreTech = 1984, ReuseModelId = 72 },
+            // 〔#9 超级抽水机〕克隆轨道采集器 2105 模型为独立 710，形态 1 海上物流一体，紫糖 1994 解锁，功耗 30× 抽水机。
+            new ItemDef { DocId = 2716, Id = 2716, NameKey = "MechDawn_Item_2716_Name", DescKey = "MechDawn_Item_2716_Desc", Stack = 10, Fluid = false, Icon = "Icons/ItemRecipe/orbital-collector", Row = 6, Index = 10, IsEntity = true, ModelId = 710, BuildIndex = 0, SrcModelId = 0, SrcItemId = 2105, PreTech = 1994 },
         };
     }
 }

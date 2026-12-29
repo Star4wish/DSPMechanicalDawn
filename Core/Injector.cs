@@ -37,8 +37,8 @@ namespace DSPMechDawn
         private static readonly List<int> registeredItemIds = new List<int>();
         private static readonly Dictionary<int, int> recipeRuntimeIds = new Dictionary<int, int>();
 
-        internal const int DisabledVanillaRecipeCount = 5;
-        private static readonly int[] DisabledVanillaRecipes = new int[] { 32, 29, 35, 69, 100 };
+        internal const int DisabledVanillaRecipeCount = 6;
+        private static readonly int[] DisabledVanillaRecipes = new int[] { 32, 29, 35, 69, 100, 112 };
         private static readonly int[] RetiredModRecipes = new int[] { 8002, 8035, 8037, 8042 };
         private static readonly int[] CoilIndustryRecipes = new int[] { 7, 8, 10, 12, 48, 56, 64, 105, 125 };
         /// <summary>
@@ -580,6 +580,14 @@ namespace DSPMechDawn
             }
             try
             {
+                StripDisabledRecipesFromItems();
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning(Tag + " PostLoad 清理物品停用配方列表失败：" + ex.Message);
+            }
+            try
+            {
                 // DSPCore 已处理挂载图标；此调用补齐原版复用项（1011 陨铁等）、矿脉及特殊图标并统一覆盖最终实例。
                 CustomIcons.ApplyAll();
                 VerifyCustomIconBindings();
@@ -599,7 +607,7 @@ namespace DSPMechDawn
 
         /// <summary>
         /// DSPCore 虚拟图标挂载 + CustomIcons 最终落地的双重自检：逐项确认物品/科技实际 iconSprite 为自定义纹理。
-        /// 无独立 PNG 的项（如物品 2715、新矩阵 6011）按设计沿用原版复用图标（6011 用 Icons/ItemRecipe/t-matrix），不在此告警。
+        /// 无独立 PNG 的项（如共享模型的物品 2715）按设计沿用原版复用图标，不在此告警。
         /// </summary>
         private static void VerifyCustomIconBindings()
         {
@@ -787,6 +795,7 @@ namespace DSPMechDawn
                 proto.GridIndex = 0;
                 proto.Handcraft = false;
                 proto.Explicit = false;
+                proto.preTech = null;
                 n++;
             }
             Plugin.Log.LogInfo(string.Format("{0} 原版高效配方停用完成：{1}/{2}", Tag, n, DisabledVanillaRecipes.Length));
@@ -806,6 +815,7 @@ namespace DSPMechDawn
                 proto.GridIndex = 0;
                 proto.Handcraft = false;
                 proto.Explicit = false;
+                proto.preTech = null;
                 n++;
             }
             Plugin.Log.LogInfo(string.Format("{0} 被取代的 MOD 配方停用完成：{1}/{2}", Tag, n, RetiredModRecipes.Length));
@@ -926,6 +936,74 @@ namespace DSPMechDawn
                 added++;
             }
             Plugin.Log.LogInfo(string.Format("{0} [解锁闭环] 配方→科技 UnlockRecipes 补入 {1} 条", Tag, added));
+        }
+
+        internal static bool IsDisabledRecipe(int recipeId)
+        {
+            if (recipeId <= 0)
+            {
+                return false;
+            }
+            if (Array.IndexOf(DisabledVanillaRecipes, recipeId) >= 0)
+            {
+                return true;
+            }
+            return IsRetiredModRecipeId(recipeId);
+        }
+
+        internal static void CollectDisabledRecipeIds(List<int> target)
+        {
+            if (target == null)
+            {
+                return;
+            }
+            for (int i = 0; i < DisabledVanillaRecipes.Length; i++)
+            {
+                int id = DisabledVanillaRecipes[i];
+                if (id > 0 && !target.Contains(id))
+                {
+                    target.Add(id);
+                }
+            }
+            for (int i = 0; i < RetiredModRecipes.Length; i++)
+            {
+                int id = ResolveRecipeId(RetiredModRecipes[i]);
+                if (id > 0 && !target.Contains(id))
+                {
+                    target.Add(id);
+                }
+            }
+        }
+
+        private static void StripDisabledRecipesFromItems()
+        {
+            if (LDB.items == null || LDB.items.dataArray == null)
+            {
+                return;
+            }
+            int stripped = 0;
+            ItemProto[] items = LDB.items.dataArray;
+            for (int i = 0; i < items.Length; i++)
+            {
+                ItemProto item = items[i];
+                if (item == null || item.recipes == null || item.recipes.Count == 0)
+                {
+                    continue;
+                }
+                for (int j = item.recipes.Count - 1; j >= 0; j--)
+                {
+                    RecipeProto r = item.recipes[j];
+                    if (r != null && IsDisabledRecipe(r.ID))
+                    {
+                        item.recipes.RemoveAt(j);
+                        stripped++;
+                    }
+                }
+            }
+            if (stripped > 0)
+            {
+                Plugin.Log.LogInfo(string.Format("{0} 已从物品来源列表中移除停用配方 {1} 处", Tag, stripped));
+            }
         }
 
         private static bool IsRetiredModRecipeId(int runtimeId)
@@ -1129,6 +1207,51 @@ namespace DSPMechDawn
                 "{0} 加载完成自检：LDB items={1} recipes={2} techs={3} models={4}；缺失物品 {5} / 缺失配方 {6} / 缺失科技 {7}；建筑 {8}",
                 Tag, LDB.items.dataArray.Length, LDB.recipes.dataArray.Length, LDB.techs.dataArray.Length, LDB.models.dataArray.Length,
                 missingItems, missingRecipes, missingTechs, buildingItems.Count));
+        }
+    }
+
+    /// <summary>
+    /// 〔#15/#16〕彻底防止停用配方在旧存档读档后或运行期被重新解锁（不影响已有机器当前配方运行）。
+    /// </summary>
+    [HarmonyLib.HarmonyPatch]
+    internal static class DisabledRecipeHistoryPatches
+    {
+        [HarmonyLib.HarmonyPatch(typeof(GameHistoryData), "Import")]
+        [HarmonyLib.HarmonyPostfix]
+        private static void AfterImport(GameHistoryData __instance)
+        {
+            try
+            {
+                if (__instance == null || __instance.recipeUnlocked == null)
+                {
+                    return;
+                }
+                List<int> disabled = new List<int>(16);
+                Injector.CollectDisabledRecipeIds(disabled);
+                int removed = 0;
+                for (int i = 0; i < disabled.Count; i++)
+                {
+                    if (__instance.recipeUnlocked.Remove(disabled[i]))
+                    {
+                        removed++;
+                    }
+                }
+                if (removed > 0)
+                {
+                    Plugin.Log.LogInfo("[DSPCore/Injector] 读档清理已停用配方解锁状态：" + removed + " 条");
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[DSPCore/Injector] 读档清理停用配方失败（已隔离）：" + ex.Message);
+            }
+        }
+
+        [HarmonyLib.HarmonyPatch(typeof(GameHistoryData), "UnlockRecipe")]
+        [HarmonyLib.HarmonyPrefix]
+        private static bool BeforeUnlockRecipe(int recipeId)
+        {
+            return !Injector.IsDisabledRecipe(recipeId);
         }
     }
 }

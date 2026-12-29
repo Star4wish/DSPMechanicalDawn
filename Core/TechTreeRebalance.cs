@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace DSPMechDawn
@@ -19,6 +20,14 @@ namespace DSPMechDawn
     {
         private const string Tag = "[科技配平]";
         private const int MolecularHubTechId = 1993;
+        private const int InfoMatrixTechId = 1303;
+        private const int BlueMatrixId = 6001;
+        private const int RedMatrixId = 6002;
+        private const int YellowMatrixId = 6003;
+        private const int PurpleMatrixId = 6004;
+        private const int GreenMatrixId = 6005;
+        private const int WhiteMatrixId = 6006;
+        private const int OrangeMatrixId = 6011;
 
         private struct Row
         {
@@ -230,9 +239,132 @@ namespace DSPMechDawn
                 hub.Position = new Vector2(125f, -4f);
             }
 
+            int orangeAdded;
+            int whiteSimplified;
+            NormalizeMatrixRequirements(out orangeAdded, out whiteSimplified);
+
             Plugin.Log.LogInfo(string.Format(
-                "{0} 已应用：原版科技定位 {1}/{2}，*CHANGED* 字段覆盖 {3} 项，缺失 {4} 项；1993 分子装配枢纽位置={5}。",
-                Tag, positioned, Rows.Length, changed, missing, hub != null ? "(125,-4)" : "未安装"));
+                "{0} 已应用：原版科技定位 {1}/{2}，*CHANGED* 字段覆盖 {3} 项，缺失 {4} 项；补齐橙糖 {5} 项，白糖精简为纯白糖 {6} 项；1993 分子装配枢纽位置={7}。",
+                Tag, positioned, Rows.Length, changed, missing, orangeAdded, whiteSimplified, hub != null ? "(125,-4)" : "未安装"));
+        }
+
+        private static void NormalizeMatrixRequirements(out int orangeAdded, out int whiteSimplified)
+        {
+            orangeAdded = 0;
+            whiteSimplified = 0;
+            TechProto[] all = LDB.techs.dataArray;
+            for (int i = 0; i < all.Length; i++)
+            {
+                TechProto tech = all[i];
+                if (tech == null || !tech.IsLabTech || tech.ID == MolecularHubTechId
+                    || tech.Items == null || tech.ItemPoints == null || tech.Items.Length == 0)
+                {
+                    continue;
+                }
+
+                int len = Math.Min(tech.Items.Length, tech.ItemPoints.Length);
+
+                // 规则 A：白糖科技仅保留白糖（6006）及任何非基础六色矩阵项
+                if (IndexOf(tech.Items, len, WhiteMatrixId) >= 0)
+                {
+                    List<int> newItems = new List<int>(len);
+                    List<int> newPoints = new List<int>(len);
+                    bool changed = false;
+                    for (int j = 0; j < len; j++)
+                    {
+                        int id = tech.Items[j];
+                        if (id == BlueMatrixId || id == RedMatrixId || id == YellowMatrixId
+                            || id == OrangeMatrixId || id == PurpleMatrixId || id == GreenMatrixId)
+                        {
+                            changed = true;
+                            continue;
+                        }
+                        newItems.Add(id);
+                        newPoints.Add(tech.ItemPoints[j]);
+                    }
+                    if (changed && newItems.Count > 0)
+                    {
+                        tech.Items = newItems.ToArray();
+                        tech.ItemPoints = newPoints.ToArray();
+                        tech.Preload2();
+                        tech.RefreshTranslation();
+                        whiteSimplified++;
+                    }
+                    continue;
+                }
+
+                // 规则 B：紫糖 / 绿糖科技（及 1303 信息矩阵）补齐橙糖（6011）
+                int idxPurple = IndexOf(tech.Items, len, PurpleMatrixId);
+                int idxGreen = IndexOf(tech.Items, len, GreenMatrixId);
+                bool hasOrange = IndexOf(tech.Items, len, OrangeMatrixId) >= 0;
+                if ((idxPurple >= 0 || idxGreen >= 0 || tech.ID == InfoMatrixTechId) && !hasOrange)
+                {
+                    int idxYellow = IndexOf(tech.Items, len, YellowMatrixId);
+                    int orangePoints = idxPurple >= 0
+                        ? tech.ItemPoints[idxPurple]
+                        : (idxGreen >= 0
+                            ? tech.ItemPoints[idxGreen]
+                            : (idxYellow >= 0 ? tech.ItemPoints[idxYellow] : 10));
+
+                    int insertIdx;
+                    if (idxYellow >= 0)
+                    {
+                        insertIdx = idxYellow + 1;
+                    }
+                    else if (idxPurple >= 0 && idxGreen >= 0)
+                    {
+                        insertIdx = Math.Min(idxPurple, idxGreen);
+                    }
+                    else if (idxPurple >= 0)
+                    {
+                        insertIdx = idxPurple;
+                    }
+                    else if (idxGreen >= 0)
+                    {
+                        insertIdx = idxGreen;
+                    }
+                    else
+                    {
+                        insertIdx = len;
+                    }
+
+                    List<int> newItems = new List<int>(len + 1);
+                    List<int> newPoints = new List<int>(len + 1);
+                    for (int j = 0; j < len; j++)
+                    {
+                        if (j == insertIdx)
+                        {
+                            newItems.Add(OrangeMatrixId);
+                            newPoints.Add(orangePoints);
+                        }
+                        newItems.Add(tech.Items[j]);
+                        newPoints.Add(tech.ItemPoints[j]);
+                    }
+                    if (insertIdx >= len)
+                    {
+                        newItems.Add(OrangeMatrixId);
+                        newPoints.Add(orangePoints);
+                    }
+
+                    tech.Items = newItems.ToArray();
+                    tech.ItemPoints = newPoints.ToArray();
+                    tech.Preload2();
+                    tech.RefreshTranslation();
+                    orangeAdded++;
+                }
+            }
+        }
+
+        private static int IndexOf(int[] arr, int len, int value)
+        {
+            for (int i = 0; i < len; i++)
+            {
+                if (arr[i] == value)
+                {
+                    return i;
+                }
+            }
+            return -1;
         }
 
         private static int[] Clone(int[] source)

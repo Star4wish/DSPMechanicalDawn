@@ -43,6 +43,8 @@ namespace DSPMechDawn.Features.MassDriver
         internal int LastResolvedPlanetId;
         /// <summary>〔0.5.0 · #11〕累计发射次数（#13 物流总览面板显示；写档时复用已废弃的 sailCount 槽位）。</summary>
         internal int LaunchCount;
+        /// <summary>〔#10〕本体独立货物减速网缓冲数量（0..20，每发消耗 1）。</summary>
+        internal int BrakeNetCount;
         /// <summary>
         /// 安装坐标系是否已核查（DevConsole/蓝图摆放的 entity.rot 的本地 Y 未必等于地表法线，
         /// 会导致原版 5°–60° 仰角判定失真；见 <see cref="EnsureLocalFrame"/>）。
@@ -253,6 +255,7 @@ namespace DSPMechDawn.Features.MassDriver
             st.LaunchCount = ClampInt(e.SailCount, 0, 1000000);
             st.TargetPlanetId = e.TargetPlanetId > 0 ? e.TargetPlanetId : 0;
             st.TargetStationId = e.TargetStationId > 0 ? e.TargetStationId : 0;
+            st.BrakeNetCount = ClampInt(e.BrakeNetCount, 0, MassDriverConsts.BrakeNetBufferMax);
             st.NetMode = false;
             long readyRemain = ClampInt(e.ReadyTicksRemaining, 0, MassDriverSaveConsts.MaxTicksField);
             st.ReadyTick = now + readyRemain;
@@ -381,10 +384,36 @@ namespace DSPMechDawn.Features.MassDriver
             {
                 return true;
             }
-            // 〔0.5.0 · #11〕不再区分「太阳帆 / 货物」：进 2706 的任何物品都进**货舱**，
-            // 发射时整堆送给目标物流塔。这样减速网（45089/6188）、任意材料都能被分拣器抓入。
+            // 〔#10〕启用减速网时，货物减速网（6188）优先并固定进入本体独立减速网槽（上限 20），不混入货舱。
+            int netId = MassDriverConsts.BrakeNetItemId;
+            if (MassDriverConfig.EnableBrakeNet && netId > 0 && itemId == netId)
+            {
+                InsertBrakeNet(st, itemCount, out remainInc, out accepted);
+                return true;
+            }
+            // 其余物品进入货舱，发射时整堆送给目标物流塔。
             InsertCargo(st, itemId, itemCount, itemInc, out remainInc, out accepted);
             return true;
+        }
+
+        private static void InsertBrakeNet(DriverState st, byte itemCount, out byte remainInc, out int accepted)
+        {
+            remainInc = 0;
+            accepted = 0;
+            int space = MassDriverConsts.BrakeNetBufferMax - st.BrakeNetCount;
+            if (space <= 0)
+            {
+                return;
+            }
+            int take = itemCount < space ? itemCount : space;
+            if (take <= 0)
+            {
+                return;
+            }
+            st.BrakeNetCount += take;
+            accepted = take;
+            Plugin.Log.LogInfo("[MassDriver] entity=" + st.EntityId + " 减速网入库 +" + take
+                + "（" + st.BrakeNetCount + "/" + MassDriverConsts.BrakeNetBufferMax + "）");
         }
 
         private static void InsertCargo(DriverState st, int itemId, byte itemCount, byte itemInc, out byte remainInc, out int accepted)
@@ -543,6 +572,63 @@ namespace DSPMechDawn.Features.MassDriver
         }
 
         /// <summary>
+        /// 〔#10〕从玩家背包快速装填货物减速网到本体独立槽位（上限 20）。
+        /// </summary>
+        internal static bool TryLoadBrakeNetFromPlayer(PlanetFactory factory, int entityId, out int moved, out string message)
+        {
+            moved = 0;
+            message = string.Empty;
+            DriverState st;
+            if (!TryGetState(factory, entityId, out st) || st == null)
+            {
+                message = UiText.T("找不到质量驱动器状态", "Cannot find the mass driver state");
+                return false;
+            }
+            int netId = MassDriverConsts.BrakeNetItemId;
+            if (netId <= 0)
+            {
+                message = UiText.T("未找到货物减速网物品定义", "Cargo Braking Net item definition not found");
+                return false;
+            }
+            int space = MassDriverConsts.BrakeNetBufferMax - st.BrakeNetCount;
+            if (space <= 0)
+            {
+                message = UiText.T("减速网槽已满（" + st.BrakeNetCount + "/" + MassDriverConsts.BrakeNetBufferMax + "）",
+                    "Brake net buffer full (" + st.BrakeNetCount + "/" + MassDriverConsts.BrakeNetBufferMax + ")");
+                return false;
+            }
+            Player player = GameMain.mainPlayer;
+            StorageComponent package = player != null ? player.package : null;
+            if (package == null)
+            {
+                message = UiText.T("玩家背包不可用", "Player inventory unavailable");
+                return false;
+            }
+            int available = package.GetItemCount(netId);
+            if (available <= 0)
+            {
+                message = UiText.T("背包里没有货物减速网", "No Cargo Braking Net in inventory");
+                return false;
+            }
+            int want = Math.Min(space, available);
+            int inc;
+            moved = package.TakeItem(netId, want, out inc);
+            if (moved <= 0)
+            {
+                moved = 0;
+                message = UiText.T("装填失败：无法从背包取出货物减速网", "Loading failed: could not take brake nets from inventory");
+                return false;
+            }
+            st.BrakeNetCount += moved;
+            message = UiText.T(
+                "已装填货物减速网 ×" + moved + "（" + st.BrakeNetCount + "/" + MassDriverConsts.BrakeNetBufferMax + "）",
+                "Loaded Cargo Braking Net ×" + moved + " (" + st.BrakeNetCount + "/" + MassDriverConsts.BrakeNetBufferMax + ")");
+            Plugin.Log.LogInfo("[MassDriver] entity=" + st.EntityId + " 面板装填减速网 +" + moved
+                + "（" + st.BrakeNetCount + "/" + MassDriverConsts.BrakeNetBufferMax + "）");
+            return true;
+        }
+
+        /// <summary>
         /// 新 DSPCore 面板「全部取回」：把货舱实际货物退回玩家背包（背包满时按原版规则掉落在机器旁）。
         /// 正在发射的货物不可取回；分拣器自动输入的货物同样适用。
         /// </summary>
@@ -616,6 +702,7 @@ namespace DSPMechDawn.Features.MassDriver
         /// <summary>本 FixedUpdate 周期内 LogicFrame 已经跑过的次数（用于兜底去重）。</summary>
         private static int _logicTicksSinceFixed;
         private static bool _startedLogged;
+        private static bool _panelPrewarmed;
 
         /// <summary>GameLogic.LogicFrame 后缀：每逻辑帧处理一次全部工厂。</summary>
         internal static void OnLogicFrame()
@@ -625,6 +712,11 @@ namespace DSPMechDawn.Features.MassDriver
                 if (!MassDriverConfig.Enabled || GameMain.data == null)
                 {
                     return;
+                }
+                if (!_panelPrewarmed && UIRoot.instance != null && UIRoot.instance.uiGame != null)
+                {
+                    _panelPrewarmed = true;
+                    MassDriverWindow.PrewarmPanel();
                 }
                 _logicTick++;
                 _logicTicksSinceFixed++;
@@ -943,6 +1035,16 @@ namespace DSPMechDawn.Features.MassDriver
                 return;
             }
 
+            int netId = MassDriverConsts.BrakeNetItemId;
+            bool needNet = MassDriverConfig.EnableBrakeNet && netId > 0;
+            if (needNet && st.BrakeNetCount < MassDriverConsts.BrakeNetPerShot)
+            {
+                SetStatus(st, MassDriverStatus.NoNet, time,
+                    "[MassDriver] entity=" + st.EntityId + " 缺少货物减速网（当前 " + st.BrakeNetCount
+                    + "/" + MassDriverConsts.BrakeNetBufferMax + "），暂停发射");
+                return;
+            }
+
             // 〔0.6.0 · #1/#2〕目标解析统一走 ResolveTarget：
             //   · 手选塔 = 严格使用玩家选中的那座，**绝不替换**成别的塔（修复“指向不正确”）；
             //   · 自动 = 同星系内「接受当前货物且余量足够」的**最近**物流塔；无候选则不发并提示。
@@ -972,6 +1074,10 @@ namespace DSPMechDawn.Features.MassDriver
 
             // 〔0.6.0 · #2〕自动模式下**不写** TargetStationId（否则下一发会被当成手选、不再重新解析）；
             // 解析结果只记到 LastResolved*，供 UI/日志显示。
+            if (needNet)
+            {
+                st.BrakeNetCount = Math.Max(0, st.BrakeNetCount - MassDriverConsts.BrakeNetPerShot);
+            }
             st.LastResolvedStationId = target.id;
             st.LastResolvedPlanetId = target.planetId;
             if (manual)
@@ -979,7 +1085,7 @@ namespace DSPMechDawn.Features.MassDriver
                 st.TargetStationId = target.id;
                 st.TargetPlanetId = target.planetId;
             }
-            st.ReadyTick = time + MassDriverConfig.IntervalTicks;
+            st.ReadyTick = time + MassDriverConsts.GetEffectiveIntervalTicks();
             st.LaunchCount++;
             st.LaunchTick = time;
             st.LaunchPending = false;
@@ -1318,6 +1424,16 @@ namespace DSPMechDawn.Features.MassDriver
                     + " x1（剩余 " + st.CargoCount + "）");
                 return true;
             }
+            int netId = MassDriverConsts.BrakeNetItemId;
+            if (netId > 0 && st.BrakeNetCount > 0
+                && (filter == 0 || filter == netId)
+                && NeedsAllows(needs, netId))
+            {
+                st.BrakeNetCount--;
+                itemId = netId;
+                Plugin.Log.LogInfo("[MassDriver] entity=" + st.EntityId + " 取回货物减速网 x1（剩余 " + st.BrakeNetCount + "）");
+                return true;
+            }
             if (st.SailCount > 0
                 && (filter == 0 || filter == MassDriverConsts.SolarSailItemId)
                 && NeedsAllows(needs, MassDriverConsts.SolarSailItemId))
@@ -1449,6 +1565,7 @@ namespace DSPMechDawn.Features.MassDriver
             int cargoItemId = st.CargoItemId;
             int cargoCount = st.CargoCount > 0 ? st.CargoCount : 0;
             int cargoInc = st.CargoInc > 0 ? st.CargoInc : 0;
+            int brakeNetRefund = st.BrakeNetCount > 0 ? st.BrakeNetCount : 0;
             bool netTaken = st.NetTaken;
             if (netTaken)
             {
@@ -1464,6 +1581,12 @@ namespace DSPMechDawn.Features.MassDriver
             {
                 RefundItemToPlayer(player, cargoItemId, cargoCount, cargoInc, entityId);
             }
+            int brakeNetItemId = MassDriverConsts.BrakeNetItemId;
+            if (brakeNetRefund > 0 && brakeNetItemId > 0)
+            {
+                RefundItemToPlayer(player, brakeNetItemId, brakeNetRefund, 0, entityId);
+            }
+            st.BrakeNetCount = 0;
             st.LaunchPending = false;
             st.SailCost = 0;
             st.NetTaken = false;
@@ -1565,16 +1688,10 @@ namespace DSPMechDawn.Features.MassDriver
                 reason = "没有货物";
                 return null;
             }
-            if (GameMain.data == null || GameMain.data.galacticTransport == null || GameMain.data.galaxy == null
+            if (GameMain.data == null || GameMain.data.galaxy == null
                 || factory == null || factory.planet == null || factory.planet.star == null)
             {
                 reason = "物流/星系数据未就绪";
-                return null;
-            }
-            GalacticTransport gt = GameMain.data.galacticTransport;
-            if (gt.stationPool == null)
-            {
-                reason = "物流塔池未就绪";
                 return null;
             }
             int starIndex = factory.planet.star.index;
@@ -1637,16 +1754,10 @@ namespace DSPMechDawn.Features.MassDriver
                 reason = "没有货物";
                 return null;
             }
-            if (GameMain.data == null || GameMain.data.galacticTransport == null || GameMain.data.galaxy == null
+            if (GameMain.data == null || GameMain.data.galaxy == null
                 || factory == null || factory.planet == null || factory.planet.star == null)
             {
                 reason = "物流/星系数据未就绪";
-                return null;
-            }
-            GalacticTransport gt = GameMain.data.galacticTransport;
-            if (gt.stationPool == null)
-            {
-                reason = "物流塔池未就绪";
                 return null;
             }
             if (planetId <= 0)
@@ -1679,12 +1790,14 @@ namespace DSPMechDawn.Features.MassDriver
                 VectorLF3 rotated = Maths.QRotateLF(factory.planet.runtimeRotation, local);
                 origin = factory.planet.uPosition + rotated;
             }
+            List<StationComponent> candidates = new List<StationComponent>(16);
+            CollectSameStarStations(factory.planet.star, planetId, candidates);
             StationComponent best = null;
             double bestDistance = double.MaxValue;
-            for (int i = 1; i < gt.stationCursor && i < gt.stationPool.Length; i++)
+            for (int i = 0; i < candidates.Count; i++)
             {
-                StationComponent station = gt.stationPool[i];
-                if (station == null || station.isCollector)
+                StationComponent station = candidates[i];
+                if (station == null || station.isCollector || station.isVeinCollector)
                 {
                     continue;
                 }
@@ -1864,30 +1977,111 @@ namespace DSPMechDawn.Features.MassDriver
             return false;
         }
 
-        private static StationComponent FindStationById(int planetId, int stationId)
+        /// <summary>
+        /// 〔#4〕收集指定恒星系（可选限定单个星球）中全部已加载工厂的行星物流站(2103)与星际物流站(2104)。
+        /// 排除轨道采集器(2105)与大型采矿机(2316)。
+        /// </summary>
+        internal static void CollectSameStarStations(StarData star, int planetIdFilter, List<StationComponent> output)
         {
-            if (stationId <= 0 || GameMain.data == null || GameMain.data.galacticTransport == null)
+            if (output == null || star == null || GameMain.data == null || GameMain.data.factories == null)
             {
-                return null;
+                return;
             }
-            GalacticTransport gt = GameMain.data.galacticTransport;
-            if (gt.stationPool == null)
+            int factoryCount = GameMain.data.factoryCount;
+            PlanetFactory[] factories = GameMain.data.factories;
+            for (int f = 0; f < factoryCount && f < factories.Length; f++)
             {
-                return null;
-            }
-            // 不假设 station.id == stationPool 下标：读档/删除重建后 ID 可能不连续。
-            for (int i = 1; i < gt.stationCursor && i < gt.stationPool.Length; i++)
-            {
-                StationComponent station = gt.stationPool[i];
-                if (station == null || station.id != stationId)
+                PlanetFactory pf = factories[f];
+                if (pf == null || pf.planet == null || pf.planet.star == null || pf.transport == null || pf.transport.stationPool == null)
                 {
                     continue;
                 }
-                if (planetId > 0 && station.planetId != planetId)
+                if (pf.planet.star.id != star.id)
                 {
                     continue;
                 }
-                return station;
+                if (planetIdFilter > 0 && pf.planet.id != planetIdFilter)
+                {
+                    continue;
+                }
+                StationComponent[] pool = pf.transport.stationPool;
+                int cursor = Math.Min(pf.transport.stationCursor, pool.Length);
+                for (int i = 1; i < cursor; i++)
+                {
+                    StationComponent s = pool[i];
+                    if (s == null || s.id != i || s.isCollector || s.isVeinCollector)
+                    {
+                        continue;
+                    }
+                    if (s.entityId > 0 && pf.entityPool != null && s.entityId < pf.entityCursor
+                        && pf.entityPool[s.entityId].protoId == 2716)
+                    {
+                        continue;
+                    }
+                    output.Add(s);
+                }
+            }
+        }
+
+        internal static StationComponent FindStationById(int planetId, int stationId)
+        {
+            if (stationId <= 0 || GameMain.data == null)
+            {
+                return null;
+            }
+            // 〔#4〕优先从目标星球的 factory.transport.stationPool 按局部 id 查找，以同时支持行星塔(2103)与星际塔(2104)。
+            if (planetId > 0 && GameMain.data.galaxy != null)
+            {
+                PlanetData p = GameMain.data.galaxy.PlanetById(planetId);
+                PlanetTransport pt = p != null && p.factory != null ? p.factory.transport : null;
+                if (pt != null && pt.stationPool != null)
+                {
+                    int cursor = Math.Min(pt.stationCursor, pt.stationPool.Length);
+                    if (stationId < cursor)
+                    {
+                        StationComponent direct = pt.stationPool[stationId];
+                        if (direct != null && direct.id == stationId && !direct.isCollector && !direct.isVeinCollector
+                            && !(direct.entityId > 0 && p.factory.entityPool != null && direct.entityId < p.factory.entityCursor
+                                && p.factory.entityPool[direct.entityId].protoId == 2716))
+                        {
+                            return direct;
+                        }
+                    }
+                    for (int i = 1; i < cursor; i++)
+                    {
+                        StationComponent s = pt.stationPool[i];
+                        if (s != null && s.id == stationId && !s.isCollector && !s.isVeinCollector
+                            && !(s.entityId > 0 && p.factory.entityPool != null && s.entityId < p.factory.entityCursor
+                                && p.factory.entityPool[s.entityId].protoId == 2716))
+                        {
+                            return s;
+                        }
+                    }
+                }
+                return null;
+            }
+            if (GameMain.data.factories != null)
+            {
+                for (int f = 0; f < GameMain.data.factoryCount && f < GameMain.data.factories.Length; f++)
+                {
+                    PlanetFactory pf = GameMain.data.factories[f];
+                    if (pf == null || pf.transport == null || pf.transport.stationPool == null)
+                    {
+                        continue;
+                    }
+                    StationComponent[] pool = pf.transport.stationPool;
+                    int cursor = Math.Min(pf.transport.stationCursor, pool.Length);
+                    for (int i = 1; i < cursor; i++)
+                    {
+                        StationComponent s = pool[i];
+                        if (s != null && s.id == stationId && !s.isCollector && !s.isVeinCollector
+                            && !(s.entityId > 0 && pf.entityPool != null && s.entityId < pf.entityCursor
+                                && pf.entityPool[s.entityId].protoId == 2716))
+                        {
+                            return s;
+                        }
+                    }
+                }
             }
             return null;
         }
