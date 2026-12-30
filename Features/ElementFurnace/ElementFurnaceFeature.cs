@@ -157,6 +157,11 @@ namespace DSPMechDawn.Features.ElementFurnace
                 ApplyPowerToDesc(desc, ref changed);
                 // §10.5：物理接口显式收敛为 2 个（1 进 1 出）。与上面 3 个字段同一份 PrefabDesc，幂等。
                 ApplySlotPoses(desc, ref changed);
+                // 〔#3〕替换 2713 独立深克隆 PrefabDesc 为前文明自定义 3D 模型（严禁修改源模型 194）。
+                if (!IsSharedWithSourcePrefab(desc) && ElementFurnaceModel.ApplyToPrefabDesc(desc))
+                {
+                    changed = true;
+                }
 
                 // ItemProto.prefabDesc 与 ModelProto.prefabDesc 正常是同一引用；若因某种原因不是，同步一次。
                 if (LDB.models != null)
@@ -167,6 +172,10 @@ namespace DSPMechDawn.Features.ElementFurnace
                         ApplyToDesc(model.prefabDesc, desiredSpeed, ref changed);
                         ApplyPowerToDesc(model.prefabDesc, ref changed);
                         ApplySlotPoses(model.prefabDesc, ref changed);
+                        if (!IsSharedWithSourcePrefab(model.prefabDesc) && ElementFurnaceModel.ApplyToPrefabDesc(model.prefabDesc))
+                        {
+                            changed = true;
+                        }
                     }
                 }
 

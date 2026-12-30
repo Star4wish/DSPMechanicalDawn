@@ -85,6 +85,9 @@ namespace DSPMechDawn.Data
             new TechDef { Id = 1992, NameKey = "MechDawn_Tech_1992_Name", DescKey = "MechDawn_Tech_1992_Desc", ConclusionKey = "MechDawn_Tech_1992_Conclusion", Icon = "Icons/ItemRecipe/em-rail-ejector", Pre = new int[1] {1991}, Unlock = new int[0] {}, HashNeeded = 306000L, X = 85f, Y = 21f, Hidden = false, LabTech = true, Items = new int[5] {6001, 6002, 6003, 6011, 6004}, ItemPoints = new int[5] {10, 10, 10, 10, 10}, Name = "质量驱动加速 III" },
             // 〔#9 超级抽水机〕S5 紫糖区（避开 1993 分子装配枢纽）。
             new TechDef { Id = 1994, NameKey = "MechDawn_Tech_1994_Name", DescKey = "MechDawn_Tech_1994_Desc", ConclusionKey = "MechDawn_Tech_1994_Conclusion", Icon = "Icons/ItemRecipe/orbital-collector", Pre = new int[2] {1303, 1604}, Unlock = new int[1] {8253}, HashNeeded = 234000L, X = 93f, Y = -91f, Hidden = false, LabTech = true, Items = new int[5] {6001, 6002, 6003, 6011, 6004}, ItemPoints = new int[5] {10, 10, 10, 10, 10}, Name = "超级抽水机" },
+            // 〔#2 翘曲器升级绿糖〕沿 Y=-35 顺次接在 1705 引力矩阵 (93,-35) 右侧的 S6 绿糖区。
+            new TechDef { Id = 1995, NameKey = "MechDawn_Tech_1995_Name", DescKey = "MechDawn_Tech_1995_Desc", ConclusionKey = "MechDawn_Tech_1995_Conclusion", Icon = "Icons/ItemRecipe/space-warper", Pre = new int[1] {1705}, Unlock = new int[1] {78}, HashNeeded = 432000L, X = 105f, Y = -35f, Hidden = false, LabTech = true, Items = new int[6] {6001, 6002, 6003, 6011, 6004, 6005}, ItemPoints = new int[6] {10, 10, 10, 10, 10, 10}, Name = "空间翘曲" },
+            new TechDef { Id = 1996, NameKey = "MechDawn_Tech_1996_Name", DescKey = "MechDawn_Tech_1996_Desc", ConclusionKey = "MechDawn_Tech_1996_Conclusion", Icon = "Icons/ItemRecipe/space-warper", Pre = new int[1] {1995}, Unlock = new int[1] {79}, HashNeeded = 576000L, X = 109f, Y = -35f, Hidden = false, LabTech = true, Items = new int[6] {6001, 6002, 6003, 6011, 6004, 6005}, ItemPoints = new int[6] {10, 10, 10, 10, 10, 10}, Name = "高效空间翘曲" },
         };
     }
 }

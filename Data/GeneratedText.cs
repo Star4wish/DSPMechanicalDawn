@@ -764,6 +764,13 @@ new TextDef { Key = "MechDawn_Recipe_46216_Name", En = "Drone Mining Base", Cn =
             new TextDef { Key = "MechDawn_Tech_1994_Name", En = "Super Water Pump", Cn = "超级抽水机" },
             new TextDef { Key = "MechDawn_Tech_1994_Desc", En = "Adapts orbital collector frameworks for planetary oceans, integrating high-rate liquid extraction directly with planetary logistics drones.", Cn = "将轨道采集器结构改造用于行星海洋，集成 30 倍高速抽液与行星物流运输能力。" },
             new TextDef { Key = "MechDawn_Tech_1994_Conclusion", En = "Super Water Pump unlocked. You can now deploy integrated oceanic extraction stations on any liquid ocean.", Cn = "超级抽水机已解锁，现在可以在任意液态海洋上建造海上物流一体抽取站。" },
+            // 〔#2〕空间翘曲器绿糖科技 1995–1996
+            new TextDef { Key = "MechDawn_Tech_1995_Name", En = "Space Warp", Cn = "空间翘曲" },
+            new TextDef { Key = "MechDawn_Tech_1995_Desc", En = "Harness gravity matrices to fold local spacetime around starships and Icarus, unlocking Space Warper synthesis from graviton lenses.", Cn = "利用引力矩阵在星舰与伊卡洛斯周围折叠局域时空，解锁由引力透镜制备空间翘曲器的配方。" },
+            new TextDef { Key = "MechDawn_Tech_1995_Conclusion", En = "Space Warp unlocked. You can now synthesize Space Warpers from graviton lenses.", Cn = "空间翘曲已解锁，现在可以使用引力透镜合成空间翘曲器。" },
+            new TextDef { Key = "MechDawn_Tech_1996_Name", En = "Advanced Space Warp", Cn = "高效空间翘曲" },
+            new TextDef { Key = "MechDawn_Tech_1996_Desc", En = "Refines harmonic spacetime resonance to convert Gravity Matrices directly into large batches of Space Warpers.", Cn = "精细化调控时空谐振，解锁直接由引力矩阵高效合成大批量空间翘曲器的进阶配方。" },
+            new TextDef { Key = "MechDawn_Tech_1996_Conclusion", En = "Advanced Space Warp unlocked. You can now mass-produce Space Warpers directly from Gravity Matrices.", Cn = "高效空间翘曲已解锁，现在可以直接用引力矩阵批量合成空间翘曲器。" },
         };
     }
 }

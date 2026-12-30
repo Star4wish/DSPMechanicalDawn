@@ -239,13 +239,154 @@ namespace DSPMechDawn
                 hub.Position = new Vector2(125f, -4f);
             }
 
+            int driveAndWarpUpgraded;
+            int warperUnbound;
+            UpgradeDriveEngineAndWarperTechs(out driveAndWarpUpgraded, out warperUnbound);
+
             int orangeAdded;
             int whiteSimplified;
             NormalizeMatrixRequirements(out orangeAdded, out whiteSimplified);
 
             Plugin.Log.LogInfo(string.Format(
-                "{0} 已应用：原版科技定位 {1}/{2}，*CHANGED* 字段覆盖 {3} 项，缺失 {4} 项；补齐橙糖 {5} 项，白糖精简为纯白糖 {6} 项；1993 分子装配枢纽位置={7}。",
-                Tag, positioned, Rows.Length, changed, missing, orangeAdded, whiteSimplified, hub != null ? "(125,-4)" : "未安装"));
+                "{0} 已应用：原版科技定位 {1}/{2}，*CHANGED* 字段覆盖 {3} 项，缺失 {4} 项；驱动引擎/翘曲升级绿糖 {5} 项（解绑原版翘曲配方 {6} 条）；补齐橙糖 {7} 项，白糖精简为纯白糖 {8} 项；1993 分子装配枢纽位置={9}。",
+                Tag, positioned, Rows.Length, changed, missing, driveAndWarpUpgraded, warperUnbound, orangeAdded, whiteSimplified, hub != null ? "(125,-4)" : "未安装"));
+        }
+
+        private static void UpgradeDriveEngineAndWarperTechs(out int upgraded, out int unbound)
+        {
+            upgraded = 0;
+            unbound = 0;
+
+            // 1. 解绑原版紫糖科技 1704/1705 上的翘曲器配方 78/79（保留引力透镜 101 与引力矩阵 102 避免绿糖死锁）
+            unbound += RemoveRecipeFromTech(1704, 78);
+            unbound += RemoveRecipeFromTech(1705, 79);
+
+            // 将 78/79 的 preTech 指向新的绿糖科技 1995/1996
+            if (LDB.recipes != null)
+            {
+                TechProto t1995 = LDB.techs.Select(1995);
+                TechProto t1996 = LDB.techs.Select(1996);
+                RecipeProto r78 = LDB.recipes.Select(78);
+                if (r78 != null && t1995 != null)
+                {
+                    r78.preTech = t1995;
+                }
+                RecipeProto r79 = LDB.recipes.Select(79);
+                if (r79 != null && t1996 != null)
+                {
+                    r79.preTech = t1996;
+                }
+            }
+
+            // 2. 驱动引擎 Lv.2 及后续非白糖等级 + 翘曲器相关非白糖升级科技升级至 6 色绿糖（不重排升级页位置）
+            int[] greenSet = new int[] { BlueMatrixId, RedMatrixId, YellowMatrixId, OrangeMatrixId, PurpleMatrixId, GreenMatrixId };
+            TechProto[] all = LDB.techs.dataArray;
+            for (int i = 0; i < all.Length; i++)
+            {
+                TechProto tech = all[i];
+                if (tech == null || !tech.IsLabTech || tech.ID == MolecularHubTechId
+                    || tech.Items == null || tech.ItemPoints == null || tech.Items.Length == 0)
+                {
+                    continue;
+                }
+
+                int len = Math.Min(tech.Items.Length, tech.ItemPoints.Length);
+                if (IndexOf(tech.Items, len, WhiteMatrixId) >= 0)
+                {
+                    continue;
+                }
+
+                bool isDriveEngineLv2Plus = tech.ID >= 2902 && tech.ID <= 2999;
+                bool isWarperUpgrade = false;
+                if (tech.ID >= 2000)
+                {
+                    if (tech.ID >= 3404 && tech.ID <= 3499)
+                    {
+                        isWarperUpgrade = true;
+                    }
+                    else if (tech.UnlockFunctions != null)
+                    {
+                        for (int f = 0; f < tech.UnlockFunctions.Length; f++)
+                        {
+                            int fn = tech.UnlockFunctions[f];
+                            if (fn == 17 || fn == 27) // logisticShipWarpDrive / maxWarpSpeed
+                            {
+                                isWarperUpgrade = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                if (!isDriveEngineLv2Plus && !isWarperUpgrade)
+                {
+                    continue;
+                }
+
+                bool alreadySixGreen = len == 6;
+                if (alreadySixGreen)
+                {
+                    for (int k = 0; k < 6; k++)
+                    {
+                        if (tech.Items[k] != greenSet[k])
+                        {
+                            alreadySixGreen = false;
+                            break;
+                        }
+                    }
+                }
+                if (alreadySixGreen)
+                {
+                    continue;
+                }
+
+                int maxPts = 0;
+                for (int k = 0; k < len; k++)
+                {
+                    if (tech.ItemPoints[k] > maxPts)
+                    {
+                        maxPts = tech.ItemPoints[k];
+                    }
+                }
+                if (maxPts <= 0)
+                {
+                    maxPts = 10;
+                }
+
+                tech.Items = (int[])greenSet.Clone();
+                tech.ItemPoints = new int[] { maxPts, maxPts, maxPts, maxPts, maxPts, maxPts };
+                tech.Preload2();
+                tech.RefreshTranslation();
+                upgraded++;
+            }
+        }
+
+        private static int RemoveRecipeFromTech(int techId, int recipeId)
+        {
+            TechProto tech = LDB.techs.Select(techId);
+            if (tech == null || tech.UnlockRecipes == null || tech.UnlockRecipes.Length == 0)
+            {
+                return 0;
+            }
+            List<int> kept = new List<int>(tech.UnlockRecipes.Length);
+            bool removed = false;
+            for (int i = 0; i < tech.UnlockRecipes.Length; i++)
+            {
+                if (tech.UnlockRecipes[i] == recipeId)
+                {
+                    removed = true;
+                    continue;
+                }
+                kept.Add(tech.UnlockRecipes[i]);
+            }
+            if (!removed)
+            {
+                return 0;
+            }
+            TechCacheSync.SetUnlockRecipes(tech, kept.ToArray());
+            tech.Preload2();
+            tech.RefreshTranslation();
+            return 1;
         }
 
         private static void NormalizeMatrixRequirements(out int orangeAdded, out int whiteSimplified)

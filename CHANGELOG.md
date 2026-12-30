@@ -71,6 +71,20 @@
   - **补齐 21 张缺失图标**：经 DSH 调用 `byted-ark-seedream-skill`（当前可用最高画质模型 **`doubao-seedream-5.0-pro`**；skill 清单暂未发布 5.5）重绘 12 张物品/建筑图标（`item_6011`、`item_6201–6210`、`item_2716`）与 9 张纯白科技图标（`tech_1985–1992`、`tech_1994`），均为 `80×80` `Format32bppArgb` 透明底 PNG；`Resources/icons/` 现共 **149 张**。
 - **验证口径**：上述 2026-12-30 改动已完成 Release 编译（**0 Error / 0 Warning**）、Batch 1–3 反射与 IL 校验（`BATCH3_IL_VERIFY=PASS`）、耗糖与白糖校验（`TECH_BAD50=0 TECH_BADWHITE=0`）、21 张新图标尺寸/透明通道校验与目视抽检；**按用户要求未执行本轮实机测试，直接更新文档并同步 GitHub**。
 
+### 2026-12-30 增补 #2：驱动引擎/翘曲器绿糖升级、元素熔炉前文明 3D 重建模与 50 张图标重绘
+
+- **驱动引擎与翘曲器科技升级至 6 色绿糖**：
+  - `Core/TechTreeRebalance.cs` 新增幂等方法 `UpgradeDriveEngineAndWarperTechs`，于 `Apply()` 阶段（`NormalizeMatrixRequirements()` 之前）调用。
+  - 驱动引擎 `2902–2999` 非白糖等级升级为 6 色绿糖 `{6001,6002,6003,6011,6004,6005}`（保留 `2901` Lv.1 及 `6006` 白糖等级），不改动升级页位置。
+  - 翘曲器配方解绑重排：从原版紫糖科技 `1704` 解绑配方 `78`（保留 `101`）、从 `1705` 解绑配方 `79`（保留 `102`），在 `1705 (93,-35)` 后沿 `Y=-35` 顺次新增 `1995 空间翘曲 (105,-35)`（解锁 `78`，6 色各 1,200）与 `1996 高效空间翘曲 (109,-35)`（解锁 `79`，6 色各 1,600）；升级页翘曲相关非白糖科技（`ID>=2000`，`3404–3499` 或 `UnlockFunctions` 含 `17`/`27`）同步升级至 6 色绿糖，位置不动。
+- **元素熔炉 `2713`（模型 `708`）前文明风格 3D 重建模**：
+  - 新增 `Resources/models/element_furnace.obj`（`917,949 B`，`10,092` 顶点，`3,364` 三角面，3 子网格 `chassis` / `gold_trim` / `core_emissive`，适配 `3×3` 占地且 `±Z` 能量门对齐 `slotPoses`）。
+  - 新增 `Features/ElementFurnace/ElementFurnaceModel.cs` 并在 `ElementFurnaceFeature.cs` 中受 `!IsSharedWithSourcePrefab(desc)` 保护接入，复用静态无 Verta 的原版 `PBR Standard` 材质模板（不影响原版 `2315`/模型 `194`）。
+- **50 张图标重绘/新增（Seedream 5.5）**：
+  - 经 DSH 调用 **`doubao-seedream-5-5-261028`**（Seedream 5.5，未降级，无失败/无自动重试）重绘 48 张旧深棕色 `item_*.png`（含 `item_2713` 与新 3D 模型匹配）并新增 `tech_1995.png`、`tech_1996.png`；其中 `6108`/`6115`/`6173`/`6179`/`6175` 经针对性返工统一流体敞口金属瓶口圆底烧瓶造型。
+  - 50/50 通过 `80×80` `Format32bppArgb` 四角 `Alpha=0` 校验；`Resources/icons/` 现共 **151 张 PNG**（`0` 个非 PNG，其余 `101` 张非目标文件哈希未变）。
+- **验证口径（实机验证 PASS）**：Release 编译 **0 Error / 0 Warning**（`1,285,632 B`，SHA256 `4A6633EF41F42DD7B8E2BABBA892A5BCED7AF710EF79FB80F5A371520BA5F373`）；在 `test_ai_v1` 存档静默启动 `DSPGAME.exe` 完成实机校验：`[元素熔炉/模型] 已将前文明自定义 3D 模型应用到 2713（verts=10092, submeshes=3, bounds=(2.55, 4.06, 2.78)）`、`[科技配平]` 驱动引擎/翘曲升级绿糖 12 项并解绑 2 条、`1704`/`1705`/`1995`/`1996`/`2901–2906`/`3404–3407` 实机原型校验全部 PASS、`BAD_WHITE=0 BAD_DRIVE=0 BAD_WARP=0`、`物品 89/89、科技 55/55` 独立自定义 PNG 自检 PASS（`缺图 0 个`，`ITEMS_ICON_CHECK=50/50 BAD=0`）、`DSP-MechDawn` 运行期异常/错误 `0`（唯一 `get_exceptions` 条目为原版 `leaderboard not found!`）。另顺带观察到 `8253 超级抽水机` 配方描述仍为键名 `MechDawn_Recipe_8253_Desc`，留待后续小修。
+
 ### 2026-12-29 实机修复与验收增补
 
 - **运行期配方 ID 重映射防御与 `DataFinalFixes` 故障隔离（修复实机 38/49 MOD 科技被拒隐藏与元素熔炉配方泄漏）**：`Core/Injector.cs` 新增 `recipeRuntimeIds` 与 `ResolveRecipeId(int)`，`RegisterRecipes` 记录 DSPCore 实际运行期 ID 并在重映射时改打 Warning 不抛异常；`RegisterTechs` 通过 `ResolveRecipeId` 解析并去重 `UnlockRecipes`；`FinalizeData` 将 `AssignFinalGridIndexes` 异常降级为 `LogError` 隔离，确保后续 `ApplyRecipeEdits`、`ApplyRecipeFlags`、`DisableRetiredModRecipes`、`AppendRecipeUnlocksToTechs`、`RepairModItemMaincraft` 必执行；`Core/GridLayoutAllocator.cs` 改为本地字典校验通过后再原子提交 `expectedItemGrid`/`expectedRecipeGrid`（避免半途失败导致误报 PASS），并与 `Core/CustomIcons.cs`、`Core/DevConsole.cs`、`Features/ElementFurnace/*`、`Features/MaterialReformer/V050DataPostPass.cs`、`Features/Slingshot/SlingshotFeature.cs` 一并统一通过 `ResolveRecipeId` 查询 MOD 配方。
@@ -86,21 +100,21 @@
 | `NewRecipes` | **181 = 177 活跃 + 4 退役** |
 | 活跃配方 | **334 = 156 原版 + 177 MOD + 1 枢纽（配方 ID 163，即「163 枢纽」）** |
 | 停用/退役配方 | **10 = 6 原版（29/32/35/69/100/112）+ 4 MOD（8002/8035/8037/8042）** |
-| 科技 | **163 = 109 原版 + 53 MOD + 1993** |
+| 科技 | **165 = 109 原版 + 55 MOD + 1993** |
 | 6 道垂直隔断 | **X = 29 / 49 / 69 / 81 / 101 / 121** |
 | 过滤器建筑条目 | **72 = 63 原版 + 8 MOD + 6007** |
 | 材料 | **81 种** |
 | 全量物品 | **153 = 63 原版建筑 + 8 MOD 建筑 + 6007 + 81 材料** |
-| 自定义图标 | **149 张**（`80×80` 透明底 PNG，已补齐 `6011/6201–6210/2716` 与 `1985–1992/1994`） |
+| 自定义图标 | **151 张**（`80×80` 透明底 PNG，含 `tech_1995/1996` 及 Seedream 5.5 重绘的 48 张物品/建筑图标） |
 
-> 说明：`334 活跃配方` 中的「163 枢纽」是**配方 ID 163 这 1 条**（DSP-MolecularHub），不是 163 条；等价算式为 `156 + 177 + 1 = 334`。同理，`163 科技 = 109 原版 + 53 MOD + 1993` 中的 `1993` 是**科技 ID**（DSP-MolecularHub 的 1 项），不是 1993 条科技；等价算式为 `109 + 53 + 1 = 163`。
+> 说明：`334 活跃配方` 中的「163 枢纽」是**配方 ID 163 这 1 条**（DSP-MolecularHub），不是 163 条；等价算式为 `156 + 177 + 1 = 334`。同理，`165 科技 = 109 原版 + 55 MOD + 1993` 中的 `1993` 是**科技 ID**（DSP-MolecularHub 的 1 项），不是 1993 条科技；等价算式为 `109 + 55 + 1 = 165`。
 
 ### 产物
 
-- 最终 DLL 元数据（0.17.0 / 2026-12-30 构建）：
+- 最终 DLL 元数据（0.17.0 / 2026-12-30 增补 #2 构建）：
 
 ```text
-DSP-MechDawn.dll | 字节大小=1,275,904 | 最后修改=2026-12-30 01:45:07 +08:00 (UTC 2026-12-29 17:45:07Z) | FileVersion=0.17.0.0 | SHA256=A556DD2D991D8B6384F340527F39684C114520CFE43F9575F148DC283D4942B5
+DSP-MechDawn.dll | 字节大小=1,285,632 | FileVersion=0.17.0.0 | SHA256=4A6633EF41F42DD7B8E2BABBA892A5BCED7AF710EF79FB80F5A371520BA5F373
 ```
 
 - 发布包哈希以最终打包结果为准。
