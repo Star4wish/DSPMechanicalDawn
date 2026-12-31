@@ -11,3 +11,8 @@ obj/project.nuget.cache
 obj/project.assets.json
 obj/DSP-MechDawn.csproj.nuget.g.props
 obj/DSP-MechDawn.csproj.nuget.dgspec.json
+bin/Release/Resources/models/element_furnace.obj
+bin/Release/Resources/icons/tech_1996.png
+bin/Release/Resources/icons/tech_1995.png
+bin/Release/Resources/audio/relic_6007_zh.wav
+bin/Release/Resources/audio/relic_2713_zh.wav
