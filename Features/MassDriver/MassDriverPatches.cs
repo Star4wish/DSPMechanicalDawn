@@ -372,17 +372,23 @@ namespace DSPMechDawn.Features.MassDriver
             int itemId,
             byte itemCount,
             byte itemInc,
-            out byte remainInc,
+            ref byte remainInc,
+            bool __runOriginal,
             ref int __result)
         {
-            remainInc = itemInc;
+            if (!__runOriginal)
+            {
+                return true;
+            }
             try
             {
                 int accepted;
-                if (!MassDriverCore.TryInsert(__instance, entityId, itemId, itemCount, itemInc, out remainInc, out accepted))
+                byte localRemain;
+                if (!MassDriverCore.TryInsert(__instance, entityId, itemId, itemCount, itemInc, out localRemain, out accepted))
                 {
                     return true;
                 }
+                remainInc = localRemain;
                 __result = accepted;
                 return false;
             }
@@ -399,10 +405,14 @@ namespace DSPMechDawn.Features.MassDriver
             int itemId,
             byte itemCount,
             byte itemInc,
-            out byte remainInc,
+            ref byte remainInc,
+            bool __runOriginal,
             ref int __result)
         {
-            remainInc = itemInc;
+            if (!__runOriginal)
+            {
+                return true;
+            }
             try
             {
                 uint targetType = ioTargetTypedId & (uint)EFactoryIOTargetType.TypeMask;
@@ -422,10 +432,12 @@ namespace DSPMechDawn.Features.MassDriver
                 }
                 int entityId = fs.ejectorPool[ejectorId].entityId;
                 int accepted;
-                if (!MassDriverCore.TryInsert(__instance, entityId, itemId, itemCount, itemInc, out remainInc, out accepted))
+                byte localRemain;
+                if (!MassDriverCore.TryInsert(__instance, entityId, itemId, itemCount, itemInc, out localRemain, out accepted))
                 {
                     return true;
                 }
+                remainInc = localRemain;
                 __result = accepted;
                 return false;
             }
@@ -495,17 +507,24 @@ namespace DSPMechDawn.Features.MassDriver
             int[] needs,
             ref byte stack,
             ref byte inc,
+            bool __runOriginal,
             ref int __result)
         {
-            stack = 1;
-            inc = 0;
+            if (!__runOriginal)
+            {
+                return true;
+            }
             try
             {
                 int itemId;
-                if (!MassDriverCore.TryPickFrom(__instance, entityId, filter, needs, out itemId, out stack, out inc))
+                byte localStack;
+                byte localInc;
+                if (!MassDriverCore.TryPickFrom(__instance, entityId, filter, needs, out itemId, out localStack, out localInc))
                 {
                     return true;
                 }
+                stack = localStack;
+                inc = localInc;
                 __result = itemId;
                 return false;
             }
@@ -523,10 +542,13 @@ namespace DSPMechDawn.Features.MassDriver
             int[] needs,
             ref byte stack,
             ref byte inc,
+            bool __runOriginal,
             ref int __result)
         {
-            stack = 1;
-            inc = 0;
+            if (!__runOriginal)
+            {
+                return true;
+            }
             try
             {
                 uint targetType = ioTargetTypedId & (uint)EFactoryIOTargetType.TypeMask;
@@ -546,10 +568,14 @@ namespace DSPMechDawn.Features.MassDriver
                 }
                 int entityId = fs.ejectorPool[ejectorId].entityId;
                 int itemId;
-                if (!MassDriverCore.TryPickFrom(__instance, entityId, filter, needs, out itemId, out stack, out inc))
+                byte localStack;
+                byte localInc;
+                if (!MassDriverCore.TryPickFrom(__instance, entityId, filter, needs, out itemId, out localStack, out localInc))
                 {
                     return true;
                 }
+                stack = localStack;
+                inc = localInc;
                 __result = itemId;
                 return false;
             }

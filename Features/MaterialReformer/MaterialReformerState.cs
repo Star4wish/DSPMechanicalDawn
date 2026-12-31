@@ -71,15 +71,16 @@ namespace DSPMechDawn.Features.MaterialReformer
                 : level;
         }
 
-        /// <summary>记录一批"涂过增产剂"的来料（itemInc = 该批物品的增产剂点数）。</summary>
+        /// <summary>记录一批"涂过增产剂"的来料（itemInc = 整堆物品的增产剂总点数）。</summary>
         internal void AddSprayed(int itemId, int itemCount, int itemInc)
         {
             if (itemId <= 0 || itemCount <= 0 || itemInc <= 0)
             {
                 return;
             }
+            int totalInc = Math.Min(itemInc, itemCount * MaterialReformerConsts.ProliferatorMaxLevel);
             SprayedCount[itemId] = (SprayedCount.TryGetValue(itemId, out int c) ? c : 0) + itemCount;
-            SprayedIncSum[itemId] = (SprayedIncSum.TryGetValue(itemId, out int s) ? s : 0) + itemInc * itemCount;
+            SprayedIncSum[itemId] = (SprayedIncSum.TryGetValue(itemId, out int s) ? s : 0) + totalInc;
         }
 
         /// <summary>消费 1 件某物品时同步扣减增产剂追踪（若该件是涂过的）。</summary>

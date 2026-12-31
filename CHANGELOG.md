@@ -148,12 +148,20 @@
 - **`#8` 物质重组速度科技迁至升级页 `3994` + 效果描述 + 旧档兼容**：迁移至升级页 `3993(9,-55)` 右侧 `3994(13,-55)`（隐式前置 `{1963, 1508}`，保留 `1982` 为隐藏/废弃 DSPCore 兼容桩避免侧车校验拦旧档），图标重命名为 `tech_3994.png`；`PatchSpeedTechUnlockText` Postfix `TechProto.UnlockFunctionText` 输出 `+10% 物质重组炉转化速度`；`PatchHistoryImportTechMigration` 自动将旧档 `1982` 无损迁入 `3994`。
 - **`#9` 极寒冻土遗迹 `6007` 模型修复**：`Features/Relic/RuinRegistry.cs` 将 `6007` `ModelIndex` 从硬编码雕像 `666` 改为 `0`（运行期取 `proto.ModelIndex = 1451`），并在 `RelicFeature.cs` 增加 `TryRepairWrongRelicModel` 旧档自愈。
 
+### 2026-12-31 增补 #5：物质重组炉喷涂物品卡死修复、增产计算修正与输入/输出取回按钮
+
+- **喷涂物品卡死根因修复（与 `DSPQualitySystem` 无关）**：HarmonyX 2.5.5 会依次执行同一目标上的全部 Prefix 而不短路；`MassDriverPatches.InsertIntoEntityPrefix`/`InsertIntoTypedPrefix` 原先在未判断 `2706` 之前无条件写了 `remainInc = itemInc;`，覆盖了前面 `MaterialReformerPatches` 返回 `false` 时已置零的 `remainInc = 0`，导致集装分拣器误判为未送完（`stackCount` 不减、仅扣 `itemCount`），最终 `itemCount / stackCount == 0` 永久死锁。已改为 `bool __runOriginal` 早退 + `ref byte remainInc` 仅在确实接管 `2706` 时写入。
+- **同步修复 `MassDriverPatches.PickFrom*Prefix`**：同样改为 `bool __runOriginal` 早退，仅在接管 `2706` 时写 `stack`/`inc`，避免覆盖 `DSPQualitySystem` 等其他前置补丁的结果。
+- **修正 `MaterialReformerState.AddSprayed` 增产点数重复相乘**：DSP 的 `itemInc` 已是整堆总增产点数，移除误乘 `itemCount` 的逻辑并按 `itemCount * ProliferatorMaxLevel` 封顶；MK.III 喷涂满堆现在精确显示 `+100.0%`（`6.00×`、`360.0 / min`、`120 MW`）而非虚高至 `10.50×`。
+- **旧档卡死分拣器自愈**：读档与每 64 tick 自动修复指向 `2705` 且 `stackCount > itemCount` 的分拣器（`stackCount = itemCount`，`itemInc` 按每件最高 4 封顶）。
+- **新增「取回输入」「取回输出」UI 按钮**：`MaterialReformerPanel` 的输入/输出缓冲卡片新增 `取回输入` / `取回输出` 按钮（空槽自动置灰禁用），保留输入侧增产点数并安全退回玩家背包（`throwTrash: false`，背包满时保留剩余并弹窗提示）。
+
 ### 产物
 
-- 最终 DLL 元数据（0.17.0 / 2026-12-31 增补 #4 构建）：
+- 最终 DLL 元数据（0.17.0 / 2026-12-31 增补 #5 构建）：
 
 ```text
-DSP-MechDawn.dll | 字节大小=1,316,864 | FileVersion=0.17.0.0 | SHA256=3668A83999E47B598A21A2B5626811037CEC728EE2059E2A5A48098C42ECD514
+DSP-MechDawn.dll | 字节大小=1,321,472 | FileVersion=0.17.0.0 | SHA256=C1F3C5DF8FBF3A893275718C58061E755A275BE857A20544BDD14DF332895523
 ```
 
 - 发布包哈希以最终打包结果为准。

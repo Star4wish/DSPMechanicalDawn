@@ -49,8 +49,12 @@ namespace DSPMechDawn.Features.MaterialReformer
             }
 
             private static bool Prefix(PlanetFactory __instance, int entityId, int itemId, byte itemCount, byte itemInc,
-                ref byte remainInc, ref int __result)
+                ref byte remainInc, bool __runOriginal, ref int __result)
             {
+                if (!__runOriginal)
+                {
+                    return true;
+                }
                 try
                 {
                     if (!MaterialReformerConfig.Enabled || __instance == null)
@@ -89,8 +93,12 @@ namespace DSPMechDawn.Features.MaterialReformer
             }
 
             private static bool Prefix(PlanetFactory __instance, uint ioTargetTypedId, int itemId, byte itemCount, byte itemInc,
-                ref byte remainInc, ref int __result)
+                ref byte remainInc, bool __runOriginal, ref int __result)
             {
+                if (!__runOriginal)
+                {
+                    return true;
+                }
                 try
                 {
                     if (!MaterialReformerConfig.Enabled || __instance == null)
@@ -139,8 +147,12 @@ namespace DSPMechDawn.Features.MaterialReformer
             }
 
             private static bool Prefix(PlanetFactory __instance, int entityId, int filter, int[] needs,
-                ref byte stack, ref byte inc, ref int __result)
+                ref byte stack, ref byte inc, bool __runOriginal, ref int __result)
             {
+                if (!__runOriginal)
+                {
+                    return true;
+                }
                 try
                 {
                     if (!MaterialReformerConfig.Enabled || __instance == null)
@@ -182,8 +194,12 @@ namespace DSPMechDawn.Features.MaterialReformer
             }
 
             private static bool Prefix(PlanetFactory __instance, uint ioTargetTypedId, int filter, int[] needs,
-                ref byte stack, ref byte inc, ref int __result)
+                ref byte stack, ref byte inc, bool __runOriginal, ref int __result)
             {
+                if (!__runOriginal)
+                {
+                    return true;
+                }
                 try
                 {
                     if (!MaterialReformerConfig.Enabled || __instance == null)
@@ -570,6 +586,21 @@ namespace DSPMechDawn.Features.MaterialReformer
                     {
                         pool[i].careNeeds = false;
                         fixedCount++;
+                    }
+                    if (pool[i].itemId > 0 && pool[i].itemCount > 0 && pool[i].stackCount > pool[i].itemCount)
+                    {
+                        int oldStack = pool[i].stackCount;
+                        int oldInc = pool[i].itemInc;
+                        pool[i].stackCount = pool[i].itemCount;
+                        int maxInc = pool[i].itemCount * 4;
+                        if (pool[i].itemInc > maxInc)
+                        {
+                            pool[i].itemInc = (short)maxInc;
+                        }
+                        Plugin.Log.LogInfo(string.Format(
+                            "{0} 读档自愈卡死分拣器：inserter={1} target={2} item={3} count={4} stackCount {5}->{6} itemInc {7}->{8}",
+                            MaterialReformerConsts.LogTag, i, target, pool[i].itemId, pool[i].itemCount,
+                            oldStack, pool[i].stackCount, oldInc, pool[i].itemInc));
                     }
                 }
                 if (fixedCount > 0)

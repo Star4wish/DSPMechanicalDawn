@@ -12,8 +12,8 @@ namespace DSPMechDawn.Features.MaterialReformer
     public sealed class MaterialReformerPanel : UiWindow
     {
         internal const float PanelWidth = 600f;
-        internal const float PanelHeight = 398f;
-        internal const float ExpandedHeight = 568f;
+        internal const float PanelHeight = 428f;
+        internal const float ExpandedHeight = 598f;
 
         private static readonly Color CardFill = new Color(0.086f, 0.149f, 0.220f, 0.86f);
         private static readonly Color CardDarkFill = new Color(0.047f, 0.106f, 0.165f, 0.82f);
@@ -68,6 +68,8 @@ namespace DSPMechDawn.Features.MaterialReformer
 
         private Text _mapSummaryText;
         private UiFlatButton _mapToggleBtn;
+        private UiFlatButton _takeInBtn;
+        private UiFlatButton _takeOutBtn;
         private GameObject _mapDrawer;
         private Text _mapBodyText;
         private Text _mapPageText;
@@ -77,10 +79,14 @@ namespace DSPMechDawn.Features.MaterialReformer
         private string _lastSig;
 
         internal Action UserClosed;
+        internal Action TakeInputRequested;
+        internal Action TakeOutputRequested;
 
-        internal void Configure(Action userClosed)
+        internal void Configure(Action userClosed, Action takeInput, Action takeOutput)
         {
             UserClosed = userClosed;
+            TakeInputRequested = takeInput;
+            TakeOutputRequested = takeOutput;
         }
 
         protected override void _OnCreate()
@@ -176,7 +182,7 @@ namespace DSPMechDawn.Features.MaterialReformer
             // ---- Row 1: 主转化流水线（3 列：输入 176 / 速率 176 / 输出 176，gap 12）----
             float colW = 176f;
             float colGap = 12f;
-            float pipeH = 114f;
+            float pipeH = 144f;
 
             // 左卡：输入缓冲
             RectTransform inCard = MakeBox(Content, "mr-in-card", 0f, y, colW, pipeH, CardFill, true);
@@ -185,12 +191,20 @@ namespace DSPMechDawn.Features.MaterialReformer
             BuildItemSlot(inCard, 12f, 36f, out _inIcon, out _inTipBtn, new Color(0.984f, 0.749f, 0.141f, 0.45f));
             _inName = MakeText(inCard, "name", UiText.T("（空）", "(empty)"), 14, BodyText, TextAnchor.MiddleLeft, 60f, 38f, colW - 70f, 22f);
             _inIdText = MakeText(inCard, "id", "—", 12, MutedText, TextAnchor.MiddleLeft, 60f, 59f, colW - 70f, 20f);
-            _inBarFill = MakeBar(inCard, 12f, 92f, colW - 24f, 8f, CyanFill);
+            _inBarFill = MakeBar(inCard, 12f, 90f, colW - 24f, 8f, CyanFill);
+            _takeInBtn = Ui.FlatButton(inCard, 12f, 121f, UiText.T("取回输入", "Take Input"),
+                () => TakeInputRequested?.Invoke(), 12, "mr-take-in-btn");
+            if (_takeInBtn != null)
+            {
+                _takeInBtn.WithSize(colW - 24f, 26f);
+                FeRect.NormalizeRectWithTopLeft(_takeInBtn.RectTrans, 12f, 108f, inCard);
+                StyleBtn(_takeInBtn, new Color(1f, 1f, 1f, 0.06f), MutedText);
+            }
 
             // 中卡：实际转化速率 + 3 箭头 + 进度
             RectTransform midCard = MakeBox(Content, "mr-mid-card", colW + colGap, y, colW, pipeH, CardDarkFill, true);
-            MakeText(midCard, "lbl", UiText.T("实际转化速率", "Live Rate"), 13, MutedText, TextAnchor.MiddleCenter, 0f, 8f, colW, 20f);
-            _rateValue = MakeText(midCard, "rate", "0.0 / min", 22, GoldText, TextAnchor.MiddleCenter, 4f, 27f, colW - 8f, 34f);
+            MakeText(midCard, "lbl", UiText.T("实际转化速率", "Live Rate"), 13, MutedText, TextAnchor.MiddleCenter, 0f, 14f, colW, 20f);
+            _rateValue = MakeText(midCard, "rate", "0.0 / min", 22, GoldText, TextAnchor.MiddleCenter, 4f, 40f, colW - 8f, 34f);
             _rateValue.fontStyle = FontStyle.Bold;
             _arrows = new Image[3];
             float arrStart = (colW - 60f) * 0.5f;
@@ -199,7 +213,7 @@ namespace DSPMechDawn.Features.MaterialReformer
                 GameObject ao = new GameObject("arr-" + i, typeof(RectTransform));
                 RectTransform ar = ao.transform as RectTransform;
                 ar.SetParent(midCard, false);
-                FeRect.NormalizeRectWithTopLeft(ar, arrStart + i * 22f, 62f, midCard);
+                FeRect.NormalizeRectWithTopLeft(ar, arrStart + i * 22f, 78f, midCard);
                 ar.sizeDelta = new Vector2(14f, 8f);
                 Image ai = ao.AddComponent<Image>();
                 ai.sprite = FeRoundedSprite.GetFillSprite();
@@ -207,8 +221,8 @@ namespace DSPMechDawn.Features.MaterialReformer
                 ai.raycastTarget = false;
                 _arrows[i] = ai;
             }
-            _cycleBarFill = MakeBar(midCard, 14f, 78f, colW - 28f, 7f, EmeraldFill);
-            _multBadge = MakeText(midCard, "mult", "Lv.0 · 1.00× (基础 60/m)", 12, SkyText, TextAnchor.MiddleCenter, 2f, 89f, colW - 4f, 22f);
+            _cycleBarFill = MakeBar(midCard, 14f, 96f, colW - 28f, 7f, EmeraldFill);
+            _multBadge = MakeText(midCard, "mult", "Lv.0 · 1.00× (基础 60/m)", 12, SkyText, TextAnchor.MiddleCenter, 2f, 110f, colW - 4f, 22f);
 
             // 右卡：输出缓冲
             RectTransform outCard = MakeBox(Content, "mr-out-card", (colW + colGap) * 2f, y, colW, pipeH, CardFill, true);
@@ -217,7 +231,15 @@ namespace DSPMechDawn.Features.MaterialReformer
             BuildItemSlot(outCard, 12f, 36f, out _outIcon, out _outTipBtn, new Color(0.220f, 0.741f, 0.973f, 0.45f));
             _outName = MakeText(outCard, "name", UiText.T("（空）", "(empty)"), 14, BodyText, TextAnchor.MiddleLeft, 60f, 38f, colW - 70f, 22f);
             _outIdText = MakeText(outCard, "id", "—", 12, MutedText, TextAnchor.MiddleLeft, 60f, 59f, colW - 70f, 20f);
-            _outBarFill = MakeBar(outCard, 12f, 92f, colW - 24f, 8f, EmeraldFill);
+            _outBarFill = MakeBar(outCard, 12f, 90f, colW - 24f, 8f, EmeraldFill);
+            _takeOutBtn = Ui.FlatButton(outCard, 12f, 121f, UiText.T("取回输出", "Take Output"),
+                () => TakeOutputRequested?.Invoke(), 12, "mr-take-out-btn");
+            if (_takeOutBtn != null)
+            {
+                _takeOutBtn.WithSize(colW - 24f, 26f);
+                FeRect.NormalizeRectWithTopLeft(_takeOutBtn.RectTrans, 12f, 108f, outCard);
+                StyleBtn(_takeOutBtn, new Color(1f, 1f, 1f, 0.06f), MutedText);
+            }
             y += pipeH + 12f;
 
             // ---- Row 2: 双列工况条（左 314 核心槽 / 右 226 增产与动态能耗）----
@@ -391,6 +413,8 @@ namespace DSPMechDawn.Features.MaterialReformer
 
                 ApplySlot(inId, state.InputTotal, MaterialReformerConfig.InputCapacity, _inIcon, _inTipBtn, _inName, _inIdText, _inCount, _inBarFill);
                 ApplySlot(outId, state.OutputTotal, MaterialReformerConfig.OutputCapacity, _outIcon, _outTipBtn, _outName, _outIdText, _outCount, _outBarFill);
+                UpdateTakeButton(_takeInBtn, state.InputTotal > 0, new Color(0.22f, 0.74f, 0.97f, 0.22f), SkyText);
+                UpdateTakeButton(_takeOutBtn, state.OutputTotal > 0, new Color(0.16f, 0.785f, 0.56f, 0.22f), new Color(0.43f, 0.91f, 0.72f, 1f));
 
                 _rateValue.text = rate.ToString("0.0", CultureInfo.InvariantCulture) + " / min";
                 _multBadge.text = string.Format(CultureInfo.InvariantCulture, "Lv.{0} · {1:0.00}× ({2})",
@@ -639,6 +663,13 @@ namespace DSPMechDawn.Features.MaterialReformer
             t.horizontalOverflow = HorizontalWrapMode.Overflow;
             t.verticalOverflow = VerticalWrapMode.Overflow;
             return t;
+        }
+
+        private static void UpdateTakeButton(UiFlatButton btn, bool hasItems, Color activeFill, Color activeText)
+        {
+            if (btn == null) return;
+            if (btn.UiButton != null && btn.UiButton.button != null) btn.UiButton.button.interactable = hasItems;
+            StyleBtn(btn, hasItems ? activeFill : new Color(1f, 1f, 1f, 0.05f), hasItems ? activeText : MutedText);
         }
 
         private static void StyleBtn(UiFlatButton btn, Color fill, Color textColor)

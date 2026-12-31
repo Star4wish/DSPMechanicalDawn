@@ -92,7 +92,7 @@ namespace DSPMechDawn.Features.MaterialReformer
                     : null;
                 if (_panel != null)
                 {
-                    _panel.Configure(OnPanelUserClosed);
+                    _panel.Configure(OnPanelUserClosed, OnTakeInputClicked, OnTakeOutputClicked);
                 }
             }
             catch (Exception ex)
@@ -100,6 +100,66 @@ namespace DSPMechDawn.Features.MaterialReformer
                 Plugin.Log.LogError(MaterialReformerConsts.LogTag + " 创建 MaterialReformerPanel 失败：" + ex);
             }
             return _panel;
+        }
+
+        private static void OnTakeInputClicked()
+        {
+            try
+            {
+                if (_activeFactory == null || _activeEntityId <= 0 || GameMain.mainPlayer == null)
+                {
+                    return;
+                }
+                bool full;
+                int taken = MaterialReformerLogic.TakeAllInputToPlayer(_activeFactory, _activeEntityId, GameMain.mainPlayer, out full);
+                if (taken > 0)
+                {
+                    VFAudio.Create("transfer-item", null, Vector3.zero, true, 2);
+                }
+                if (full)
+                {
+                    UIRealtimeTip.Popup(UiText.T("背包空间不足，剩余物品保留在输入缓冲区", "Inventory full; remaining items kept in input buffer"));
+                }
+                else if (taken == 0)
+                {
+                    UIRealtimeTip.Popup(UiText.T("输入缓冲区为空", "Input buffer is empty"));
+                }
+                RefreshActive();
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError(MaterialReformerConsts.LogTag + " 取回输入缓冲异常：" + ex);
+            }
+        }
+
+        private static void OnTakeOutputClicked()
+        {
+            try
+            {
+                if (_activeFactory == null || _activeEntityId <= 0 || GameMain.mainPlayer == null)
+                {
+                    return;
+                }
+                bool full;
+                int taken = MaterialReformerLogic.TakeAllOutputToPlayer(_activeFactory, _activeEntityId, GameMain.mainPlayer, out full);
+                if (taken > 0)
+                {
+                    VFAudio.Create("transfer-item", null, Vector3.zero, true, 2);
+                }
+                if (full)
+                {
+                    UIRealtimeTip.Popup(UiText.T("背包空间不足，剩余物品保留在输出缓冲区", "Inventory full; remaining items kept in output buffer"));
+                }
+                else if (taken == 0)
+                {
+                    UIRealtimeTip.Popup(UiText.T("输出缓冲区为空", "Output buffer is empty"));
+                }
+                RefreshActive();
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError(MaterialReformerConsts.LogTag + " 取回输出缓冲异常：" + ex);
+            }
         }
 
         private static void OnPanelUserClosed()

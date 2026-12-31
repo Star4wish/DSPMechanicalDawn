@@ -341,8 +341,9 @@ namespace DSPMechDawn.Features.MaterialReformer
 
             if ((time & 0x3F) == 0)
             {
-                // 约每秒一次：清掉已被拆除机器的残留状态。
+                // 约每秒一次：清掉已被拆除机器的残留状态，并自愈旧档中因 remainInc 覆盖卡死的分拣器。
                 PruneDestroyed(factory, fs);
+                HealStuckInserters(factory, fs);
             }
         }
 
@@ -640,6 +641,170 @@ namespace DSPMechDawn.Features.MaterialReformer
                     Plugin.Log.LogDebug(MaterialReformerConsts.LogTag + " 清理已拆除机器的残留状态 " + dead.Count + " 条。");
                 }
             }
+        }
+
+        private static void HealStuckInserters(PlanetFactory factory, FactorySystem fs)
+        {
+            InserterComponent[] pool = fs.inserterPool;
+            if (pool == null)
+            {
+                return;
+            }
+            int cursor = Math.Min(fs.inserterCursor, pool.Length);
+            for (int i = 1; i < cursor; i++)
+            {
+                if (pool[i].id != i)
+                {
+                    continue;
+                }
+                int target = pool[i].insertTarget;
+                if (target <= 0 || !IsReformerEntity(factory, target))
+                {
+                    continue;
+                }
+                if (pool[i].itemId > 0 && pool[i].itemCount > 0 && pool[i].stackCount > pool[i].itemCount)
+                {
+                    int oldStack = pool[i].stackCount;
+                    int oldInc = pool[i].itemInc;
+                    pool[i].stackCount = pool[i].itemCount;
+                    int maxInc = pool[i].itemCount * 4;
+                    if (pool[i].itemInc > maxInc)
+                    {
+                        pool[i].itemInc = (short)maxInc;
+                    }
+                    Plugin.Log.LogInfo(string.Format(
+                        "{0} 运行期自愈卡死分拣器：inserter={1} target={2} item={3} count={4} stackCount {5}->{6} itemInc {7}->{8}",
+                        MaterialReformerConsts.LogTag, i, target, pool[i].itemId, pool[i].itemCount,
+                        oldStack, pool[i].stackCount, oldInc, pool[i].itemInc));
+                }
+            }
+        }
+
+        /// <summary>一键取回输入缓冲区的全部物品到玩家背包（保留增产点数；背包满则保留剩余）。</summary>
+        internal static int TakeAllInputToPlayer(PlanetFactory factory, int entityId, Player player, out bool inventoryFull)
+        {
+            inventoryFull = false;
+            if (factory == null || factory.factorySystem == null || player == null || !IsReformerEntity(factory, entityId))
+            {
+                return 0;
+            }
+            ReformerState state;
+            if (!MaterialReformerStateStore.TryGet(factory.factorySystem, entityId, out state) || state.InputTotal <= 0)
+            {
+                return 0;
+            }
+            List<int> keys = new List<int>(state.Input.Keys);
+            keys.Sort();
+            int totalTaken = 0;
+            for (int i = 0; i < keys.Count; i++)
+            {
+                int itemId = keys[i];
+                int count;
+                if (!state.Input.TryGetValue(itemId, out count) || count <= 0)
+                {
+                    continue;
+                }
+                int totalInc = 0;
+                int rawInc;
+                if (state.SprayedIncSum.TryGetValue(itemId, out rawInc) && rawInc > 0)
+                {
+                    totalInc = Math.Min(rawInc, count * MaterialReformerConsts.ProliferatorMaxLevel);
+                }
+                int added = player.TryAddItemToPackage(itemId, count, totalInc, false, entityId);
+                if (added > 0)
+                {
+                    totalTaken += added;
+                    UIItemup.Up(itemId, added);
+                    if (added >= count)
+                    {
+                        state.Input.Remove(itemId);
+                        state.SprayedCount.Remove(itemId);
+                        state.SprayedIncSum.Remove(itemId);
+                    }
+                    else
+                    {
+                        inventoryFull = true;
+                        int remain = count - added;
+                        state.Input[itemId] = remain;
+                        int sc;
+                        if (state.SprayedCount.TryGetValue(itemId, out sc) && sc > remain)
+                        {
+                            state.SprayedCount[itemId] = remain;
+                        }
+                        if (totalInc > 0)
+                        {
+                            int remainInc = (int)Math.Round(totalInc * (double)remain / count);
+                            if (remainInc <= 0)
+                            {
+                                state.SprayedCount.Remove(itemId);
+                                state.SprayedIncSum.Remove(itemId);
+                            }
+                            else
+                            {
+                                state.SprayedIncSum[itemId] = remainInc;
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    inventoryFull = true;
+                }
+            }
+            state.RecomputeTotals();
+            if (state.InputTotal == 0 && state.Status == ReformerStatus.Running)
+            {
+                state.Status = ReformerStatus.Idle;
+            }
+            return totalTaken;
+        }
+
+        /// <summary>一键取回输出缓冲区的全部物品到玩家背包（背包满则保留剩余）。</summary>
+        internal static int TakeAllOutputToPlayer(PlanetFactory factory, int entityId, Player player, out bool inventoryFull)
+        {
+            inventoryFull = false;
+            if (factory == null || factory.factorySystem == null || player == null || !IsReformerEntity(factory, entityId))
+            {
+                return 0;
+            }
+            ReformerState state;
+            if (!MaterialReformerStateStore.TryGet(factory.factorySystem, entityId, out state) || state.OutputTotal <= 0)
+            {
+                return 0;
+            }
+            List<int> keys = new List<int>(state.Output.Keys);
+            keys.Sort();
+            int totalTaken = 0;
+            for (int i = 0; i < keys.Count; i++)
+            {
+                int itemId = keys[i];
+                int count;
+                if (!state.Output.TryGetValue(itemId, out count) || count <= 0)
+                {
+                    continue;
+                }
+                int added = player.TryAddItemToPackage(itemId, count, 0, false, entityId);
+                if (added > 0)
+                {
+                    totalTaken += added;
+                    UIItemup.Up(itemId, added);
+                    if (added >= count)
+                    {
+                        state.Output.Remove(itemId);
+                    }
+                    else
+                    {
+                        inventoryFull = true;
+                        state.Output[itemId] = count - added;
+                    }
+                }
+                else
+                {
+                    inventoryFull = true;
+                }
+            }
+            state.RecomputeTotals();
+            return totalTaken;
         }
 
         // ────────────────────────────── 诊断 ──────────────────────────────
