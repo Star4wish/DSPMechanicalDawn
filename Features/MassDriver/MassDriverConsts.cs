@@ -362,8 +362,8 @@ namespace DSPMechDawn.Features.MassDriver
                     "Features",
                     "EnableMassDriver",
                     true,
-                    "启用 2706 质量驱动器：货舱攒够一个物品堆叠（ItemProto.StackSize）即直接投送到同星系目标物流站，无需太阳帆或货物减速网。关闭后 2706 仅保留外观。\n"
-                    + "Enable the 2706 Mass Driver: once the cargo hold holds one full item stack (ItemProto.StackSize), it is delivered directly to a target logistics station in the same star system, with no solar sails or brake nets needed. When disabled, the 2706 is cosmetic only.");
+                    "启用 2706 质量驱动器：货舱攒够一个物品堆叠（ItemProto.StackSize）即直接投送到同星系的行星物流站或星际物流站；启用货物减速网消耗时，每次发射会消耗本体槽位中的 1 张货物减速网。关闭后 2706 仅保留外观。\n"
+                    + "Enable the 2706 Mass Driver: once the cargo hold holds one full item stack (ItemProto.StackSize), it is delivered directly to a planetary or interstellar logistics station in the same star system; when brake-net consumption is enabled, each launch consumes one Cargo Braking Net from the driver's own buffer. When disabled, the 2706 is cosmetic only.");
                 _intervalSeconds = config.Bind(
                     "Features",
                     "MassDriverIntervalSeconds",
@@ -421,8 +421,8 @@ namespace DSPMechDawn.Features.MassDriver
                     "Features",
                     "MassDriverBrakeNetItemId",
                     0,
-                    "（旧版兼容）货物减速网物品 ID 覆盖值。0 = 自动从 Data/GeneratedItems 解析（DocId 45089 → 运行时 6188）。v0.5.0 起仅用于查询与旧存档兼容，不再扣网。\n"
-                    + "(Legacy compatibility) Override for the brake-net item ID. 0 = resolve automatically from Data/GeneratedItems (DocId 45089). Since v0.5.0 it is only used for queries and old-save compatibility; nets are no longer consumed.");
+                    "（旧版兼容）货物减速网物品 ID 覆盖值。0 = 自动从 Data/GeneratedItems 解析（DocId 45089 → 运行时 6188）。启用货物减速网消耗时，每发投送扣除 1 张。\n"
+                    + "(Legacy compatibility) Override for the brake-net item ID. 0 = resolve automatically from Data/GeneratedItems (DocId 45089). When brake-net consumption is enabled, each delivery consumes one net.");
                 Plugin.Log.LogInfo(
                     "[MassDriver] 配置: Enabled=" + Enabled
                     + " Interval=" + (_intervalSeconds != null ? _intervalSeconds.Value : MassDriverConsts.DefaultIntervalSeconds) + "s"

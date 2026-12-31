@@ -38,6 +38,8 @@ namespace DSPMechDawn.Features.LogisticsPanel
         private static Color _origCourierIconColor;
         private static Color _origCourierTextColor;
         private static Color _origIdTextColor;
+        private static Material _origCourierMaterial;
+        private static UIButton.Transition[] _origCourierTransitions;
         private static bool _origSaved;
 
         private static long KeyOf(int planetId, int entityId)
@@ -367,12 +369,17 @@ namespace DSPMechDawn.Features.LogisticsPanel
                     {
                         entry.courierIconImage.sprite = _origCourierSprite;
                         entry.courierIconImage.color = _origCourierIconColor;
+                        entry.courierIconImage.material = _origCourierMaterial;
                     }
                     if (entry.courierCountText != null) entry.courierCountText.color = _origCourierTextColor;
                     if (entry.dispenserIdText != null) entry.dispenserIdText.color = _origIdTextColor;
                 }
                 if (entry.courierIconButton != null)
                 {
+                    if (_origCourierTransitions != null)
+                    {
+                        entry.courierIconButton.transitions = _origCourierTransitions;
+                    }
                     entry.courierIconButton.tips.itemId = 5003;
                     entry.courierIconButton.tips.itemInc = 0;
                     entry.courierIconButton.tips.itemCount = 0;
@@ -425,6 +432,11 @@ namespace DSPMechDawn.Features.LogisticsPanel
                 {
                     _origCourierSprite = entry.courierIconImage.sprite;
                     _origCourierIconColor = entry.courierIconImage.color;
+                    _origCourierMaterial = entry.courierIconImage.material;
+                }
+                if (entry.courierIconButton != null)
+                {
+                    _origCourierTransitions = entry.courierIconButton.transitions;
                 }
                 if (entry.courierCountText != null) _origCourierTextColor = entry.courierCountText.color;
                 if (entry.dispenserIdText != null) _origIdTextColor = entry.dispenserIdText.color;
@@ -539,9 +551,13 @@ namespace DSPMechDawn.Features.LogisticsPanel
             {
                 entry.courierIconImage.sprite = netProto.iconSprite;
                 entry.courierIconImage.color = info.BrakeNetCount <= 0 ? new Color(1f, 0.45f, 0.45f, 1f) : Color.white;
+                // 原版运输机槽位带发光 UI 材质；复用为货物减速网时改用普通物品材质，避免图标发白/发光。
+                entry.courierIconImage.material = entry.transitItemImage != null ? entry.transitItemImage.material : null;
             }
             if (entry.courierIconButton != null)
             {
+                // 原版按钮的过渡会改写目标 Graphic 的颜色/缩放（表现为高亮发光）；置空数组不影响点击与提示。
+                entry.courierIconButton.transitions = new UIButton.Transition[0];
                 entry.courierIconButton.tips.itemId = netItemId > 0 ? netItemId : 5003;
                 entry.courierIconButton.tips.itemInc = 0;
                 entry.courierIconButton.tips.itemCount = info.BrakeNetCount;

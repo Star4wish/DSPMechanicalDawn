@@ -29,7 +29,9 @@ namespace DSPMechDawn.Features.Slingshot
                 SlingshotPatches.Patch(harmony, typeof(EjectorComponent), "InternalUpdate", null,
                     new HarmonyMethod(typeof(SlingshotEjectorGuard).GetMethod(
                         nameof(InternalUpdatePrefix), System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)),
-                    null, "27xx EjectorComponent.InternalUpdate.Prefix");
+                    new HarmonyMethod(typeof(SlingshotEjectorGuard).GetMethod(
+                        nameof(InternalUpdatePostfix), System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)),
+                    "27xx EjectorComponent.InternalUpdate.Prefix+Postfix");
             }
             catch (Exception ex)
             {
@@ -151,6 +153,49 @@ namespace DSPMechDawn.Features.Slingshot
             catch (Exception ex)
             {
                 SlingshotVoyage.LogErrorThrottled(SlingshotBuildingCore.CurrentTick, "EjectorGuard", ex);
+            }
+        }
+
+        /// <summary>
+        /// 选定目标行星后，原版 EjectorComponent 仍会把“未指定轨道”的白色闪烁齿轮（signType=5）
+        /// 写回实体指示器。这里只在 2715 已锁定目标时清掉 5，未选目标时保留齿轮作为提示；
+        /// 电力不足等其它状态图标不受影响。
+        /// </summary>
+        private static void InternalUpdatePostfix(EjectorComponent __instance)
+        {
+            try
+            {
+                if (!SlingshotConfig.Enabled)
+                {
+                    return;
+                }
+                EjectorComponent snap = __instance;
+                int entityId = snap.entityId;
+                int planetId = snap.planetId;
+                if (entityId <= 0 || !SlingshotBuildingCore.IsSlingshotEjector(planetId, entityId))
+                {
+                    return;
+                }
+                PlanetFactory factory = SlingshotBuildingCore.FindFactory(planetId);
+                if (factory == null || factory.entitySignPool == null
+                    || entityId >= factory.entitySignPool.Length || entityId >= factory.entityCursor)
+                {
+                    return;
+                }
+                SlingshotBuildingState st;
+                if (!SlingshotBuildingCore.TryGetState(factory, entityId, out st)
+                    || st == null || st.TargetPlanetId <= 0)
+                {
+                    return;
+                }
+                if (factory.entitySignPool[entityId].signType == 5u)
+                {
+                    factory.entitySignPool[entityId].signType = 0u;
+                }
+            }
+            catch (Exception ex)
+            {
+                SlingshotVoyage.LogErrorThrottled(SlingshotBuildingCore.CurrentTick, "EjectorGuard.Postfix", ex);
             }
         }
 

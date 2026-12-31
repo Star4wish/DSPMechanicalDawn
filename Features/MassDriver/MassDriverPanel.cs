@@ -72,6 +72,7 @@ namespace DSPMechDawn.Features.MassDriver
         private Text _cargoValue;
         private Text _netValue;
         private Image _cooldownFill;
+        private RectTransform _cooldownFillRect;
         private Text _cooldownValue;
         private Text _hintValue;
         private Text _powerValue;
@@ -377,13 +378,14 @@ namespace DSPMechDawn.Features.MassDriver
                     fillRect.offsetMin = Vector2.zero;
                     fillRect.offsetMax = Vector2.zero;
                     Image fillImg = fillGo.AddComponent<Image>();
+                    // UGUI 的 Filled 模式依赖有效 sprite；这里用实心 sprite + 锚点宽度驱动，
+                    // 避免空 sprite 时 fillAmount 被忽略、进度条永远满格。
+                    fillImg.sprite = FeRoundedSprite.GetFillSprite();
+                    fillImg.type = Image.Type.Simple;
                     fillImg.color = new Color(0.29f, 0.72f, 0.96f, 0.92f);
                     fillImg.raycastTarget = false;
-                    fillImg.type = Image.Type.Filled;
-                    fillImg.fillMethod = Image.FillMethod.Horizontal;
-                    fillImg.fillOrigin = (int)Image.OriginHorizontal.Left;
-                    fillImg.fillAmount = 1f;
                     _cooldownFill = fillImg;
+                    _cooldownFillRect = fillRect;
 
                     _cooldownValue = CreateText(cell, "—", 13, FeTextTone.Body, TextAnchor.MiddleRight,
                         barX + barW + 8f, top, 162f, 24f, "md-cd-text", false);
@@ -488,7 +490,12 @@ namespace DSPMechDawn.Features.MassDriver
             if (_cooldownFill != null)
             {
                 float p = Mathf.Clamp01(model.CooldownProgress);
-                _cooldownFill.fillAmount = p;
+                if (_cooldownFillRect != null)
+                {
+                    _cooldownFillRect.anchorMax = new Vector2(p, 1f);
+                    _cooldownFillRect.offsetMin = Vector2.zero;
+                    _cooldownFillRect.offsetMax = Vector2.zero;
+                }
                 _cooldownFill.color = p >= 0.999f
                     ? new Color(0.28f, 0.82f, 0.48f, 0.92f)
                     : new Color(0.29f, 0.72f, 0.96f, 0.92f);

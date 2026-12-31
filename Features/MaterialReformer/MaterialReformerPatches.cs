@@ -371,6 +371,73 @@ namespace DSPMechDawn.Features.MaterialReformer
         /// 老存档里 careNeeds 是按原版规则存下来的（目标 2705 时可能为 true），
         /// 读档后不会重新调 SetInserterInsertTarget，所以这里扫一遍注入器自己修。
         /// </summary>
+        /// <summary>
+        /// 旧存档迁移：旧版把 1982 配置为 `Level=0`，可能出现 `unlocked=true, curLevel=0` 或
+        /// `curLevel=0` 导致速度永久卡在 0 级。读档后把科技状态修成新口径（Level=1 起步）。
+        /// 仅修复明确异常的状态；已完成等级按「1 + 已完成等级」换算。
+        /// </summary>
+        [HarmonyPatch]
+        internal static class PatchHistoryImportTechMigration
+        {
+            [HarmonyPatch(typeof(GameHistoryData), "Import")]
+            [HarmonyPostfix]
+            private static void Postfix(GameHistoryData __instance)
+            {
+                try
+                {
+                    if (__instance == null || __instance.techStates == null)
+                    {
+                        return;
+                    }
+                    int techId = MaterialReformerConsts.SpeedTechId;
+                    TechState ts;
+                    if (!__instance.techStates.TryGetValue(techId, out ts))
+                    {
+                        return;
+                    }
+                    TechProto techProto = LDB.techs.Select(techId);
+                    if (techProto == null)
+                    {
+                        return;
+                    }
+                    if (ts.maxLevel >= MaterialReformerConsts.SpeedMaxLevel &&
+                        ts.curLevel >= MaterialReformerConsts.SpeedTechBaseLevel)
+                    {
+                        return;
+                    }
+
+                    int oldLevel = ts.curLevel;
+                    bool oldUnlocked = ts.unlocked;
+                    ts.maxLevel = MaterialReformerConsts.SpeedMaxLevel;
+                    if (ts.unlocked && ts.curLevel == 0)
+                    {
+                        // 旧版已“解锁”但等级为 0：保留 1 级已完成成果，并允许继续研究。
+                        ts.curLevel = 2;
+                        ts.unlocked = false;
+                    }
+                    else if (!ts.unlocked && ts.curLevel < MaterialReformerConsts.SpeedTechBaseLevel)
+                    {
+                        ts.curLevel = MaterialReformerConsts.SpeedTechBaseLevel;
+                    }
+                    ts.hashNeeded = techProto.GetHashNeeded(ts.curLevel);
+                    if (ts.hashUploaded >= ts.hashNeeded)
+                    {
+                        ts.hashUploaded = Math.Max(0L, ts.hashNeeded - 1L);
+                    }
+                    __instance.techStates[techId] = ts;
+                    Plugin.Log.LogInfo(string.Format(
+                        "{0} 旧存档 1982 速度科技已迁移：curLevel {1}→{2}，unlocked {3}→{4}，" +
+                        "maxLevel={5}，hashNeeded={6}，hashUploaded={7}",
+                        MaterialReformerConsts.LogTag, oldLevel, ts.curLevel, oldUnlocked, ts.unlocked,
+                        ts.maxLevel, ts.hashNeeded, ts.hashUploaded));
+                }
+                catch (Exception e)
+                {
+                    Warn("PatchHistoryImportTechMigration", e);
+                }
+            }
+        }
+
         private static void FixupInserterCareNeeds(FactorySystem fs)
         {
             try

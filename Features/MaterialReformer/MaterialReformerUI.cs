@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using HarmonyLib;
 using UnityEngine;
 
@@ -95,36 +96,49 @@ namespace DSPMechDawn.Features.MaterialReformer
             private static string BuildStateText(ReformerState state)
             {
                 string core = state.CoreCount + "/" + MaterialReformerConfig.CoreCapacity;
+                double multiplier = MaterialReformerLogic.GetEffectiveSpeedMultiplier(state);
+                int speedLevel = MaterialReformerLogic.GetSpeedTechLevel();
+                int ratePerMinute = (int)Math.Round(60.0 * multiplier);
+                string speed = UiText.T(
+                    "速度 60→" + ratePerMinute + " 件/分（Lv." + speedLevel + " · " +
+                    multiplier.ToString("0.00", CultureInfo.InvariantCulture) + "×）",
+                    "Speed 60→" + ratePerMinute + "/min (Lv." + speedLevel + " · " +
+                    multiplier.ToString("0.00", CultureInfo.InvariantCulture) + "x)");
+                string speedSuffix = UiText.T("｜", " | ") + speed;
                 switch (state.Status)
                 {
                     case ReformerStatus.Running:
                         return UiText.T(
                             "运行中：映射 " + MaterialReformerMapping.PairCount + " 对｜核心 " + core + "｜" + LastPairText(state),
-                            "Running: " + MaterialReformerMapping.PairCount + " pairs | Core " + core + " | " + LastPairText(state));
+                            "Running: " + MaterialReformerMapping.PairCount + " pairs | Core " + core + " | " + LastPairText(state)) +
+                            speedSuffix;
                     case ReformerStatus.NoCore:
                         return UiText.T(
                             "等待黎明核心：每 " + MaterialReformerConfig.CorePerBatch + " 件转化消耗 1 个｜核心 " + core,
-                            "Waiting for Dawn Core: 1 consumed per " + MaterialReformerConfig.CorePerBatch + " conversions | Core " + core);
+                            "Waiting for Dawn Core: 1 consumed per " + MaterialReformerConfig.CorePerBatch + " conversions | Core " + core) +
+                            speedSuffix;
                     case ReformerStatus.NoSuccessor:
                         return UiText.T(
                             "无可转化目标：该物品在物品表上已是最后一位｜核心 " + core,
-                            "No conversion target: this item is last in the item table | Core " + core);
+                            "No conversion target: this item is last in the item table | Core " + core) +
+                            speedSuffix;
                     case ReformerStatus.OutputFull:
                         return UiText.T(
                             "输出缓冲已满（" + MaterialReformerConfig.OutputCapacity + " 件），等待下游取货｜核心 " + core,
-                            "Output buffer full (" + MaterialReformerConfig.OutputCapacity + "), waiting for downstream pickup | Core " + core);
+                            "Output buffer full (" + MaterialReformerConfig.OutputCapacity + "), waiting for downstream pickup | Core " + core) +
+                            speedSuffix;
                     case ReformerStatus.NoPower:
-                        // 功率与 MaterialReformerConsts.WorkEnergyPerTick 保持一致（每 tick 能量 × 60 / 1e6 = MW）；
-                        // 333333 × 60 / 1e6 = 19.99998，必须四舍五入到 20，不能直接整数相除（会显示 19）。
-                        // 如功耗侧日后提供动态功率辅助方法，只需替换此处的计算表达式。
-                        string powerMW = (MaterialReformerConsts.WorkEnergyPerTick * 60.0 / 1000000.0).ToString("0.##");
+                        // 功率随有效速度倍率线性缩放，未供电时也显示当前实际所需功率。
+                        string powerMW = MaterialReformerConsts.FormatPowerMWNumber(multiplier);
                         return UiText.T(
                             "未供电：需要 " + powerMW + " MW｜核心 " + core,
-                            "No power: needs " + powerMW + " MW | Core " + core);
+                            "No power: needs " + powerMW + " MW | Core " + core) +
+                            speedSuffix;
                     default:
                         return UiText.T(
                             "待机：不设配方，按物品表顺序把物品推进一级｜核心 " + core + LastPairSuffix(state),
-                            "Idle: no recipe; advances items one step in item-table order | Core " + core + LastPairSuffix(state));
+                            "Idle: no recipe; advances items one step in item-table order | Core " + core + LastPairSuffix(state)) +
+                            speedSuffix;
                 }
             }
 

@@ -83,7 +83,33 @@
 - **50 张图标重绘/新增（Seedream 5.5）**：
   - 经 DSH 调用 **`doubao-seedream-5-5-261028`**（Seedream 5.5，未降级，无失败/无自动重试）重绘 48 张旧深棕色 `item_*.png`（含 `item_2713` 与新 3D 模型匹配）并新增 `tech_1995.png`、`tech_1996.png`；其中 `6108`/`6115`/`6173`/`6179`/`6175` 经针对性返工统一流体敞口金属瓶口圆底烧瓶造型。
   - 50/50 通过 `80×80` `Format32bppArgb` 四角 `Alpha=0` 校验；`Resources/icons/` 现共 **151 张 PNG**（`0` 个非 PNG，其余 `101` 张非目标文件哈希未变）。
-- **验证口径（实机验证 PASS）**：Release 编译 **0 Error / 0 Warning**（`1,285,632 B`，SHA256 `4A6633EF41F42DD7B8E2BABBA892A5BCED7AF710EF79FB80F5A371520BA5F373`）；在 `test_ai_v1` 存档静默启动 `DSPGAME.exe` 完成实机校验：`[元素熔炉/模型] 已将前文明自定义 3D 模型应用到 2713（verts=10092, submeshes=3, bounds=(2.55, 4.06, 2.78)）`、`[科技配平]` 驱动引擎/翘曲升级绿糖 12 项并解绑 2 条、`1704`/`1705`/`1995`/`1996`/`2901–2906`/`3404–3407` 实机原型校验全部 PASS、`BAD_WHITE=0 BAD_DRIVE=0 BAD_WARP=0`、`物品 89/89、科技 55/55` 独立自定义 PNG 自检 PASS（`缺图 0 个`，`ITEMS_ICON_CHECK=50/50 BAD=0`）、`DSP-MechDawn` 运行期异常/错误 `0`（唯一 `get_exceptions` 条目为原版 `leaderboard not found!`）。另顺带观察到 `8253 超级抽水机` 配方描述仍为键名 `MechDawn_Recipe_8253_Desc`，留待后续小修。
+- **验证口径（实机验证 PASS）**：Release 编译 **0 Error / 0 Warning**（`1,285,632 B`，SHA256 `4A6633EF41F42DD7B8E2BABBA892A5BCED7AF710EF79FB80F5A371520BA5F373`）；在 `test_ai_v1` 存档静默启动 `DSPGAME.exe` 完成实机校验：`[元素熔炉/模型] 已将前文明自定义 3D 模型应用到 2713（verts=10092, submeshes=3, bounds=(2.55, 4.06, 2.78)）`、`[科技配平]` 驱动引擎/翘曲升级绿糖 12 项并解绑 2 条、`1704`/`1705`/`1995`/`1996`/`2901–2906`/`3404–3407` 实机原型校验全部 PASS、`BAD_WHITE=0 BAD_DRIVE=0 BAD_WARP=0`、`物品 89/89、科技 55/55` 独立自定义 PNG 自检 PASS（`缺图 0 个`，`ITEMS_ICON_CHECK=50/50 BAD=0`）、`DSP-MechDawn` 运行期异常/错误 `0`（唯一 `get_exceptions` 条目为原版 `leaderboard not found!`）。另顺带观察到 `8253 超级抽水机` 配方描述仍为键名 `MechDawn_Recipe_8253_Desc`，已在 2026-12-31 增补 #3 修复。
+
+### 2026-12-31 增补 #3：14 项综合修复、物流再平衡、原版音色遗迹顾问语音与实机验收
+
+- **矩阵命名与图标规范（#1 / #2）**：
+  - 清除全部矩阵、科技、配方与描述文本中的俗称及颜色括注（`蓝糖`/`黄糖`/`橙糖`/`紫糖`/`绿糖`/`白糖` 及英文等价词），非注释糖类俗称命中数为 `0`。
+  - `Resources/icons/item_6011.png` 改为直接基于原版矩阵图标 `c-matrix.png` 进行橙色 HSV 染色（保留原版几何与高光，80×80 RGBA）；删除自定义 `Resources/icons/tech_1989.png`，科技 `1989 化工矩阵` 直接复用原版 `Icons/Tech/1111`。`Resources/icons/` 现共 **150 张 PNG**。
+- **遗迹星球首次降落顾问语音引导（#3，原版中文男声克隆）**：
+  - 提取原版中文男声顾问 FSB5 Vorbis 音频 `tip-5-zh` 作为参考，使用 F5-TTS (`F5TTS_v1_Base`) 在 RTX 4060 本地克隆生成两条引导语音并经 FFmpeg 去削波响度标准化（44.1 kHz 单声道 16-bit PCM WAV）：
+    - `Resources/audio/relic_2713_zh.wav`（`17.66s`，`1,558,044 B`）：首次降落 2713 元素熔炉遗迹星球（第 6 轨）触发 `AdvisorTipProto 1901`；
+    - `Resources/audio/relic_6007_zh.wav`（`17.26s`，`1,522,292 B`）：首次降落 6007 分子装配枢纽遗迹星球（第 5 轨）触发 `AdvisorTipProto 1902`。
+  - 新增 `Features/Relic/RelicVoiceFeature.cs`（零依赖 WAV 解析器、放行 `UIAdvisorTip.RunAdvisorTip`/`PlayAdvisorTip` 对 `1901/1902` 的跳过、`RelicSaveFlags` + `featureKey` 防重复持久化、`GameData.SetForNewGame`/`Import`/`Destroy` 状态复位）；同步更新 `pack.ps1` 与 `pack-r2.ps1` 打包 `Resources/audio/*.wav`。
+- **建筑更名、描述去数值化、堆叠与配方文案（#4 / #5 / #12 / #13）**：
+  - `2716` 超级抽水机更名为 **「流体采集站 / Fluid Extractor」**，重写 COSMO 风格中英描述，`DescFields` 改为本地采集站字段并置 `stationCollectSpeed=0`（消除继承轨道采集器的 `8x` 采集速率显示），`FractAccum` 在 `Import`/`SetForNewGame`/`Destroy` 清零；**补齐缺失的 `MechDawn_Recipe_8253_Desc` 中英文描述**。
+  - 重写 `2715` 引力弹弓、`2714` 无人机采矿基站、`2710` 黎明引擎、`2711` 黎明之光描述，去除数值化内容并对齐原版 COSMO 风格。
+  - 全面排查并去数值化重写全部 `199` 条配方描述，实机校验 `181` 条 MOD 配方中数值/比例描述命中为 `0`、`MechDawn_*` 原始键名泄漏为 `0`。
+  - 堆叠上限调整：`2710 黎明引擎` `1 → 10`，`2711 黎明之光` `1 → 5`。
+- **质量驱动器 / 引力弹弓 / 配送面板 / 黎明引擎迁移 / 物质重组炉（#6 / #9 / #10 / #11 / #14）**：
+  - **#6 质量驱动器 `2706`**：同时支持 **行星物流运输站 (`2103`) 与星际物流运输站 (`2104`)** 作为投送目标（排除采集器、矿机与 `2716`），塔标签区分 `行星物流塔#`/`星际物流塔#`（`PLS#`/`ILS#`）；冷却进度条改用实心 sprite + `anchorMax` 驱动，修复始终满格不动问题；同步更新物品与科技描述。
+  - **#9 引力弹弓 `2715`**：在 `EjectorComponent.InternalUpdate` 后置补丁中，仅当已选定目标行星（`TargetPlanetId > 0`）时清除白色闪烁齿轮（`signType == 5`），未选目标保留提示。
+  - **#10 配送物流界面减速网 `6188`**：`DispenserBridge` 复用普通物品材质并缓存/还原 `UIButton.transitions`，消除高亮发光。
+  - **#11 黎明引擎迁移**：科技 `1965 机械黎明` 迁移至紫糖阶段（`Pre={1942,1977,1305}`、`Items={6001,6002,6003,6011,6004}`、`HashNeeded=288000`、`Pos=(93,-75)`）；配方 `8186` 建材数量保持不变。
+  - **#14 物质重组炉速度科技 `1982`**：修正为原版无限科技口径（`Level=1`、`MaxLevel=10000`、`HashNeeded=0`、`LevelCoef1=14400000`），同步 `assemblerPool[assemblerId].speed`/`speedOverride`，增加 `GameHistoryData.Import` 旧档异常状态迁移并在 UI 显示等级/倍率/动态功率（实机 `TESTMD` 实测 `科技=20级 有效速度倍率=3.00× 运行功耗=60 MW`）。
+- **物流体系再平衡（#7，对标 OrbitalRing，不含提前翘曲器）**：
+  - 新增 `Features/LogisticsRebalance/LogisticsRebalanceFeature.cs`（检测到 `OrbitalRing` 插件时自动跳过）：`2103` 最大运输机 `30` / 仓储 `5000`；`2104` 最大运输机 `30` / 运输船 `10` / 仓储 `15000`；新档与旧档一次性增加初始载量与速度（配送 `+20`、运输机 `+300` / 速度 `+0.5×`、星际运输船 `+1800` / 速度 `+1.0×`）；科技 `3501–3510` 解锁值全部对齐星环并校验数组长度。
+- **构建配置**：更新 `nuget.config` 移除失效的相对离线缓存路径，使用本机默认 `%USERPROFILE%\.nuget\packages` 以支持标准 `dotnet build`。
+- **实机验证（`TESTMD`，PASS）**：Release 构建 **0 Error / 0 Warning**（`1,291,264 B`，SHA256 `D212AF1D7657047B2D2229014E1C4BE75649FD0560FD70F1BFC872C14B3539FC`）；经 `DSP-runtime-debug` 后台静默启动加载 `TESTMD` 核验：`exceptions tracked=0 total=0`、`[RelicVoice]` 注册 `1901(17.66s)/1902(17.26s)` 音频与样本成功、`[LogisticsRebalance]` 更新 `2103/2104` 及 `3501–3510`（跳过 `0`）、`[DSPCore/Injector]` 图标自检 PASS（`物品 89/89、科技 54/54`）、`SUGAR_SLANG_ITEMS=0 SUGAR_SLANG_TECHS=0`、`MOD_RECIPES_TOTAL=181 NUMERIC_RATIO_HITS=0 RAW_RECIPE_KEYS_COUNT=0`、`Recipe 8253` 中文描述正常、`2716` `isCollectStation=False`、`2710` `stack=10`、`2711` `stack=5`、`1965` 与 `1982` 参数准确、关键 Harmony 补丁全部在位。
 
 ### 2026-12-29 实机修复与验收增补
 
@@ -96,7 +122,7 @@
 
 | 口径 | 数量 |
 |---|---:|
-| MOD 物品 | **89 = 81 材料 + 8 建筑**（含 `2716 超级抽水机`） |
+| MOD 物品 | **89 = 81 材料 + 8 建筑**（含 `2716 流体采集站`） |
 | `NewRecipes` | **181 = 177 活跃 + 4 退役** |
 | 活跃配方 | **334 = 156 原版 + 177 MOD + 1 枢纽（配方 ID 163，即「163 枢纽」）** |
 | 停用/退役配方 | **10 = 6 原版（29/32/35/69/100/112）+ 4 MOD（8002/8035/8037/8042）** |
@@ -105,16 +131,17 @@
 | 过滤器建筑条目 | **72 = 63 原版 + 8 MOD + 6007** |
 | 材料 | **81 种** |
 | 全量物品 | **153 = 63 原版建筑 + 8 MOD 建筑 + 6007 + 81 材料** |
-| 自定义图标 | **151 张**（`80×80` 透明底 PNG，含 `tech_1995/1996` 及 Seedream 5.5 重绘的 48 张物品/建筑图标） |
+| 自定义图标 | **150 张**（`80×80` 透明底 PNG，`item_6011.png` 为原版矩阵直染，移除 `tech_1989.png` 改用原版 `Icons/Tech/1111`） |
+| 遗迹引导语音 | **2 条**（`Resources/audio/relic_2713_zh.wav`、`relic_6007_zh.wav`，原版中文男声克隆 WAV） |
 
 > 说明：`334 活跃配方` 中的「163 枢纽」是**配方 ID 163 这 1 条**（DSP-MolecularHub），不是 163 条；等价算式为 `156 + 177 + 1 = 334`。同理，`165 科技 = 109 原版 + 55 MOD + 1993` 中的 `1993` 是**科技 ID**（DSP-MolecularHub 的 1 项），不是 1993 条科技；等价算式为 `109 + 55 + 1 = 165`。
 
 ### 产物
 
-- 最终 DLL 元数据（0.17.0 / 2026-12-30 增补 #2 构建）：
+- 最终 DLL 元数据（0.17.0 / 2026-12-31 增补 #3 构建）：
 
 ```text
-DSP-MechDawn.dll | 字节大小=1,285,632 | FileVersion=0.17.0.0 | SHA256=4A6633EF41F42DD7B8E2BABBA892A5BCED7AF710EF79FB80F5A371520BA5F373
+DSP-MechDawn.dll | 字节大小=1,291,264 | FileVersion=0.17.0.0 | SHA256=D212AF1D7657047B2D2229014E1C4BE75649FD0560FD70F1BFC872C14B3539FC
 ```
 
 - 发布包哈希以最终打包结果为准。

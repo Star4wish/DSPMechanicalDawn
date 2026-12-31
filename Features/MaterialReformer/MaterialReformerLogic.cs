@@ -100,7 +100,11 @@ namespace DSPMechDawn.Features.MaterialReformer
 
         // ────────────────────────〔0.5.0 #12〕速度：无限科技 + 增产剂 ────────────────────────
 
-        /// <summary>读取「物质重组速度」科技等级（0 = 未研究；异常时按 0 处理）。</summary>
+        /// <summary>
+        /// 读取「物质重组速度」的**已完成等级**（0 = 尚未完成任何一级；异常时按 0 处理）。
+        /// 科技数据从 1 级起步：完成研究时 `unlocked=true` 且 `curLevel==maxLevel`，返回 maxLevel；
+        /// 研究中的 `curLevel=2` 代表已完成 1 级，返回 curLevel-1。
+        /// </summary>
         internal static int GetSpeedTechLevel()
         {
             try
@@ -110,12 +114,16 @@ namespace DSPMechDawn.Features.MaterialReformer
                     return 0;
                 }
                 TechState ts = GameMain.history.TechState(MaterialReformerConsts.SpeedTechId);
-                int level = ts.curLevel;
-                if (level < 0)
+                int completed = ts.unlocked
+                    ? ts.maxLevel
+                    : Math.Max(0, ts.curLevel - MaterialReformerConsts.SpeedTechBaseLevel);
+                if (completed < 0)
                 {
                     return 0;
                 }
-                return level > MaterialReformerConsts.SpeedMaxLevel ? MaterialReformerConsts.SpeedMaxLevel : level;
+                return completed > MaterialReformerConsts.SpeedMaxLevel
+                    ? MaterialReformerConsts.SpeedMaxLevel
+                    : completed;
             }
             catch
             {
@@ -123,15 +131,10 @@ namespace DSPMechDawn.Features.MaterialReformer
             }
         }
 
-        /// <summary>科技带来的速度倍率：1 + 10% × 科技等级（加算，初始 0 级 = 1.00×）。</summary>
+        /// <summary>科技带来的速度倍率：1 + 10% × 已完成等级（加算，初始 0 级 = 1.00×）。</summary>
         internal static double GetTechSpeedMultiplier()
         {
-            int extraLevels = GetSpeedTechLevel() - MaterialReformerConsts.SpeedTechBaseLevel;
-            if (extraLevels < 0)
-            {
-                extraLevels = 0;
-            }
-            return 1.0 + MaterialReformerConsts.SpeedPerTechLevel * extraLevels;
+            return 1.0 + MaterialReformerConsts.SpeedPerTechLevel * GetSpeedTechLevel();
         }
 
         /// <summary>增产剂带来的速度加成（`Cargo.accTableMilli`，与原版加速档位一致）。</summary>
@@ -346,6 +349,15 @@ namespace DSPMechDawn.Features.MaterialReformer
         private static void TickOne(PlanetFactory factory, FactorySystem fs, int assemblerId, int entityId, long time)
         {
             ReformerState state = MaterialReformerStateStore.GetOrCreate(fs, entityId);
+
+            // 同步装配器速度字段：原版窗口/逻辑有时直接读 speed；10000 对应 1.00× 基础速度。
+            int speed = (int)Math.Round(10000.0 * GetEffectiveSpeedMultiplier(state));
+            if (speed < 10000)
+            {
+                speed = 10000;
+            }
+            fs.assemblerPool[assemblerId].speed = speed;
+            fs.assemblerPool[assemblerId].speedOverride = speed;
 
             // 兜底：万一有配方被设进来（老存档/其他 MOD），立刻清掉，否则引擎会按配方跑生产。
             if (fs.assemblerPool[assemblerId].recipeId != 0)

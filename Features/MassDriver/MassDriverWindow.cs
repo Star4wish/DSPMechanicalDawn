@@ -1174,12 +1174,21 @@ namespace DSPMechDawn.Features.MassDriver
             for (int i = 1; i < gt.stationCursor && i < gt.stationPool.Length; i++)
             {
                 StationComponent s = gt.stationPool[i];
-                if (s == null || s.id != i || !s.isStellar || s.isCollector)
+                if (s == null || s.id != i || s.isCollector || s.isVeinCollector)
                 {
                     continue;
                 }
                 PlanetData p = PlanetById(s.planetId);
-                if (p != null && p.star != null && p.star.id == star.id)
+                if (p == null)
+                {
+                    continue;
+                }
+                if (p.factory != null && s.entityId > 0 && s.entityId < p.factory.entityCursor
+                    && p.factory.entityPool[s.entityId].protoId == 2716)
+                {
+                    continue;
+                }
+                if (p.star != null && p.star.id == star.id)
                 {
                     return true;
                 }
@@ -1225,15 +1234,23 @@ namespace DSPMechDawn.Features.MassDriver
             for (int i = 1; i < gt.stationCursor && i < gt.stationPool.Length; i++)
             {
                 StationComponent s = gt.stationPool[i];
-                if (s != null && s.id == i && s.isStellar && !s.isCollector && s.planetId == planetId)
+                if (s == null || s.id != i || s.isCollector || s.isVeinCollector || s.planetId != planetId)
                 {
-                    list.Add(s);
+                    continue;
                 }
+                PlanetData p = PlanetById(s.planetId);
+                if (p != null && p.factory != null && s.entityId > 0 && s.entityId < p.factory.entityCursor
+                    && p.factory.entityPool[s.entityId].protoId == 2716)
+                {
+                    continue;
+                }
+                // 行星物流站(2103)与星际物流站(2104)均可作为质量驱动器的投送目标。
+                list.Add(s);
             }
             return list;
         }
 
-        /// <summary>物流塔显示名：带 [行星]/[星际] 类型前缀；原版改名走 <see cref="PlanetFactory.ReadExtraInfoOnEntity"/>；空则编号。</summary>
+        /// <summary>物流塔显示名：明确区分行星物流塔/PLS 与星际物流塔/ILS；原版改名走 <see cref="PlanetFactory.ReadExtraInfoOnEntity"/>。</summary>
         internal static string StationLabel(int stationId, int planetId)
         {
             try
@@ -1242,8 +1259,8 @@ namespace DSPMechDawn.Features.MassDriver
                 if (s != null)
                 {
                     string prefix = s.isStellar
-                        ? UiText.T("[星际] ", "[ILS] ")
-                        : UiText.T("[行星] ", "[PLS] ");
+                        ? UiText.T("星际物流塔# ", "ILS# ")
+                        : UiText.T("行星物流塔# ", "PLS# ");
                     PlanetData p = PlanetById(s.planetId);
                     string custom = null;
                     if (p != null && p.factory != null)
@@ -1254,7 +1271,7 @@ namespace DSPMechDawn.Features.MassDriver
                     {
                         return prefix + custom;
                     }
-                    return prefix + UiText.T("物流塔# ", "Station # ") + stationId;
+                    return prefix + stationId;
                 }
             }
             catch

@@ -7,9 +7,9 @@ namespace DSPMechDawn.Features.MaterialReformer
     /// 〔0.5.0〕数据后置应用器（放在 Features/MaterialReformer 内是为了不修改 Core/Injector）：
     ///
     /// 1. `#12` 无限科技「物质重组速度」(`1982`) 的引擎侧字段：
-    ///    - `MaxLevel=10000`（无限档）、`Level=0`、`LevelCoef1=14400000`、`LevelCoef2=0`、
-    ///      `HashNeeded=-43200000`（与原版 `3904 研究速度` 无限档完全一致；
-    ///      因 `GetHashNeeded(level)=HashNeeded+level*LevelCoef1`，Level 必须=4 才不会出现负成本）；
+    ///    - `MaxLevel=10000`（无限档）、`Level=1`、`LevelCoef1=14400000`、`LevelCoef2=0`、
+    ///      `HashNeeded=0`（`GetHashNeeded(level)=HashNeeded+level*LevelCoef1`，从 1 级开始，
+    ///      首级 14.4M、每级 +14.4M；Level 必须 ≥1，原版升级通知才会从 curLevel=1 正常触发）；
     ///    - `Published=true` / `IsHiddenTech=false` / `IsObsolete=false` / `IsLabTech=true`；
     ///      科技树按 `MaxLevel>0` 显示为可升级无限科技。
     ///    - 数据里的 `Pre={1963}`（物质重组炉解锁科技）、`Items={6006 宇宙矩阵}`、`ItemPoints={2}` 由 Injector 注册时已写入。
@@ -54,10 +54,10 @@ namespace DSPMechDawn.Features.MaterialReformer
                 return;
             }
             tech.MaxLevel = MaterialReformerConsts.SpeedMaxLevel;
-            tech.Level = 0;
+            tech.Level = 1;
             tech.LevelCoef1 = 14400000;
             tech.LevelCoef2 = 0;
-            tech.HashNeeded = 14400000L;
+            tech.HashNeeded = 0L;
             tech.Published = true;
             tech.IsHiddenTech = false;
             tech.IsObsolete = false;

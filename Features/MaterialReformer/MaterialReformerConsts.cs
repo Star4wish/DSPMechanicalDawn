@@ -53,10 +53,11 @@ namespace DSPMechDawn.Features.MaterialReformer
         internal const int SpeedMaxLevel = 10000;
 
         /// <summary>
-        /// 速度加成的基准等级：本科技从 **0 级**开始（初始倍率 1.00×），加成 = curLevel × 10%（加算）。
-        /// 成本曲线用 `HashNeeded=14400000 + LevelCoef1=14400000` 复刻原版 3904 的首级 14.4M、每级 +14.4M。
+        /// 速度科技的基准等级：科技数据 `Level=1`、`HashNeeded=0`，首级需要 14.4M 哈希，
+        /// 之后每级 +14.4M。`curLevel=1` 表示已完成 0 级速度加成（1.00×），
+        /// `curLevel=2` 表示已完成 1 级（1.10×），依此类推。加成按已完成等级加算。
         /// </summary>
-        internal const int SpeedTechBaseLevel = 0;
+        internal const int SpeedTechBaseLevel = 1;
 
         /// <summary>增产剂等级上限（`Cargo.accTableMilli` 长度 11，索引 0–10）。</summary>
         internal const int ProliferatorMaxLevel = 10;

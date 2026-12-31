@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using DSPMechDawn.Features.Worldgen;
 using HarmonyLib;
@@ -8,7 +9,7 @@ using UnityEngine;
 namespace DSPMechDawn.Features.SuperPump
 {
     /// <summary>
-    /// 〔#9〕2716 超级抽水机（形态 1：海上物流一体，克隆 2105 轨道采集器独立模型 710，紫糖 1994 解锁）：
+    /// 〔#9〕2716 流体采集站（形态 1：海上物流一体，克隆 2105 轨道采集器独立模型 710，紫糖 1994 解锁）：
     ///   - 可部署在任意液态海洋（水/硫酸/原油/卤水/石脑油/苯）；
     ///   - 基础抽液速率 = 30× 普通抽水机（1500/min = 25/s），受采矿速度科技加成；
     ///   - 功耗 = 30× 普通抽水机（约 9 MW 工作 / 360 kW 待机）；
@@ -46,11 +47,35 @@ namespace DSPMechDawn.Features.SuperPump
                             BindingFlags.Static | BindingFlags.NonPublic)));
                     Plugin.Log.LogInfo(Tag + " 补丁已装：GameLogic.LogicFrame Postfix（30× 高速抽液 + 行星物流自动供应）。");
                 }
+
+                MethodInfo lifecyclePostfix = typeof(SuperPumpFeature).GetMethod(
+                    nameof(GameLifecyclePostfix), BindingFlags.Static | BindingFlags.NonPublic);
+                PatchLifecycle(harmony, "Import", new[] { typeof(BinaryReader) }, lifecyclePostfix);
+                PatchLifecycle(harmony, "SetForNewGame", Type.EmptyTypes, lifecyclePostfix);
+                PatchLifecycle(harmony, "Destroy", Type.EmptyTypes, lifecyclePostfix);
             }
             catch (Exception ex)
             {
                 Plugin.Log.LogError(Tag + " 安装补丁失败（已隔离）：" + ex);
             }
+        }
+
+        private static void PatchLifecycle(Harmony harmony, string methodName, Type[] args, MethodInfo postfix)
+        {
+            MethodInfo target = AccessTools.Method(typeof(GameData), methodName, args);
+            if (target == null)
+            {
+                Plugin.Log.LogWarning(Tag + " 找不到 GameData." + methodName + "，分数累加器清理补丁未安装。");
+                return;
+            }
+            harmony.Patch(target, postfix: new HarmonyMethod(postfix));
+            Plugin.Log.LogInfo(Tag + " 补丁已装：GameData." + methodName + " Postfix（清理跨存档分数累加器）。");
+        }
+
+        /// <summary>读档、新游戏与销毁时清空分数累加器，避免跨存档残留。</summary>
+        private static void GameLifecyclePostfix()
+        {
+            FractAccum.Clear();
         }
 
         internal static void OnLoadingFinished()
@@ -70,7 +95,7 @@ namespace DSPMechDawn.Features.SuperPump
                 ItemProto item = LDB.items != null ? LDB.items.Select(ItemId) : null;
                 if (item == null || item.prefabDesc == null)
                 {
-                    Plugin.Log.LogWarning(Tag + " 找不到 2716 超级抽水机原型，跳过 PrefabDesc 配置。");
+                    Plugin.Log.LogWarning(Tag + " 找不到 2716 流体采集站原型，跳过 PrefabDesc 配置。");
                     return;
                 }
                 ItemProto pump = LDB.items.Select(WaterPumpItemId);
@@ -103,7 +128,9 @@ namespace DSPMechDawn.Features.SuperPump
                     d.isStellarStation = false;
                     d.isCollectStation = false;
                     d.isVeinCollector = false;
-                    d.minerType = EMinerType.None;
+                    d.minerType = EMinerType.Water;
+                    d.minerPeriod = 24000;
+                    d.stationCollectSpeed = 0;
                     d.isPowerConsumer = true;
                     d.isPowerGen = false;
                     d.isPowerNode = false;
@@ -128,6 +155,18 @@ namespace DSPMechDawn.Features.SuperPump
                 };
 
                 mutate(item.prefabDesc);
+                item.DescFields = new int[]
+                {
+                    53, // 最大耐久度
+                    18, // 开采对象（水源）
+                    19, // 开采速度（1500/min）
+                    11, // 工作功率
+                    12, // 待机功率
+                    24, // 仓储物品种类
+                    10, // 蓄电量
+                    1,  // 制造于
+                    40  // 增产效果
+                };
                 ModelProto model = LDB.models != null ? LDB.models.Select(item.ModelIndex) : null;
                 if (model != null && model.prefabDesc != null && !ReferenceEquals(model.prefabDesc, item.prefabDesc))
                 {
@@ -149,7 +188,7 @@ namespace DSPMechDawn.Features.SuperPump
             }
             catch (Exception ex)
             {
-                Plugin.Log.LogError(Tag + " 配置 2716 PrefabDesc 失败：" + ex);
+                Plugin.Log.LogError(Tag + " 配置 2716 流体采集站 PrefabDesc 失败：" + ex);
             }
         }
 

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using HarmonyLib;
 
 namespace DSPMechDawn.Features.ElementFurnace
@@ -102,7 +102,7 @@ namespace DSPMechDawn.Features.ElementFurnace
         ///   第 1 页因此由原版按 `filter == proto.Type` 原生填充全部已解锁 Smelt 配方（§10.4 冶炼层），
         ///   页②的 14 条专属由统一的 `RecipePicker` 页签接管（0.5.0 起：2713 单页签「熔炼」= Type1+20，旧两页补位已停用）。
         /// - 其它 filter（普通电弧熔炉 = Smelt、装配器 = Assemble）→ 清状态，本层完全不介入。
-        /// 这是「遗迹在白糖之前能开工」的可 grep 证据行。
+        /// 这是「遗迹在宇宙矩阵之前能开工」的可 grep 证据行。
         /// </summary>
         [HarmonyPatch(typeof(UIRecipePicker), "Popup",
             new Type[] { typeof(UnityEngine.Vector2), typeof(Action<RecipeProto>), typeof(ERecipeType) })]
@@ -183,7 +183,7 @@ namespace DSPMechDawn.Features.ElementFurnace
                             Plugin.Log.LogInfo(string.Format(
                                 "[元素熔炉] Smelt 层放行验证：2713 entity={0} 装上了普通冶炼配方 {1}「{2}」" +
                                 "（原版 SetRecipe/InsertInto/UpdateNeeds 均不校验配方类型 ⇒ 数据层可直接跑，" +
-                                "不需要 UI 补丁；这才是遗迹在白糖之前能开工的硬保证）。",
+                                "不需要 UI 补丁；这才是遗迹在宇宙矩阵之前能开工的硬保证）。",
                                 __instance.entityId, recpId, proto.name));
                         }
                     }

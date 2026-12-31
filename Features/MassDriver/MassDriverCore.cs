@@ -1704,9 +1704,9 @@ namespace DSPMechDawn.Features.MassDriver
                     reason = "选中的物流塔不存在（可能已被拆除）";
                     return null;
                 }
-                if (chosen.isCollector)
+                if (chosen.isCollector || chosen.isVeinCollector)
                 {
-                    reason = "选中的是轨道采集器，不能接收货物";
+                    reason = "选中的是采集类设施，不能接收货物";
                     return null;
                 }
                 PlanetData tp = GameMain.data.galaxy.PlanetById(chosen.planetId);
@@ -2154,10 +2154,24 @@ namespace DSPMechDawn.Features.MassDriver
             return localDir.sqrMagnitude > 1e-6f;
         }
 
+        /// <summary>2716 流体采集站复用物流站组件，但不是可接收交付的物流塔。</summary>
+        private static bool IsFluidExtractorStation(StationComponent station)
+        {
+            if (station == null || station.entityId <= 0 || station.planetId <= 0
+                || GameMain.data == null || GameMain.data.galaxy == null)
+            {
+                return false;
+            }
+            PlanetData p = GameMain.data.galaxy.PlanetById(station.planetId);
+            return p != null && p.factory != null && p.factory.entityPool != null
+                && station.entityId < p.factory.entityCursor
+                && p.factory.entityPool[station.entityId].protoId == 2716;
+        }
+
         /// <summary>
-        /// 找同星系（同 star.index）的星际物流塔，要求有 itemId 的槽位且余量 >= count；取最近的一颗。
-        /// requireNet=true 时还要求该塔有减速网槽位且 count >= 1（网模式）。
-        /// 跳过轨道采集器（isCollector，它们不接收玩家交付）。
+        /// 找同星系（同 star.index）的物流站（行星物流站 2103 或星际物流站 2104），要求有 itemId 的槽位
+        /// 且余量 >= count；取最近的一颗。requireNet=true 时还要求该塔有减速网槽位且 count >= 1（网模式）。
+        /// 跳过轨道采集器、矿脉采集器与 2716 流体采集站（它们不接收玩家交付）。
         /// </summary>
         private static StationComponent FindTargetStation(PlanetFactory factory, DriverState st, int itemId, int count, bool requireNet)
         {
@@ -2178,7 +2192,8 @@ namespace DSPMechDawn.Features.MassDriver
             if (st != null && st.TargetStationId > 0 && st.TargetStationId < gt.stationCursor)
             {
                 StationComponent chosen = gt.stationPool[st.TargetStationId];
-                if (chosen != null && chosen.id == st.TargetStationId && !chosen.isCollector
+                if (chosen != null && chosen.id == st.TargetStationId && !chosen.isCollector && !chosen.isVeinCollector
+                    && !IsFluidExtractorStation(chosen)
                     && SlotCanAccept(chosen, itemId, count)
                     && (!requireNet || SlotHasAtLeast(chosen, MassDriverConsts.BrakeNetItemId, MassDriverConsts.BrakeNetPerShot)))
                 {
@@ -2198,7 +2213,7 @@ namespace DSPMechDawn.Features.MassDriver
             for (int i = 1; i < gt.stationCursor; i++)
             {
                 StationComponent station = gt.stationPool[i];
-                if (station == null || station.isCollector)
+                if (station == null || station.isCollector || station.isVeinCollector || IsFluidExtractorStation(station))
                 {
                     continue;
                 }
