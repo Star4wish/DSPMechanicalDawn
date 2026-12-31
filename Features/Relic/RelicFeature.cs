@@ -297,6 +297,10 @@ namespace DSPMechDawn.Features.Relic
                 return;
             }
 
+            // ① v0.7.1：旧档错误模型自愈（6007 曾被写成雕像模型 666，运行时正确模型应为 ItemProto.ModelIndex=1451）。
+            //    唯一一座且 modelIndex 与物品不一致 → 安全删除并清标志位，走下面正常注入重建。
+            TryRepairWrongRelicModel(planet, template, flagKey);
+
             // ② v0.3.4：旧档遗迹北迁（0.3.3 及更早把遗迹刷在出生点附近；新口径要落在北极点）。
             //    条件：同 ID 实体存在、纬度 < 80°、且该星球上只有 1 座（多座无法安全判定哪座是遗迹）。
             //    处理：删旧实体（不返还物品）→ 清标志位 → 落到下面按极点重新注入。
@@ -529,6 +533,84 @@ namespace DSPMechDawn.Features.Relic
                 Plugin.Log.LogWarning("[Relic] 扫描已有实体失败（按「不存在」处理）：" + ex.Message);
             }
             return false;
+        }
+
+        /// <summary>
+        /// v0.7.1 旧档错误模型自愈：6007 分子装配枢纽曾以雕像模型 666 注入，运行时正确 ModelIndex 为 1451。
+        /// 唯一一座且 modelIndex 与 ItemProto.ModelIndex 不一致时：安全删除实体、清标志位、返回 false，
+        /// 由后续正常注入流程立即按正确模型重建（不返还物品，不重复注入）。
+        /// </summary>
+        private static bool TryRepairWrongRelicModel(PlanetData planet, RuinTemplate template, string flagKey)
+        {
+            try
+            {
+                ItemProto proto = LDB.items.Select(template.ProtoId);
+                if (proto == null || proto.ModelIndex <= 0)
+                {
+                    return false;
+                }
+                PlanetFactory factory = planet.factory;
+                if (factory == null || factory.entityPool == null)
+                {
+                    return false;
+                }
+
+                int count = 0;
+                int firstEid = 0;
+                int firstModelIndex = 0;
+                int n = Math.Min(factory.entityCursor, factory.entityPool.Length);
+                for (int i = 1; i < n; i++)
+                {
+                    EntityData e = factory.entityPool[i];
+                    if (e.id == 0 || e.protoId != (short)template.ProtoId)
+                    {
+                        continue;
+                    }
+                    count++;
+                    if (firstEid == 0)
+                    {
+                        firstEid = e.id;
+                        firstModelIndex = e.modelIndex;
+                    }
+                }
+
+                // 只有唯一一座且模型索引确实错误时才自愈；多座无法区分遗迹与玩家自建，保持不动。
+                if (count != 1 || firstModelIndex == proto.ModelIndex)
+                {
+                    return false;
+                }
+
+                bool wasFactoryLoaded = planet.factoryLoaded;
+                try
+                {
+                    planet.factoryLoaded = false;
+                    try
+                    {
+                        factory.RemoveEntityWithComponents(firstEid, false);
+                    }
+                    finally
+                    {
+                        planet.factoryLoaded = wasFactoryLoaded;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning(string.Format(
+                        "[Relic] 错误模型自愈删除 entityId={0} 失败（保持原位，不重复注入）：{1}", firstEid, ex.Message));
+                    return false;
+                }
+
+                RelicSaveFlags.Remove(flagKey);
+                Plugin.Log.LogInfo(string.Format(
+                    "[Relic] 错误模型自愈：{0} 于星球 {1} 的实体 entityId={2} 使用模型 {3}（应为 {4}），已删除并清标志位，稍后按正确模型重建。",
+                    template.Label, planet.displayName, firstEid, firstModelIndex, proto.ModelIndex));
+                return false;
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[Relic] 错误模型自愈检查异常（按「不需修复」处理）：" + ex.Message);
+                return false;
+            }
         }
 
         /// <summary>

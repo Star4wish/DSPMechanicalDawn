@@ -372,13 +372,16 @@ namespace DSPMechDawn.Features.MaterialReformer
         /// 读档后不会重新调 SetInserterInsertTarget，所以这里扫一遍注入器自己修。
         /// </summary>
         /// <summary>
-        /// 旧存档迁移：旧版把 1982 配置为 `Level=0`，可能出现 `unlocked=true, curLevel=0` 或
-        /// `curLevel=0` 导致速度永久卡在 0 级。读档后把科技状态修成新口径（Level=1 起步）。
-        /// 仅修复明确异常的状态；已完成等级按「1 + 已完成等级」换算。
+        /// 旧存档迁移：速度科技从 1982 迁到 3994（升级页 3993 旁），按新口径（Level=1 起步）无损保留已完成等级。
+        /// 同时兜底修正 3994 的异常状态（maxLevel/curLevel/hashNeeded）。
+        /// 预览扫描（list_saves）导入存档时静默迁移，避免刷屏。
         /// </summary>
         [HarmonyPatch]
         internal static class PatchHistoryImportTechMigration
         {
+            private static readonly MethodInfo s_setCurrentTech =
+                AccessTools.PropertySetter(typeof(GameHistoryData), "currentTech");
+
             [HarmonyPatch(typeof(GameHistoryData), "Import")]
             [HarmonyPostfix]
             private static void Postfix(GameHistoryData __instance)
@@ -389,14 +392,92 @@ namespace DSPMechDawn.Features.MaterialReformer
                     {
                         return;
                     }
-                    int techId = MaterialReformerConsts.SpeedTechId;
-                    TechState ts;
-                    if (!__instance.techStates.TryGetValue(techId, out ts))
+                    int newId = MaterialReformerConsts.SpeedTechId;
+                    int legacyId = MaterialReformerConsts.LegacySpeedTechId;
+                    TechProto techProto = LDB.techs.Select(newId);
+                    if (techProto == null)
                     {
                         return;
                     }
-                    TechProto techProto = LDB.techs.Select(techId);
-                    if (techProto == null)
+                    bool quiet = !GameMain.isRunning || DSPGame.IsMenuDemo;
+
+                    TechState legacy;
+                    bool hasLegacy = __instance.techStates.TryGetValue(legacyId, out legacy);
+                    TechState ts;
+                    bool hasNew = __instance.techStates.TryGetValue(newId, out ts);
+
+                    if (hasLegacy)
+                    {
+                        int oldLegacyLevel = legacy.curLevel;
+                        bool oldLegacyUnlocked = legacy.unlocked;
+                        if (!hasNew)
+                        {
+                            ts = default(TechState);
+                        }
+                        if (legacy.unlocked && legacy.curLevel == 0)
+                        {
+                            // 旧版已“解锁”但等级为 0：计 1 个已完成等级，并允许继续研究。
+                            ts.curLevel = Math.Max(ts.curLevel, 2);
+                            ts.unlocked = false;
+                        }
+                        else
+                        {
+                            ts.curLevel = Math.Max(ts.curLevel, legacy.curLevel);
+                        }
+                        if (legacy.hashUploaded > ts.hashUploaded)
+                        {
+                            ts.hashUploaded = legacy.hashUploaded;
+                        }
+                        ts.maxLevel = MaterialReformerConsts.SpeedMaxLevel;
+                        if (ts.curLevel < MaterialReformerConsts.SpeedTechBaseLevel)
+                        {
+                            ts.curLevel = MaterialReformerConsts.SpeedTechBaseLevel;
+                        }
+                        ts.hashNeeded = techProto.GetHashNeeded(ts.curLevel);
+                        if (ts.hashUploaded >= ts.hashNeeded)
+                        {
+                            ts.hashUploaded = Math.Max(0L, ts.hashNeeded - 1L);
+                        }
+                        __instance.techStates[newId] = ts;
+                        __instance.techStates.Remove(legacyId);
+
+                        int[] queue = __instance.techQueue;
+                        if (queue != null)
+                        {
+                            for (int i = 0; i < queue.Length; i++)
+                            {
+                                if (queue[i] == legacyId)
+                                {
+                                    queue[i] = newId;
+                                }
+                            }
+                        }
+                        if (__instance.currentTech == legacyId)
+                        {
+                            try
+                            {
+                                if (s_setCurrentTech != null)
+                                {
+                                    s_setCurrentTech.Invoke(__instance, new object[] { newId });
+                                }
+                            }
+                            catch (Exception setEx)
+                            {
+                                Warn("PatchHistoryImportTechMigration (currentTech)", setEx);
+                            }
+                        }
+                        if (!quiet)
+                        {
+                            Plugin.Log.LogInfo(string.Format(
+                                "{0} 旧存档 1982 速度科技已迁移到 3994：curLevel {1}→{2}，unlocked {3}→{4}，" +
+                                "maxLevel={5}，hashNeeded={6}，hashUploaded={7}",
+                                MaterialReformerConsts.LogTag, oldLegacyLevel, ts.curLevel, oldLegacyUnlocked, ts.unlocked,
+                                ts.maxLevel, ts.hashNeeded, ts.hashUploaded));
+                        }
+                        return;
+                    }
+
+                    if (!hasNew)
                     {
                         return;
                     }
@@ -411,7 +492,6 @@ namespace DSPMechDawn.Features.MaterialReformer
                     ts.maxLevel = MaterialReformerConsts.SpeedMaxLevel;
                     if (ts.unlocked && ts.curLevel == 0)
                     {
-                        // 旧版已“解锁”但等级为 0：保留 1 级已完成成果，并允许继续研究。
                         ts.curLevel = 2;
                         ts.unlocked = false;
                     }
@@ -424,16 +504,43 @@ namespace DSPMechDawn.Features.MaterialReformer
                     {
                         ts.hashUploaded = Math.Max(0L, ts.hashNeeded - 1L);
                     }
-                    __instance.techStates[techId] = ts;
-                    Plugin.Log.LogInfo(string.Format(
-                        "{0} 旧存档 1982 速度科技已迁移：curLevel {1}→{2}，unlocked {3}→{4}，" +
-                        "maxLevel={5}，hashNeeded={6}，hashUploaded={7}",
-                        MaterialReformerConsts.LogTag, oldLevel, ts.curLevel, oldUnlocked, ts.unlocked,
-                        ts.maxLevel, ts.hashNeeded, ts.hashUploaded));
+                    __instance.techStates[newId] = ts;
+                    if (!quiet)
+                    {
+                        Plugin.Log.LogInfo(string.Format(
+                            "{0} 旧存档 3994 速度科技已修正：curLevel {1}→{2}，unlocked {3}→{4}，" +
+                            "maxLevel={5}，hashNeeded={6}，hashUploaded={7}",
+                            MaterialReformerConsts.LogTag, oldLevel, ts.curLevel, oldUnlocked, ts.unlocked,
+                            ts.maxLevel, ts.hashNeeded, ts.hashUploaded));
+                    }
                 }
                 catch (Exception e)
                 {
                     Warn("PatchHistoryImportTechMigration", e);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 3994 升级页功能描述：覆盖引擎默认解锁文本，显示每级 +10% 转化速度（中英双语）。
+        /// </summary>
+        [HarmonyPatch]
+        internal static class PatchSpeedTechUnlockText
+        {
+            [HarmonyPatch(typeof(TechProto), "UnlockFunctionText")]
+            [HarmonyPostfix]
+            private static void Postfix(TechProto __instance, ref string __result)
+            {
+                try
+                {
+                    if (__instance != null && __instance.ID == MaterialReformerConsts.SpeedTechId)
+                    {
+                        __result = UiText.T("+10% 物质重组炉转化速度", "+10% Material Reformer conversion speed");
+                    }
+                }
+                catch (Exception e)
+                {
+                    Warn("PatchSpeedTechUnlockText", e);
                 }
             }
         }

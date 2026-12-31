@@ -43,7 +43,7 @@ namespace DSPMechDawn.Features.MaterialReformer
                     Tag, MaterialReformerConfig.TicksPerItem, MaterialReformerConfig.CorePerBatch,
                     MaterialReformerConsts.CoreItemId, MaterialReformerConsts.WorkEnergyPerTick * 60.0 / 1000000.0));
                 Plugin.Log.LogInfo(string.Format(
-                    "{0} 功耗规则（v3.0 §2.6，线性）：运行功耗 = 基础 20 MW × 有效速度倍率（1982 科技 {1:0}%/级 × 当前原料增产剂加速）；" +
+                    "{0} 功耗规则（v3.0 §2.6，线性）：运行功耗 = 基础 20 MW × 有效速度倍率（3994 科技 {1:0}%/级 × 当前原料增产剂加速）；" +
                     "每 tick 写入实体 PowerConsumerComponent.workEnergyPerTick（基础 {2} J/tick），prefabDesc 保持基础值；待机保持 {3} J/tick（{4:0.##} MW）不缩放。",
                     Tag, MaterialReformerConsts.SpeedPerTechLevel * 100.0, MaterialReformerConsts.WorkEnergyPerTick,
                     MaterialReformerConsts.IdleEnergyPerTick, MaterialReformerConsts.IdleEnergyPerTick * 60.0 / 1000000.0));
@@ -107,6 +107,22 @@ namespace DSPMechDawn.Features.MaterialReformer
                 {
                     changed |= ApplyToDesc(modelProto.prefabDesc, reason + "/model");
                 }
+                // 〔模型〕仅替换 2705 的独立深克隆 PrefabDesc；若与克隆源 65/2303 共享引用则跳过，
+                // 保证原版 2303 制造台 Mk.I 的模型完全不受影响。
+                if (itemProto.prefabDesc != null
+                    && !IsSharedWithSourcePrefab(itemProto.prefabDesc)
+                    && MaterialReformerModel.ApplyToPrefabDesc(itemProto.prefabDesc))
+                {
+                    changed = true;
+                }
+                if (modelProto != null
+                    && modelProto.prefabDesc != null
+                    && !ReferenceEquals(modelProto.prefabDesc, itemProto.prefabDesc)
+                    && !IsSharedWithSourcePrefab(modelProto.prefabDesc)
+                    && MaterialReformerModel.ApplyToPrefabDesc(modelProto.prefabDesc))
+                {
+                    changed = true;
+                }
                 if (changed || !_prefabConfigured)
                 {
                     _prefabConfigured = true;
@@ -124,6 +140,38 @@ namespace DSPMechDawn.Features.MaterialReformer
                 Plugin.Log.LogError(Tag + " EnsurePrefabConfigured 失败（已隔离）：" + e);
                 return false;
             }
+        }
+
+        /// <summary>
+        /// 2705 的 PrefabDesc 是否与克隆源（模型 65 / 原版物品 2303 制造台 Mk.I）共享同一引用。
+        /// 共享时绝不能写入自定义模型（否则会把原版制造台改掉）。
+        /// </summary>
+        private static bool IsSharedWithSourcePrefab(PrefabDesc desc)
+        {
+            try
+            {
+                if (LDB.items != null)
+                {
+                    ItemProto src = LDB.items.Select(2303);
+                    if (src != null && src.prefabDesc != null && ReferenceEquals(src.prefabDesc, desc))
+                    {
+                        return true;
+                    }
+                }
+                if (LDB.models != null)
+                {
+                    ModelProto model = LDB.models.Select(MaterialReformerModel.SrcModelId);
+                    if (model != null && model.prefabDesc != null && ReferenceEquals(model.prefabDesc, desc))
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch
+            {
+                // 护栏本身失败时按「未被共享」处理（无共享时才会写入模型，失败也不影响原版）。
+            }
+            return false;
         }
 
         private static bool ApplyToDesc(PrefabDesc desc, string reason)

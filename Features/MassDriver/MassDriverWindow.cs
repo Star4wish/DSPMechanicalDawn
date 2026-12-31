@@ -653,8 +653,9 @@ namespace DSPMechDawn.Features.MassDriver
             else if (index - 1 < _stations.Count)
             {
                 StationComponent station = _stations[index - 1];
-                _lastHint = UiText.T("已手选目标物流塔：" + StationLabel(station.id, station.planetId) + " @ " + PlanetName(station.planetId) + "。",
-                    "Target station set manually: " + StationLabel(station.id, station.planetId) + " @ " + PlanetName(station.planetId) + ".");
+                int realPid = MassDriverCore.ResolveStationPlanetId(station, CurrentState() != null ? CurrentState().TargetPlanetId : 0);
+                _lastHint = UiText.T("已手选目标物流塔：" + StationLabel(station.id, realPid) + " @ " + PlanetName(realPid) + "。",
+                    "Target station set manually: " + StationLabel(station.id, realPid) + " @ " + PlanetName(realPid) + ".");
             }
             _lastViewKey = null;
         }
@@ -904,7 +905,8 @@ namespace DSPMechDawn.Features.MassDriver
                 List<string> stationLabels = new List<string>(stations.Count + 1);
                 if (autoTarget != null)
                 {
-                    stationLabels.Add(UiText.T("自动选择 → ", "Auto → ") + StationLabel(autoTarget.id, autoTarget.planetId));
+                    int autoPid = MassDriverCore.ResolveStationPlanetId(autoTarget, st.TargetPlanetId);
+                    stationLabels.Add(UiText.T("自动选择 → ", "Auto → ") + StationLabel(autoTarget.id, autoPid));
                 }
                 else
                 {
@@ -915,8 +917,9 @@ namespace DSPMechDawn.Features.MassDriver
                 int stationIndex = 0;
                 for (int i = 0; i < stations.Count; i++)
                 {
-                    stationLabels.Add(StationLabel(stations[i].id, stations[i].planetId)
-                        + " @" + PlanetName(stations[i].planetId));
+                    int realPid = MassDriverCore.ResolveStationPlanetId(stations[i], st.TargetPlanetId);
+                    stationLabels.Add(StationLabel(stations[i].id, realPid)
+                        + " @" + PlanetName(realPid));
                     if (stations[i].id == st.TargetStationId)
                     {
                         stationIndex = i + 1;
@@ -1023,15 +1026,15 @@ namespace DSPMechDawn.Features.MassDriver
             {
                 return list;
             }
-            List<StationComponent> raw = new List<StationComponent>(16);
-            MassDriverCore.CollectSameStarStations(star, planetId, raw);
+            List<StationRef> raw = new List<StationRef>(16);
+            MassDriverCore.CollectSameStarStationRefs(star, planetId, raw);
             List<KeyValuePair<double, StationComponent>> tmp = new List<KeyValuePair<double, StationComponent>>(raw.Count);
             VectorLF3 o = origin != null ? origin.uPosition : new VectorLF3(0, 0, 0);
             for (int i = 0; i < raw.Count; i++)
             {
-                StationComponent s = raw[i];
-                PlanetData p = PlanetById(s.planetId);
-                if (p == null || p.star == null || p.star.id != star.id || p.id != planetId)
+                StationComponent s = raw[i].Station;
+                PlanetData p = raw[i].Planet;
+                if (s == null || p == null || p.star == null || p.star.id != star.id || p.id != planetId)
                 {
                     continue;
                 }
@@ -1092,10 +1095,11 @@ namespace DSPMechDawn.Features.MassDriver
             {
                 return;
             }
+            int realPid = MassDriverCore.ResolveStationPlanetId(_stations[i], st.TargetPlanetId);
             st.TargetStationId = _stations[i].id;
-            st.TargetPlanetId = _stations[i].planetId;
+            st.TargetPlanetId = realPid;
             Plugin.Log.LogInfo("[MassDriver] 玩家手选目标塔 station=" + _stations[i].id
-                + " planet=" + _stations[i].planetId + "（" + StationLabel(_stations[i].id, _stations[i].planetId) + "）");
+                + " planet=" + realPid + "（" + StationLabel(_stations[i].id, realPid) + "）");
             _lastSignature = null;
         }
 
@@ -1166,34 +1170,13 @@ namespace DSPMechDawn.Features.MassDriver
 
         private static bool HasStationInStar(StarData star)
         {
-            GalacticTransport gt = GameMain.data != null ? GameMain.data.galacticTransport : null;
-            if (gt == null || gt.stationPool == null || star.planets == null)
+            if (star == null)
             {
                 return false;
             }
-            for (int i = 1; i < gt.stationCursor && i < gt.stationPool.Length; i++)
-            {
-                StationComponent s = gt.stationPool[i];
-                if (s == null || s.id != i || s.isCollector || s.isVeinCollector)
-                {
-                    continue;
-                }
-                PlanetData p = PlanetById(s.planetId);
-                if (p == null)
-                {
-                    continue;
-                }
-                if (p.factory != null && s.entityId > 0 && s.entityId < p.factory.entityCursor
-                    && p.factory.entityPool[s.entityId].protoId == 2716)
-                {
-                    continue;
-                }
-                if (p.star != null && p.star.id == star.id)
-                {
-                    return true;
-                }
-            }
-            return false;
+            List<StationRef> refs = new List<StationRef>(8);
+            MassDriverCore.CollectSameStarStationRefs(star, 0, refs);
+            return refs.Count > 0;
         }
 
         private static List<StarData> VisitedStars()
@@ -1222,30 +1205,16 @@ namespace DSPMechDawn.Features.MassDriver
         private static List<StationComponent> StationsOnPlanet(int planetId)
         {
             List<StationComponent> list = new List<StationComponent>(8);
-            if (planetId <= 0 || GameMain.data == null || GameMain.data.galacticTransport == null)
+            PlanetData p = PlanetById(planetId);
+            if (p == null || p.star == null)
             {
                 return list;
             }
-            GalacticTransport gt = GameMain.data.galacticTransport;
-            if (gt.stationPool == null)
+            List<StationRef> refs = new List<StationRef>(16);
+            MassDriverCore.CollectSameStarStationRefs(p.star, planetId, refs);
+            for (int i = 0; i < refs.Count; i++)
             {
-                return list;
-            }
-            for (int i = 1; i < gt.stationCursor && i < gt.stationPool.Length; i++)
-            {
-                StationComponent s = gt.stationPool[i];
-                if (s == null || s.id != i || s.isCollector || s.isVeinCollector || s.planetId != planetId)
-                {
-                    continue;
-                }
-                PlanetData p = PlanetById(s.planetId);
-                if (p != null && p.factory != null && s.entityId > 0 && s.entityId < p.factory.entityCursor
-                    && p.factory.entityPool[s.entityId].protoId == 2716)
-                {
-                    continue;
-                }
-                // 行星物流站(2103)与星际物流站(2104)均可作为质量驱动器的投送目标。
-                list.Add(s);
+                list.Add(refs[i].Station);
             }
             return list;
         }
@@ -1261,7 +1230,8 @@ namespace DSPMechDawn.Features.MassDriver
                     string prefix = s.isStellar
                         ? UiText.T("星际物流塔# ", "ILS# ")
                         : UiText.T("行星物流塔# ", "PLS# ");
-                    PlanetData p = PlanetById(s.planetId);
+                    int realPid = MassDriverCore.ResolveStationPlanetId(s, planetId);
+                    PlanetData p = PlanetById(realPid);
                     string custom = null;
                     if (p != null && p.factory != null)
                     {

@@ -136,12 +136,24 @@
 
 > 说明：`334 活跃配方` 中的「163 枢纽」是**配方 ID 163 这 1 条**（DSP-MolecularHub），不是 163 条；等价算式为 `156 + 177 + 1 = 334`。同理，`165 科技 = 109 原版 + 55 MOD + 1993` 中的 `1993` 是**科技 ID**（DSP-MolecularHub 的 1 项），不是 1993 条科技；等价算式为 `109 + 55 + 1 = 165`。
 
+### 2026-12-31 增补 #4：9 项实机缺陷修复、物质重组炉 3D/UI 重做、交互距离翻倍与速度科技迁移升级页
+
+- **`#1` 元素熔炉 `2713` 放置崩溃修复**：`Features/ElementFurnace/ElementFurnaceModel.cs` 将 `desc.lodDistances` 从长度 1 补齐为长度 4（`{ 300f, 300f, 300f, 300f }`），消除 `ObjectRenderer.Render (IL_00AF)` 的 `IndexOutOfRangeException`。
+- **`#2` 默认与各类建筑交互距离翻倍（×2）**：新增 `Features/InteractionReach/InteractionReachFeature.cs`，Postfix `PlayerAction_Inspect.GetObjectSelectDistance` 乘 `2f`（配置项 `Features/EnableDoubleInteractRange`，默认 `true`）。
+- **`#3` 黎明之光 `2711` 说明高亮**：`Data/GeneratedText.cs` 在 `MechDawn_Item_2711_Desc` 末尾追加 `<color=#FD965E>此建筑提供全球范围电网覆盖。</color>`（中英双语）。
+- **`#4` 物质重组炉 `2705` UI 重设计与实时速率修复**：新增 `Features/MaterialReformer/MaterialReformerPanel.cs`（DSPCore 0.3.0 `UiWindow`），隐藏原版 `UIAssemblerWindow`；三列输入/速率/输出卡片、动态 `60 * mult / min` 速率、动画箭头与周期条、黎明核心槽与 8 点批次进度、增产与功率遥测、可展开分页映射抽屉；修复原生标题 5× Bloom 过曝（改用 `FeUiText.Apply`）、文本 `Truncate` 裁剪与字体缺失 `⚡` 字符。
+- **`#5` 物质重组炉 `2705` 自定义 3D 建模**：新增 `Resources/models/material_reformer.obj`（6,072 三角面 / 18,216 顶点 / 5 子网格）与 `Features/MaterialReformer/MaterialReformerModel.cs`（`lodDistances` 长度 4、与原版 `2303` 共享预制体保护）；`pack.ps1`/`pack-r2.ps1` 同步打包 `Resources/models/*.obj`（保留 UTF-8 BOM）。
+- **`#6` 质量驱动器 `2706` 可选择行星内物流站 `2103`**：修复原版 `2103` 的 `station.planetId` 恒为 `0` 导致筛选漏掉的问题（`MassDriverCore.cs` / `MassDriverWindow.cs` / `MassDriverFlight.cs` / `MassDriverQuery.cs`）。
+- **`#7` 引力弹弓 `2715` 待机齿轮闪烁修复**：在 `GameLogic.LogicFrame` Postfix 与 `EntitySignRenderer.Draw` Prefix 中统一清除已选目标星球的 `signType`（`SlingshotBuildingCore.cs` / `SlingshotEjectorGuard.cs` / `SlingshotPatches.cs`）。
+- **`#8` 物质重组速度科技迁至升级页 `3994` + 效果描述 + 旧档兼容**：迁移至升级页 `3993(9,-55)` 右侧 `3994(13,-55)`（隐式前置 `{1963, 1508}`，保留 `1982` 为隐藏/废弃 DSPCore 兼容桩避免侧车校验拦旧档），图标重命名为 `tech_3994.png`；`PatchSpeedTechUnlockText` Postfix `TechProto.UnlockFunctionText` 输出 `+10% 物质重组炉转化速度`；`PatchHistoryImportTechMigration` 自动将旧档 `1982` 无损迁入 `3994`。
+- **`#9` 极寒冻土遗迹 `6007` 模型修复**：`Features/Relic/RuinRegistry.cs` 将 `6007` `ModelIndex` 从硬编码雕像 `666` 改为 `0`（运行期取 `proto.ModelIndex = 1451`），并在 `RelicFeature.cs` 增加 `TryRepairWrongRelicModel` 旧档自愈。
+
 ### 产物
 
-- 最终 DLL 元数据（0.17.0 / 2026-12-31 增补 #3 构建）：
+- 最终 DLL 元数据（0.17.0 / 2026-12-31 增补 #4 构建）：
 
 ```text
-DSP-MechDawn.dll | 字节大小=1,291,264 | FileVersion=0.17.0.0 | SHA256=D212AF1D7657047B2D2229014E1C4BE75649FD0560FD70F1BFC872C14B3539FC
+DSP-MechDawn.dll | 字节大小=1,316,864 | FileVersion=0.17.0.0 | SHA256=3668A83999E47B598A21A2B5626811037CEC728EE2059E2A5A48098C42ECD514
 ```
 
 - 发布包哈希以最终打包结果为准。

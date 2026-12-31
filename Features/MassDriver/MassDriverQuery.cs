@@ -244,8 +244,10 @@ namespace DSPMechDawn.Features.MassDriver
                     if (station != null)
                     {
                         info.TargetStationEntityId = station.entityId;
-                        info.TargetPlanetName = MassDriverWindow.PlanetName(station.planetId);
-                        info.TargetStationName = MassDriverWindow.StationLabel(station.id, station.planetId);
+                        int realPid = MassDriverCore.ResolveStationPlanetId(station, resolvedPlanetId);
+                        info.TargetPlanetId = realPid;
+                        info.TargetPlanetName = MassDriverWindow.PlanetName(realPid);
+                        info.TargetStationName = MassDriverWindow.StationLabel(station.id, realPid);
                     }
                 }
                 if (string.IsNullOrEmpty(info.TargetStationName))

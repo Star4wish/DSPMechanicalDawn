@@ -45,6 +45,17 @@ if (Test-Path $srcAudio) {
     }
 }
 
+$srcModels = Join-Path $mod 'Resources\models'
+$modelFiles = @()
+if (Test-Path $srcModels) {
+    $modelFiles = @(Get-ChildItem $srcModels -Filter *.obj -File)
+    if ($modelFiles.Count -gt 0) {
+        $modelOut = Join-Path $stage 'Resources\models'
+        New-Item -ItemType Directory -Force $modelOut | Out-Null
+        $modelFiles | Copy-Item -Destination $modelOut -Force
+    }
+}
+
 # 内置可视化编辑器 + 用户说明（存在则打包；与 0.8.5 包一致）
 $editorSrc = Join-Path (Split-Path $mod -Parent) 'DSP-RecipeEditor\dist\DSP-RecipeEditor-v1.0.2\editor\DspRecipeEditor.exe'
 if (-not (Test-Path $editorSrc)) { $editorSrc = Join-Path (Split-Path $mod -Parent) 'DSP-RecipeEditor\_pub\fd\DspRecipeEditor.exe' }
@@ -89,10 +100,12 @@ try {
     $bad = @($a.Entries | Where-Object { $_.FullName.Contains('\') })
     $png = @($a.Entries | Where-Object { $_.FullName -like 'Resources/icons/*.png' })
     $wav = @($a.Entries | Where-Object { $_.FullName -like 'Resources/audio/*.wav' })
-    Write-Host ("  条目 {0} 个；资源图标 {1} 张；语音文件 {2} 个；反斜杠条目 {3} 个" -f $a.Entries.Count, $png.Count, $wav.Count, $bad.Count)
+    $obj = @($a.Entries | Where-Object { $_.FullName -like 'Resources/models/*.obj' })
+    Write-Host ("  条目 {0} 个；资源图标 {1} 张；语音文件 {2} 个；模型文件 {3} 个；反斜杠条目 {4} 个" -f $a.Entries.Count, $png.Count, $wav.Count, $obj.Count, $bad.Count)
     if ($bad.Count -gt 0) { throw '存在反斜杠路径条目' }
     if ($png.Count -ne $icons.Count) { throw ("图标数量不一致：zip {0} vs 源 {1}" -f $png.Count, $icons.Count) }
     if ($wav.Count -ne $audioFiles.Count) { throw ("语音数量不一致：zip {0} vs 源 {1}" -f $wav.Count, $audioFiles.Count) }
+    if ($obj.Count -ne $modelFiles.Count) { throw ("模型数量不一致：zip {0} vs 源 {1}" -f $obj.Count, $modelFiles.Count) }
     if (-not ($a.Entries | Where-Object { $_.FullName -eq 'DSP-MechDawn.dll' })) { throw 'zip 里没有 DLL' }
     if (-not ($a.Entries | Where-Object { $_.FullName -eq 'manifest.json' })) { throw 'zip 里没有 manifest.json' }
 }

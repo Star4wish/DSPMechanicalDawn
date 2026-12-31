@@ -50,6 +50,7 @@ $readmePath = Join-Path $mod 'README.md'
 $changelogPath = Join-Path $mod 'CHANGELOG.md'
 $iconSrcDir = Join-Path $mod 'Resources\icons'
 $audioSrcDir = Join-Path $mod 'Resources\audio'
+$modelSrcDir = Join-Path $mod 'Resources\models'
 $distDir = Join-Path $repoRoot 'dist'
 $stageRoot = Join-Path $repoRoot ('_tmp\r2\' + 'DSP_MechDawn')
 
@@ -199,6 +200,16 @@ if (Test-Path $audioSrcDir) {
     }
 }
 
+$modelFiles = @()
+if (Test-Path $modelSrcDir) {
+    $modelFiles = @(Get-ChildItem $modelSrcDir -Filter *.obj -File | Sort-Object Name)
+    if ($modelFiles.Count -gt 0) {
+        $modelOut = Join-Path $pluginDir 'Resources\models'
+        New-Item -ItemType Directory -Force -Path $modelOut | Out-Null
+        $modelFiles | Copy-Item -Destination $modelOut -Force
+    }
+}
+
 # 内置可视化编辑器（框架依赖单文件 exe；运行需 .NET 10 桌面运行时）
 $editorSrc = Join-Path $repoRoot 'DSP-RecipeEditor\dist\DSP-RecipeEditor-v1.0.2\editor\DspRecipeEditor.exe'
 if (-not (Test-Path $editorSrc)) { $editorSrc = Join-Path $repoRoot 'DSP-RecipeEditor\_pub\fd\DspRecipeEditor.exe' }
@@ -276,6 +287,8 @@ try {
     if ($pngEntries.Count -ne $icons.Count) { Fail ('图标数量不一致：zip ' + $pngEntries.Count + ' vs 源 ' + $icons.Count) }
     $wavEntries = @($names | Where-Object { $_ -like ($pluginRel + '/Resources/audio/*.wav') })
     if ($wavEntries.Count -ne $audioFiles.Count) { Fail ('语音数量不一致：zip ' + $wavEntries.Count + ' vs 源 ' + $audioFiles.Count) }
+    $objEntries = @($names | Where-Object { $_ -like ($pluginRel + '/Resources/models/*.obj') })
+    if ($objEntries.Count -ne $modelFiles.Count) { Fail ('模型数量不一致：zip ' + $objEntries.Count + ' vs 源 ' + $modelFiles.Count) }
     if (@($names | Where-Object { $_ -match '__MACOSX|\.DS_Store|Thumbs\.db' }).Count -gt 0) { Fail '包含系统垃圾文件' }
 
     # icon.png 尺寸/大小（Thunderstore：256x256、<=1MB；这里读 PNG 头，不依赖 System.Drawing）
@@ -317,7 +330,7 @@ $shaPath = $zipPath + '.sha256'
 Write-Host ('R2 PACKAGE OK -> ' + $zipPath)
 Write-Host ('  name           : ' + $name)
 Write-Host ('  version        : ' + $Version)
-Write-Host ('  entries        : ' + $entryCount + '（图标 ' + $pngEntries.Count + '，语音 ' + $wavEntries.Count + '）')
+Write-Host ('  entries        : ' + $entryCount + '（图标 ' + $pngEntries.Count + '，语音 ' + $wavEntries.Count + '，模型 ' + $objEntries.Count + '）')
 Write-Host ('  size           : ' + (Get-Item $zipPath).Length + ' bytes')
 Write-Host ('  sha256         : ' + $zipHash)
 Write-Host ('  dll size/sha256: ' + (Get-Item $Dll).Length + ' / ' + $dllHash)

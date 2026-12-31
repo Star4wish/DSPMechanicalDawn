@@ -1,219 +1,255 @@
 using System;
-using System.Collections.Generic;
-using System.Globalization;
+using System.IO;
+using System.Reflection;
+using DSPCore;
 using HarmonyLib;
 using UnityEngine;
 
 namespace DSPMechDawn.Features.MaterialReformer
 {
     /// <summary>
-    /// 2705 物质重组炉的装配器窗口改造（不新增 UI prefab，复用原版装配器窗口的控件）。
-    ///
-    /// 原版行为：assembler.recipeId == 0 时 _OnUpdate 走"待机"分支 —— 显示配方组（可点"选择配方"，
-    /// 对 2705 会弹出一个空的配方选择器），隐藏产物组。本补丁把它改成：
-    /// 隐藏配方组、显示产物组（左侧=输入缓冲首项，右侧=输出缓冲首项），状态文本显示重组状态与核心余量。
-    ///
-    /// 规格 §21.8 明确"不做配方面板"，所以这里同时把 OnSelectRecipeClick 对 2705 直接拦掉。
+    /// 2705 物质重组炉独立 UI 控制器（DSPCore 0.3.0 UiWindow）。
+    /// 打开 2705 时隐藏原版 UIAssemblerWindow，显示新版 MaterialReformerPanel；
+    /// 切换到其它装配器时自动关闭新面板并恢复原版窗口。
     /// </summary>
     internal static class MaterialReformerUI
     {
-        /// <summary>窗口每帧刷新后缀：2705 时改写状态文本 / 缓冲展示。</summary>
+        private static MaterialReformerPanel _panel;
+        private static UIAssemblerWindow _hiddenAssemblerWindow;
+        private static PlanetFactory _activeFactory;
+        private static int _activeEntityId;
+        private static int _activeAssemblerId;
+        private static bool _lifecycleHooked;
+
+        internal static void ResetState()
+        {
+            _activeFactory = null;
+            _activeEntityId = 0;
+            _activeAssemblerId = 0;
+            _hiddenAssemblerWindow = null;
+            if (_panel != null)
+            {
+                try
+                {
+                    if (_panel.active)
+                    {
+                        _panel.CloseSilently();
+                    }
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        /// <summary>
+        /// 切离 2705 时恢复原版窗口：同类型建筑之间切换只改 assemblerId、不会重新 _Open，
+        /// 因此隐藏后的 UIAssemblerWindow 需要显式重新激活；仅当游戏仍把它视为打开（active=true）时恢复。
+        /// </summary>
+        private static void ResetStateAndRestore()
+        {
+            UIAssemblerWindow win = _hiddenAssemblerWindow;
+            ResetState();
+            try
+            {
+                if (win != null && win.gameObject != null && win.active && !win.gameObject.activeSelf)
+                {
+                    win.gameObject.SetActive(true);
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning(MaterialReformerConsts.LogTag + " 恢复原版 UIAssemblerWindow 失败（已隔离）：" + ex.Message);
+            }
+        }
+
+        private static void EnsureLifecycleHooked()
+        {
+            if (_lifecycleHooked) return;
+            _lifecycleHooked = true;
+            try
+            {
+                Harmony h = new Harmony(MechDawnConst.Guid + ".MaterialReformerUI");
+                MethodInfo destroy = AccessTools.Method(typeof(GameData), "Destroy", Type.EmptyTypes);
+                if (destroy != null) h.Patch(destroy, postfix: new HarmonyMethod(typeof(MaterialReformerUI).GetMethod(nameof(ResetState), BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)));
+                MethodInfo shut = AccessTools.Method(typeof(UIGame), "ShutAllFunctionWindow", Type.EmptyTypes);
+                if (shut != null) h.Patch(shut, postfix: new HarmonyMethod(typeof(MaterialReformerUI).GetMethod(nameof(ResetState), BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)));
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning(MaterialReformerConsts.LogTag + " 注册 UI 生命周期钩子失败：" + ex.Message);
+            }
+        }
+
+        private static MaterialReformerPanel EnsurePanel()
+        {
+            EnsureLifecycleHooked();
+            if (_panel != null) return _panel;
+            try
+            {
+                _panel = Plugin.Mod != null
+                    ? Plugin.Mod.CreateWindow<MaterialReformerPanel>("MaterialReformerPanel", UiText.T("物质重组炉", "Material Reformer"))
+                    : null;
+                if (_panel != null)
+                {
+                    _panel.Configure(OnPanelUserClosed);
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError(MaterialReformerConsts.LogTag + " 创建 MaterialReformerPanel 失败：" + ex);
+            }
+            return _panel;
+        }
+
+        private static void OnPanelUserClosed()
+        {
+            ResetState();
+            try
+            {
+                if (GameMain.mainPlayer != null && GameMain.mainPlayer.controller != null
+                    && GameMain.mainPlayer.controller.actionInspect != null)
+                {
+                    GameMain.mainPlayer.controller.actionInspect.InspectNothing();
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        /// <summary>监听原版 UIAssemblerWindow._OnUpdate：若是 2705 则接管为独立 MaterialReformerPanel。</summary>
         [HarmonyPatch(typeof(UIAssemblerWindow), "_OnUpdate")]
         internal static class PatchAssemblerWindowUpdate
         {
-            private static void Postfix(UIAssemblerWindow __instance)
+            private static bool Prefix(UIAssemblerWindow __instance)
             {
                 try
                 {
                     if (!MaterialReformerConfig.Enabled || __instance == null || __instance.factory == null || __instance.factorySystem == null)
                     {
-                        return;
+                        return true;
                     }
                     int assemblerId = __instance.assemblerId;
                     if (assemblerId <= 0 || assemblerId >= __instance.factorySystem.assemblerCursor)
                     {
-                        return;
+                        return true;
                     }
                     if (__instance.factorySystem.assemblerPool[assemblerId].id != assemblerId)
                     {
-                        return;
+                        return true;
                     }
                     int entityId = __instance.factorySystem.assemblerPool[assemblerId].entityId;
                     if (!MaterialReformerLogic.IsReformerEntity(__instance.factory, entityId))
                     {
-                        return;
+                        // 切到普通制造台：收起 2705 面板并恢复原版制造台窗口
+                        if (_panel != null && _panel.active)
+                        {
+                            ResetStateAndRestore();
+                        }
+                        else
+                        {
+                            _hiddenAssemblerWindow = null;
+                        }
+                        return true;
                     }
-                    ReformerState state;
-                    if (!MaterialReformerStateStore.TryGet(__instance.factorySystem, entityId, out state))
+
+                    // 隐藏原版制造台窗口，改由独立 MaterialReformerPanel 呈现
+                    _hiddenAssemblerWindow = __instance;
+                    if (__instance.gameObject != null && __instance.gameObject.activeSelf)
                     {
-                        state = new ReformerState();
+                        __instance.gameObject.SetActive(false);
                     }
-                    Apply(__instance, state);
+                    OpenFor(__instance.factory, entityId, assemblerId);
+                    return false;
                 }
                 catch (Exception e)
                 {
-                    Plugin.Log.LogError(MaterialReformerConsts.LogTag + " 窗口刷新失败（已隔离）：" + e);
+                    Plugin.Log.LogError(MaterialReformerConsts.LogTag + " 接管窗口失败（已隔离）：" + e);
+                    return true;
                 }
             }
+        }
 
-            private static void Apply(UIAssemblerWindow win, ReformerState state)
+        private static void OpenFor(PlanetFactory factory, int entityId, int assemblerId)
+        {
+            MaterialReformerPanel panel = EnsurePanel();
+            if (panel == null) return;
+            _activeFactory = factory;
+            _activeEntityId = entityId;
+            _activeAssemblerId = assemblerId;
+            if (!panel.active)
             {
-                if (win.recipeGroup != null)
-                {
-                    win.recipeGroup.gameObject.SetActive(false);
-                }
-                if (win.produceGroup != null)
-                {
-                    win.produceGroup.gameObject.SetActive(true);
-                }
+                panel._Open();
+            }
+            RefreshActive();
+        }
 
-                if (win.stateText != null)
+        [HarmonyPatch(typeof(UIGame), "_OnUpdate")]
+        internal static class PatchUiGameUpdate
+        {
+            private static void Postfix()
+            {
+                if (_panel == null || !_panel.active) return;
+                RefreshActive();
+            }
+        }
+
+        private static void RefreshActive()
+        {
+            try
+            {
+                if (_panel == null || !_panel.active || _activeFactory == null || _activeFactory.factorySystem == null)
                 {
-                    win.stateText.text = BuildStateText(state);
-                    win.stateText.color = StatusColor(win, state.Status);
+                    return;
                 }
-
-                // 左=输入缓冲（按物品 ID 升序取第一项展示），右=输出缓冲。
-                ShowBuffer(win.productButton0, win.productIcon0, win.productCountText0, state.Input, state.InputTotal);
-                ShowBuffer(win.productButton1, win.productIcon1, win.productCountText1, state.Output, state.OutputTotal);
-
-                // 设计 §8.4：无配方面板，但要给玩家一张「只读映射表」看清 A→B 规则。
-                // 复用原版窗口里未被装配器使用的 transferTipText（不新增 prefab）。
-                if (win.transferTipText != null)
+                if (GameMain.localPlanet == null || GameMain.localPlanet.factory != _activeFactory)
                 {
-                    try
+                    ResetStateAndRestore();
+                    return;
+                }
+                if (_activeEntityId <= 0 || _activeEntityId >= _activeFactory.entityCursor
+                    || _activeFactory.entityPool[_activeEntityId].id != _activeEntityId
+                    || !MaterialReformerLogic.IsReformerEntity(_activeFactory, _activeEntityId))
+                {
+                    ResetStateAndRestore();
+                    return;
+                }
+                // 如果玩家已取消选中该实体，自动关闭面板
+                if (GameMain.mainPlayer != null && GameMain.mainPlayer.controller != null
+                    && GameMain.mainPlayer.controller.actionInspect != null)
+                {
+                    int inspectId = GameMain.mainPlayer.controller.actionInspect.inspectId;
+                    if (inspectId != _activeEntityId)
                     {
-                        win.transferTipText.gameObject.SetActive(true);
-                        win.transferTipText.text = MaterialReformerMapping.DescribeTable();
-                    }
-                    catch (Exception e)
-                    {
-                        Plugin.Log.LogWarning(MaterialReformerConsts.LogTag + " 只读映射表写入失败（不影响功能）：" + e.Message);
-                    }
-                }
-            }
-
-            private static string BuildStateText(ReformerState state)
-            {
-                string core = state.CoreCount + "/" + MaterialReformerConfig.CoreCapacity;
-                double multiplier = MaterialReformerLogic.GetEffectiveSpeedMultiplier(state);
-                int speedLevel = MaterialReformerLogic.GetSpeedTechLevel();
-                int ratePerMinute = (int)Math.Round(60.0 * multiplier);
-                string speed = UiText.T(
-                    "速度 60→" + ratePerMinute + " 件/分（Lv." + speedLevel + " · " +
-                    multiplier.ToString("0.00", CultureInfo.InvariantCulture) + "×）",
-                    "Speed 60→" + ratePerMinute + "/min (Lv." + speedLevel + " · " +
-                    multiplier.ToString("0.00", CultureInfo.InvariantCulture) + "x)");
-                string speedSuffix = UiText.T("｜", " | ") + speed;
-                switch (state.Status)
-                {
-                    case ReformerStatus.Running:
-                        return UiText.T(
-                            "运行中：映射 " + MaterialReformerMapping.PairCount + " 对｜核心 " + core + "｜" + LastPairText(state),
-                            "Running: " + MaterialReformerMapping.PairCount + " pairs | Core " + core + " | " + LastPairText(state)) +
-                            speedSuffix;
-                    case ReformerStatus.NoCore:
-                        return UiText.T(
-                            "等待黎明核心：每 " + MaterialReformerConfig.CorePerBatch + " 件转化消耗 1 个｜核心 " + core,
-                            "Waiting for Dawn Core: 1 consumed per " + MaterialReformerConfig.CorePerBatch + " conversions | Core " + core) +
-                            speedSuffix;
-                    case ReformerStatus.NoSuccessor:
-                        return UiText.T(
-                            "无可转化目标：该物品在物品表上已是最后一位｜核心 " + core,
-                            "No conversion target: this item is last in the item table | Core " + core) +
-                            speedSuffix;
-                    case ReformerStatus.OutputFull:
-                        return UiText.T(
-                            "输出缓冲已满（" + MaterialReformerConfig.OutputCapacity + " 件），等待下游取货｜核心 " + core,
-                            "Output buffer full (" + MaterialReformerConfig.OutputCapacity + "), waiting for downstream pickup | Core " + core) +
-                            speedSuffix;
-                    case ReformerStatus.NoPower:
-                        // 功率随有效速度倍率线性缩放，未供电时也显示当前实际所需功率。
-                        string powerMW = MaterialReformerConsts.FormatPowerMWNumber(multiplier);
-                        return UiText.T(
-                            "未供电：需要 " + powerMW + " MW｜核心 " + core,
-                            "No power: needs " + powerMW + " MW | Core " + core) +
-                            speedSuffix;
-                    default:
-                        return UiText.T(
-                            "待机：不设配方，按物品表顺序把物品推进一级｜核心 " + core + LastPairSuffix(state),
-                            "Idle: no recipe; advances items one step in item-table order | Core " + core + LastPairSuffix(state)) +
-                            speedSuffix;
-                }
-            }
-
-            private static string LastPairText(ReformerState state)
-            {
-                if (state.LastInputId <= 0)
-                {
-                    return UiText.T("尚无转化记录", "no conversions yet");
-                }
-                return UiText.T("最近 " + MaterialReformerMapping.Describe(state.LastInputId),
-                    "last " + MaterialReformerMapping.Describe(state.LastInputId));
-            }
-
-            private static string LastPairSuffix(ReformerState state)
-            {
-                if (state.LastInputId <= 0)
-                {
-                    return string.Empty;
-                }
-                return UiText.T("｜最近 " + MaterialReformerMapping.Describe(state.LastInputId),
-                    " | last " + MaterialReformerMapping.Describe(state.LastInputId));
-            }
-
-            private static Color StatusColor(UIAssemblerWindow win, ReformerStatus status)
-            {
-                switch (status)
-                {
-                    case ReformerStatus.Running:
-                        return win.workNormalColor;
-                    case ReformerStatus.NoPower:
-                    case ReformerStatus.NoCore:
-                    case ReformerStatus.OutputFull:
-                    case ReformerStatus.NoSuccessor:
-                        return win.workStoppedColor;
-                    default:
-                        return win.idleColor;
-                }
-            }
-
-            private static void ShowBuffer(UIButton button, UnityEngine.UI.Image icon, UnityEngine.UI.Text countText,
-                Dictionary<int, int> buffer, int total)
-            {
-                int firstId = 0;
-                int firstCount = 0;
-                if (buffer.Count > 0)
-                {
-                    foreach (KeyValuePair<int, int> kv in buffer)
-                    {
-                        if (kv.Value <= 0)
-                        {
-                            continue;
-                        }
-                        if (firstId == 0 || kv.Key < firstId)
-                        {
-                            firstId = kv.Key;
-                            firstCount = kv.Value;
-                        }
+                        ResetStateAndRestore();
+                        return;
                     }
                 }
-                if (button != null)
+
+                ReformerState state;
+                if (!MaterialReformerStateStore.TryGet(_activeFactory.factorySystem, _activeEntityId, out state))
                 {
-                    button.tips.itemId = firstId;
-                    button.tips.itemInc = 0;
-                    button.tips.itemCount = total;
-                    button.tips.type = UIButton.ItemTipType.Item;
+                    state = new ReformerState();
                 }
-                if (icon != null)
+
+                float powerRatio = 1f;
+                int pcId = _activeFactory.entityPool[_activeEntityId].powerConId;
+                if (pcId > 0 && _activeFactory.powerSystem != null && _activeFactory.powerSystem.consumerPool != null
+                    && pcId < _activeFactory.powerSystem.consumerPool.Length)
                 {
-                    ItemProto proto = firstId > 0 && LDB.items != null ? LDB.items.Select(firstId) : null;
-                    icon.sprite = proto != null ? proto.iconSprite : null;
+                    int netId = _activeFactory.powerSystem.consumerPool[pcId].networkId;
+                    if (netId > 0 && _activeFactory.powerSystem.networkServes != null
+                        && netId < _activeFactory.powerSystem.networkServes.Length)
+                    {
+                        powerRatio = _activeFactory.powerSystem.networkServes[netId];
+                    }
                 }
-                if (countText != null)
-                {
-                    countText.text = firstCount > 0 ? (firstCount.ToString() + " / " + total) : string.Empty;
-                }
+                _panel.Apply(state, powerRatio);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning(MaterialReformerConsts.LogTag + " 面板刷新异常：" + ex.Message);
             }
         }
 
@@ -239,7 +275,6 @@ namespace DSPMechDawn.Features.MaterialReformer
                     {
                         return true;
                     }
-                    // 原版这里会弹 UIRecipePicker（对 2705 是空的）：直接吞掉。
                     return false;
                 }
                 catch (Exception e)

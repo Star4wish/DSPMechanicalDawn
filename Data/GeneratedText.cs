@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace DSPMechDawn.Data
 {
@@ -160,7 +160,7 @@ namespace DSPMechDawn.Data
             new TextDef { Key = "MechDawn_Item_2710_Name", En = "Dawn Engine", Cn = "黎明引擎" },
             new TextDef { Key = "MechDawn_Item_2710_Desc", En = "A heavy high-energy power facility built from heat-resistant composite materials and high-entropy alloy, unrestricted by terrain or build count. Designed to burn high-energy fuel rods, it releases enormous electrical power as fuel energy density rises under a constant thermal load, serving as the cornerstone that frees planetary heavy industry from energy constraints.", Cn = "以耐热复合建材与高熵合金构筑的重型高能发电设施，不受地形选址与建造数量限制。专用于燃耗各类高能燃料棒，在恒定热耗工况下随燃料能级跃升释放巨量电能，是行星重工业彻底摆脱能源掣肘的核心支柱。" },
             new TextDef { Key = "MechDawn_Item_2711_Name", En = "Dawnlight", Cn = "黎明之光" },
-            new TextDef { Key = "MechDawn_Item_2711_Desc", En = "The ultimate polar energy megastructure, deeply coupled to the magnetosphere along a planet's rotation axis and anchored only at its north or south pole. Sharing the high-energy fuel rod system, it uses axial magnetic confinement to multiply energy conversion efficiency several times beyond a standard Dawn Engine, so a single tower can power an entire heavily industrialized planet.", Cn = "与行星自转轴磁层深度耦合的终极极地能源巨构，仅能锚定于行星南、北极点。沿用高能燃料棒体系，依托极轴磁约束效应将能量转化效率放大至常规黎明引擎的数倍量级，单塔即可为整颗高度工业化的行星提供充沛电力。" },
+            new TextDef { Key = "MechDawn_Item_2711_Desc", En = "The ultimate polar energy megastructure, deeply coupled to the magnetosphere along a planet's rotation axis and anchored only at its north or south pole. Sharing the high-energy fuel rod system, it uses axial magnetic confinement to multiply energy conversion efficiency several times beyond a standard Dawn Engine, so a single tower can power an entire heavily industrialized planet.\n<color=#FD965E>This building provides planet-wide power grid coverage.</color>", Cn = "与行星自转轴磁层深度耦合的终极极地能源巨构，仅能锚定于行星南、北极点。沿用高能燃料棒体系，依托极轴磁约束效应将能量转化效率放大至常规黎明引擎的数倍量级，单塔即可为整颗高度工业化的行星提供充沛电力。\n<color=#FD965E>此建筑提供全球范围电网覆盖。</color>" },
             new TextDef { Key = "MechDawn_Item_2713_Name", En = "Elemental Furnace", Cn = "元素熔炉" },
             new TextDef { Key = "MechDawn_Item_2713_Desc", En = "An ultimate smelting facility reverse-engineered from precursor ruins. Its highly compact one-in, one-out dual-port architecture runs at four times standard smelting speed; besides all conventional smelting recipes, it can dissociate raw ore at the atomic scale for zero-slag, by-product-free elemental smelting and multi-component composite plate co-melting.", Cn = "逆向工程复现的前文明终极冶炼设施。采用高度集约的一进一出双接口架构，具备 4 倍标准冶炼速度；除兼容全部常规冶炼工艺外，还可在原子尺度直接解离原矿，执行零炉渣、无副产物的元素直熔与多元混合板共熔配方。" },
             new TextDef { Key = "MechDawn_Recipe_46001_Name", En = "Magnetite Crushing", Cn = "破碎磁铁矿" },

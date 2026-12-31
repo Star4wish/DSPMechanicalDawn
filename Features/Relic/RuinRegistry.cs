@@ -96,7 +96,8 @@ namespace DSPMechDawn.Features.Relic
             {
                 ProtoId = ItemMolecularHub,
                 Label = "6007 分子装配枢纽遗迹",
-                ModelIndex = ModelMolecularHub,
+                // 〔0.7.1〕不再写死 666（雕像模型）：0 = 注入时实时读取 ItemProto.ModelIndex（6007 运行时为 1451）。
+                ModelIndex = 0,
                 ThemeKeywords = IceKeywords,
                 PlanetTypes = new EPlanetType[] { EPlanetType.Ice },
                 Count = 1,

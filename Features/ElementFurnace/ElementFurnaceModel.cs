@@ -56,7 +56,9 @@ namespace DSPMechDawn.Features.ElementFurnace
             desc.materials = (Material[])_cachedMaterials.Clone();
             desc.lodCount = 1;
             desc.lodMeshes = new Mesh[] { _cachedMesh };
-            desc.lodDistances = new float[] { 300f };
+            // 反编译确认 ObjectRenderer.Render 无条件索引 lodDistances[0..3]（即使 lodCount == 1），
+            // 长度不足会抛 IndexOutOfRangeException，所以必须给满 4 个距离。
+            desc.lodDistances = new float[] { 300f, 300f, 300f, 300f };
             desc.lodMaterials = new Material[][] { (Material[])_cachedMaterials.Clone() };
             desc.lodBlueprintMaterials = new Material[][] { new Material[subCount] };
             desc.lodSubmeshIgnores = new bool[][] { new bool[subCount] };

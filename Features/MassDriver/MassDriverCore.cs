@@ -63,6 +63,14 @@ namespace DSPMechDawn.Features.MassDriver
         internal MassDriverStatus Status;
     }
 
+    /// <summary>物流塔 + 其拥有星球。2103 行星物流塔的 station.planetId 恒为 0（原版只在 isStellarStation 时写入），
+    /// 因此所有展示/投递都必须同时保留拥有星球，不能读 StationComponent.planetId。</summary>
+    internal struct StationRef
+    {
+        internal PlanetData Planet;
+        internal StationComponent Station;
+    }
+
     /// <summary>
     /// 质量驱动器核心逻辑：
     /// 1) 输入拦截（分拣器 InsertInto 前缀）：帆进 SailCount，货物进 CargoItemId/CargoCount；
@@ -847,7 +855,7 @@ namespace DSPMechDawn.Features.MassDriver
                 // 手选锁定物流塔时给一个 UI 假锁定：即使货舱空/目标槽满，也隐藏原版
                 // “未指定轨道”的白色闪烁齿轮；目标塔失效或解除锁定后自动恢复。
                 bool manualLocked = st.TargetStationId > 0
-                    && FindStationById(st.TargetPlanetId, st.TargetStationId) != null;
+                    && ResolveSelectedStation(st) != null;
                 if (!manualLocked && !HasUsableTarget(factory, st))
                 {
                     continue;
@@ -1063,7 +1071,8 @@ namespace DSPMechDawn.Features.MassDriver
             }
 
             int before = st.CargoCount;
-            int added = DeliverCargo(factory, st, target, perShot);
+            int targetPlanetId = ResolveStationPlanetId(target, manual ? st.TargetPlanetId : 0);
+            int added = DeliverCargo(factory, st, target, perShot, targetPlanetId);
             if (added <= 0)
             {
                 SetStatus(st, MassDriverStatus.NoSlot, time,
@@ -1079,11 +1088,14 @@ namespace DSPMechDawn.Features.MassDriver
                 st.BrakeNetCount = Math.Max(0, st.BrakeNetCount - MassDriverConsts.BrakeNetPerShot);
             }
             st.LastResolvedStationId = target.id;
-            st.LastResolvedPlanetId = target.planetId;
+            st.LastResolvedPlanetId = targetPlanetId;
             if (manual)
             {
                 st.TargetStationId = target.id;
-                st.TargetPlanetId = target.planetId;
+                if (targetPlanetId > 0)
+                {
+                    st.TargetPlanetId = targetPlanetId;
+                }
             }
             st.ReadyTick = time + MassDriverConsts.GetEffectiveIntervalTicks();
             st.LaunchCount++;
@@ -1111,7 +1123,7 @@ namespace DSPMechDawn.Features.MassDriver
             Plugin.Log.LogInfo(
                 "[MassDriver] entity=" + st.EntityId + " 发射 #" + st.LaunchCount + "（目标来源=" + (manual ? "手选" : "自动选择")
                 + "，" + why + "）：货物 " + MassDriverConsts.ItemName(cargoId) + " 交付 " + added + "/" + perShot
-                + "（一个堆叠）→ station " + target.id + "@planet " + target.planetId
+                + "（一个堆叠）→ station " + target.id + "@planet " + targetPlanetId
                 + "；货舱剩余 " + st.CargoCount + "/" + before
                 + "，下次最早 tick=" + st.ReadyTick);
         }
@@ -1634,7 +1646,11 @@ namespace DSPMechDawn.Features.MassDriver
             {
                 return;
             }
-            StationComponent station = FindStationById(st.TargetPlanetId, st.TargetStationId);
+            StationComponent station = ResolveSelectedStation(st);
+            if (station == null && st.LastResolvedStationId > 0)
+            {
+                station = FindStationById(st.LastResolvedPlanetId, st.LastResolvedStationId);
+            }
             int refunded = 0;
             if (station != null)
             {
@@ -1698,7 +1714,7 @@ namespace DSPMechDawn.Features.MassDriver
 
             if (manual)
             {
-                StationComponent chosen = FindStationById(st.TargetPlanetId, st.TargetStationId);
+                StationComponent chosen = ResolveSelectedStation(st);
                 if (chosen == null)
                 {
                     reason = "选中的物流塔不存在（可能已被拆除）";
@@ -1709,7 +1725,8 @@ namespace DSPMechDawn.Features.MassDriver
                     reason = "选中的是采集类设施，不能接收货物";
                     return null;
                 }
-                PlanetData tp = GameMain.data.galaxy.PlanetById(chosen.planetId);
+                int chosenPlanetId = ResolveStationPlanetId(chosen, st.TargetPlanetId);
+                PlanetData tp = chosenPlanetId > 0 ? GameMain.data.galaxy.PlanetById(chosenPlanetId) : null;
                 if (tp == null || tp.star == null || tp.star.index != starIndex)
                 {
                     reason = "选中的物流塔不在本星系";
@@ -1720,7 +1737,12 @@ namespace DSPMechDawn.Features.MassDriver
                     reason = "选中的物流塔不接受该货物或余量不足（需要 " + count + "）";
                     return null;
                 }
-                reason = "手选塔 station " + chosen.id + "@planet " + chosen.planetId;
+                if (st.TargetPlanetId <= 0)
+                {
+                    // 旧档自愈：早期把 2103 的 planetId 存成 0，这里补回拥有星球。
+                    st.TargetPlanetId = chosenPlanetId;
+                }
+                reason = "手选塔 station " + chosen.id + "@planet " + chosenPlanetId;
                 return chosen;
             }
 
@@ -1790,14 +1812,16 @@ namespace DSPMechDawn.Features.MassDriver
                 VectorLF3 rotated = Maths.QRotateLF(factory.planet.runtimeRotation, local);
                 origin = factory.planet.uPosition + rotated;
             }
-            List<StationComponent> candidates = new List<StationComponent>(16);
-            CollectSameStarStations(factory.planet.star, planetId, candidates);
+            List<StationRef> candidates = new List<StationRef>(16);
+            CollectSameStarStationRefs(factory.planet.star, planetId, candidates);
             StationComponent best = null;
+            int bestPlanetId = 0;
             double bestDistance = double.MaxValue;
             for (int i = 0; i < candidates.Count; i++)
             {
-                StationComponent station = candidates[i];
-                if (station == null || station.isCollector || station.isVeinCollector)
+                StationComponent station = candidates[i].Station;
+                PlanetData tp = candidates[i].Planet;
+                if (station == null || tp == null || station.isCollector || station.isVeinCollector)
                 {
                     continue;
                 }
@@ -1805,8 +1829,7 @@ namespace DSPMechDawn.Features.MassDriver
                 {
                     continue;
                 }
-                PlanetData tp = GameMain.data.galaxy.PlanetById(station.planetId);
-                if (tp == null || tp.id != planetId || tp.star == null || tp.star.index != factory.planet.star.index)
+                if (tp.id != planetId || tp.star == null || tp.star.index != factory.planet.star.index)
                 {
                     continue;
                 }
@@ -1823,6 +1846,7 @@ namespace DSPMechDawn.Features.MassDriver
                 {
                     bestDistance = distance;
                     best = station;
+                    bestPlanetId = tp.id;
                 }
             }
             if (best == null)
@@ -1830,7 +1854,7 @@ namespace DSPMechDawn.Features.MassDriver
                 reason = "目标星球没有接受 " + MassDriverConsts.ItemName(itemId) + " x" + count + " 的物流塔";
                 return null;
             }
-            reason = "自动选择目标星球最近塔 station " + best.id + "@planet " + best.planetId;
+            reason = "自动选择目标星球最近塔 station " + best.id + "@planet " + bestPlanetId;
             return best;
         }
 
@@ -1850,7 +1874,8 @@ namespace DSPMechDawn.Features.MassDriver
             {
                 return 0;
             }
-            return DeliverCargo(factory, st, target, qty);
+            int targetPlanetId = ResolveStationPlanetId(target, manual ? st.TargetPlanetId : 0);
+            return DeliverCargo(factory, st, target, qty, targetPlanetId);
         }
 
         /// <summary>
@@ -1858,7 +1883,7 @@ namespace DSPMechDawn.Features.MassDriver
         /// 〔0.6.0 · #1〕开启货物抛射动画时，每批只生成 **1 个**飞行包裹（MassDriverFlight 内部按驱动器去重），
         /// 由包裹落地时入库；否则即时 AddItem。
         /// </summary>
-        private static int DeliverCargo(PlanetFactory factory, DriverState st, StationComponent target, int qty)
+        private static int DeliverCargo(PlanetFactory factory, DriverState st, StationComponent target, int qty, int targetPlanetId = 0)
         {
             if (st.CargoItemId <= 0 || st.CargoCount <= 0 || qty <= 0 || target == null)
             {
@@ -1872,8 +1897,16 @@ namespace DSPMechDawn.Features.MassDriver
             {
                 return 0;
             }
+            if (targetPlanetId <= 0)
+            {
+                targetPlanetId = ResolveStationPlanetId(target, st.TargetPlanetId > 0 ? st.TargetPlanetId : 0);
+            }
+            if (targetPlanetId <= 0)
+            {
+                targetPlanetId = st.LastResolvedPlanetId;
+            }
             int added;
-            if (MassDriverFlight.TryDeliver(factory, st, target, qty))
+            if (MassDriverFlight.TryDeliver(factory, st, target, qty, targetPlanetId))
             {
                 // 跨星球：货物已从货舱扣除，按 10 秒/AU 预约到货；同星球这里返回 false 走即时入库。
                 added = qty;
@@ -1890,7 +1923,7 @@ namespace DSPMechDawn.Features.MassDriver
                 return 0;
             }
             st.LastResolvedStationId = target.id;
-            st.LastResolvedPlanetId = target.planetId;
+            st.LastResolvedPlanetId = targetPlanetId;
             st.CargoCount -= added;
             st.CargoInc = 0;
             if (st.CargoCount <= 0)
@@ -1979,9 +2012,9 @@ namespace DSPMechDawn.Features.MassDriver
 
         /// <summary>
         /// 〔#4〕收集指定恒星系（可选限定单个星球）中全部已加载工厂的行星物流站(2103)与星际物流站(2104)。
-        /// 排除轨道采集器(2105)与大型采矿机(2316)。
+        /// 排除轨道采集器(2105)与大型采矿机(2316)。每项都保留 owning PlanetData（2103 的 station.planetId 恒为 0）。
         /// </summary>
-        internal static void CollectSameStarStations(StarData star, int planetIdFilter, List<StationComponent> output)
+        internal static void CollectSameStarStationRefs(StarData star, int planetIdFilter, List<StationRef> output)
         {
             if (output == null || star == null || GameMain.data == null || GameMain.data.factories == null)
             {
@@ -2018,9 +2051,143 @@ namespace DSPMechDawn.Features.MassDriver
                     {
                         continue;
                     }
-                    output.Add(s);
+                    output.Add(new StationRef { Planet = pf.planet, Station = s });
                 }
             }
+        }
+
+        /// <summary>兼容旧调用：只要 StationComponent，不保留拥有星球（内部已改为基于 StationRef）。</summary>
+        internal static void CollectSameStarStations(StarData star, int planetIdFilter, List<StationComponent> output)
+        {
+            if (output == null)
+            {
+                return;
+            }
+            List<StationRef> refs = new List<StationRef>(16);
+            CollectSameStarStationRefs(star, planetIdFilter, refs);
+            for (int i = 0; i < refs.Count; i++)
+            {
+                output.Add(refs[i].Station);
+            }
+        }
+
+        /// <summary>
+        /// 2103 行星物流塔的 station.planetId 恒为 0（原版 PlanetTransport.NewStationComponent 只在
+        /// isStellarStation 时调用 GalacticTransport.AddStationComponent 写 planetId）。因此拥有星球只能
+        /// 通过 factory.transport.stationPool 反查：优先 hintPlanetId 所在工厂，再扫全部已加载工厂。
+        /// </summary>
+        internal static int ResolveStationPlanetId(StationComponent station, int hintPlanetId = 0)
+        {
+            if (station == null)
+            {
+                return 0;
+            }
+            if (station.planetId > 0)
+            {
+                return station.planetId;
+            }
+            if (GameMain.data == null)
+            {
+                return 0;
+            }
+            if (hintPlanetId > 0 && GameMain.data.galaxy != null)
+            {
+                PlanetData hintPlanet;
+                try
+                {
+                    hintPlanet = GameMain.data.galaxy.PlanetById(hintPlanetId);
+                }
+                catch
+                {
+                    hintPlanet = null;
+                }
+                if (hintPlanet != null && hintPlanet.factory != null && hintPlanet.factory.transport != null
+                    && hintPlanet.factory.transport.stationPool != null)
+                {
+                    PlanetTransport pt = hintPlanet.factory.transport;
+                    int cursor = Math.Min(pt.stationCursor, pt.stationPool.Length);
+                    for (int i = 1; i < cursor; i++)
+                    {
+                        if (ReferenceEquals(pt.stationPool[i], station))
+                        {
+                            return hintPlanet.id;
+                        }
+                    }
+                }
+            }
+            if (GameMain.data.factories != null)
+            {
+                PlanetFactory[] factories = GameMain.data.factories;
+                int count = Math.Min(GameMain.data.factoryCount, factories.Length);
+                for (int f = 0; f < count; f++)
+                {
+                    PlanetFactory pf = factories[f];
+                    if (pf == null || pf.planet == null || pf.transport == null || pf.transport.stationPool == null)
+                    {
+                        continue;
+                    }
+                    PlanetTransport pt = pf.transport;
+                    int cursor = Math.Min(pt.stationCursor, pt.stationPool.Length);
+                    for (int i = 1; i < cursor; i++)
+                    {
+                        if (ReferenceEquals(pt.stationPool[i], station))
+                        {
+                            return pf.planet.id;
+                        }
+                    }
+                }
+            }
+            return 0;
+        }
+
+        /// <summary>解析当前手选目标；兼容旧档把 2103 的 TargetPlanetId 存成 0 的情况（同星系内按局部 id 回找）。</summary>
+        internal static StationComponent ResolveSelectedStation(DriverState st)
+        {
+            if (st == null || st.TargetStationId <= 0)
+            {
+                return null;
+            }
+            if (st.TargetPlanetId > 0)
+            {
+                return FindStationById(st.TargetPlanetId, st.TargetStationId);
+            }
+            PlanetData driverPlanet = null;
+            try
+            {
+                if (GameMain.data != null && GameMain.data.galaxy != null)
+                {
+                    driverPlanet = GameMain.data.galaxy.PlanetById(st.PlanetId);
+                }
+            }
+            catch
+            {
+                driverPlanet = null;
+            }
+            if (driverPlanet == null || driverPlanet.star == null)
+            {
+                return null;
+            }
+            List<StationRef> refs = new List<StationRef>(16);
+            CollectSameStarStationRefs(driverPlanet.star, 0, refs);
+            StationComponent fallback = null;
+            for (int i = 0; i < refs.Count; i++)
+            {
+                StationComponent s = refs[i].Station;
+                if (s == null || s.id != st.TargetStationId)
+                {
+                    continue;
+                }
+                if (!s.isStellar)
+                {
+                    // 旧档 planetId==0 只可能来自 2103 行星塔。
+                    return s;
+                }
+                if (fallback == null)
+                {
+                    fallback = s;
+                }
+            }
+            return fallback;
         }
 
         internal static StationComponent FindStationById(int planetId, int stationId)
@@ -2099,10 +2266,11 @@ namespace DSPMechDawn.Features.MassDriver
                 || factory.entityPool == null || st.EntityId >= factory.entityCursor)
             {
                 return false;
-            }            StationComponent target = null;
+            }
+            StationComponent target = null;
             if (st.TargetStationId > 0)
             {
-                target = FindStationById(st.TargetPlanetId, st.TargetStationId);
+                target = ResolveSelectedStation(st);
             }
             else if (st.LastResolvedStationId > 0)
             {
@@ -2112,8 +2280,10 @@ namespace DSPMechDawn.Features.MassDriver
             {
                 return false;
             }
-            PlanetData targetPlanet = GameMain.data != null && GameMain.data.galaxy != null
-                ? GameMain.data.galaxy.PlanetById(target.planetId) : null;
+            int targetPlanetId = ResolveStationPlanetId(target,
+                st.TargetStationId > 0 ? st.TargetPlanetId : st.LastResolvedPlanetId);
+            PlanetData targetPlanet = GameMain.data != null && GameMain.data.galaxy != null && targetPlanetId > 0
+                ? GameMain.data.galaxy.PlanetById(targetPlanetId) : null;
             if (targetPlanet == null)
             {
                 return false;
@@ -2155,14 +2325,19 @@ namespace DSPMechDawn.Features.MassDriver
         }
 
         /// <summary>2716 流体采集站复用物流站组件，但不是可接收交付的物流塔。</summary>
-        private static bool IsFluidExtractorStation(StationComponent station)
+        private static bool IsFluidExtractorStation(StationComponent station, int hintPlanetId = 0)
         {
-            if (station == null || station.entityId <= 0 || station.planetId <= 0
+            if (station == null || station.entityId <= 0
                 || GameMain.data == null || GameMain.data.galaxy == null)
             {
                 return false;
             }
-            PlanetData p = GameMain.data.galaxy.PlanetById(station.planetId);
+            int ownerPlanetId = ResolveStationPlanetId(station, hintPlanetId);
+            if (ownerPlanetId <= 0)
+            {
+                return false;
+            }
+            PlanetData p = GameMain.data.galaxy.PlanetById(ownerPlanetId);
             return p != null && p.factory != null && p.factory.entityPool != null
                 && station.entityId < p.factory.entityCursor
                 && p.factory.entityPool[station.entityId].protoId == 2716;
@@ -2179,28 +2354,24 @@ namespace DSPMechDawn.Features.MassDriver
             {
                 return null;
             }
-            if (GameMain.data == null || GameMain.data.galacticTransport == null || GameMain.data.galaxy == null)
-            {
-                return null;
-            }
-            GalacticTransport gt = GameMain.data.galacticTransport;
-            if (gt.stationPool == null)
+            if (GameMain.data == null || GameMain.data.galaxy == null)
             {
                 return null;
             }
             // 〔0.4.1〕玩家在 2706 窗口里指定的目标优先（允许跨星球；"同星系最近塔"只作为回退）。
-            if (st != null && st.TargetStationId > 0 && st.TargetStationId < gt.stationCursor)
+            // 2103 行星塔的 planetId==0，因此必须走 ResolveSelectedStation（按拥有星球局部 id 查找）。
+            if (st != null && st.TargetStationId > 0)
             {
-                StationComponent chosen = gt.stationPool[st.TargetStationId];
+                StationComponent chosen = ResolveSelectedStation(st);
+                int chosenPlanetId = chosen != null ? ResolveStationPlanetId(chosen, st.TargetPlanetId) : 0;
                 if (chosen != null && chosen.id == st.TargetStationId && !chosen.isCollector && !chosen.isVeinCollector
-                    && !IsFluidExtractorStation(chosen)
+                    && !IsFluidExtractorStation(chosen, chosenPlanetId)
                     && SlotCanAccept(chosen, itemId, count)
                     && (!requireNet || SlotHasAtLeast(chosen, MassDriverConsts.BrakeNetItemId, MassDriverConsts.BrakeNetPerShot)))
                 {
                     return chosen;
                 }
             }
-            GalaxyData galaxy = GameMain.data.galaxy;
             int starIndex = factory.planet.star.index;
             VectorLF3 origin = factory.planet.uPosition;
             int netId = requireNet ? MassDriverConsts.BrakeNetItemId : 0;
@@ -2208,12 +2379,16 @@ namespace DSPMechDawn.Features.MassDriver
             {
                 return null;
             }
+            List<StationRef> candidates = new List<StationRef>(16);
+            CollectSameStarStationRefs(factory.planet.star, 0, candidates);
             StationComponent best = null;
             double bestDistance = double.MaxValue;
-            for (int i = 1; i < gt.stationCursor; i++)
+            for (int i = 0; i < candidates.Count; i++)
             {
-                StationComponent station = gt.stationPool[i];
-                if (station == null || station.isCollector || station.isVeinCollector || IsFluidExtractorStation(station))
+                StationComponent station = candidates[i].Station;
+                PlanetData targetPlanet = candidates[i].Planet;
+                if (station == null || targetPlanet == null || station.isCollector || station.isVeinCollector
+                    || IsFluidExtractorStation(station, targetPlanet.id))
                 {
                     continue;
                 }
@@ -2225,8 +2400,7 @@ namespace DSPMechDawn.Features.MassDriver
                 {
                     continue;
                 }
-                PlanetData targetPlanet = galaxy.PlanetById(station.planetId);
-                if (targetPlanet == null || targetPlanet.star == null || targetPlanet.star.index != starIndex)
+                if (targetPlanet.star == null || targetPlanet.star.index != starIndex)
                 {
                     continue;
                 }

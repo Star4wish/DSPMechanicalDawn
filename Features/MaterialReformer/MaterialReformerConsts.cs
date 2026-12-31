@@ -43,8 +43,11 @@ namespace DSPMechDawn.Features.MaterialReformer
 
         // ────────────────────────────〔0.5.0 #12〕无限科技 + 增产剂提速 ────────────────────────────
 
-        /// <summary>无限科技「物质重组速度」的科技 ID（文档/运行期同号；1905–1993 内未被占用）。</summary>
-        internal const int SpeedTechId = 1982;
+        /// <summary>无限科技「物质重组速度」的科技 ID（升级页 3993 旁，ID ≥ 2000 时 page=1）。</summary>
+        internal const int SpeedTechId = 3994;
+
+        /// <summary>旧版速度科技 ID：存档迁移用（导入时迁到 3994 并删除旧键）。</summary>
+        internal const int LegacySpeedTechId = 1982;
 
         /// <summary>每级转化速度加成（加算）：+10% / 级。</summary>
         internal const double SpeedPerTechLevel = 0.10;
@@ -100,7 +103,7 @@ namespace DSPMechDawn.Features.MaterialReformer
         /// 有效速度倍率 → 每 tick 运行耗能（J/tick）。**决策：线性**，即
         /// `work = round(baseWork × speedMultiplier)`（四舍五入到整数、下限 baseWork）。
         /// 有效倍率来源见 MaterialReformerLogic.GetEffectiveSpeedMultiplier：
-        /// `（1 + 0.10 × 1982 科技等级） × （1 + Cargo.accTableMilli[当前原料的平均增产剂等级]）`。
+        /// `（1 + 0.10 × 3994 科技等级） × （1 + Cargo.accTableMilli[当前原料的平均增产剂等级]）`。
         /// 待机功耗 IdleEnergyPerTick 不参与缩放。
         /// </summary>
         internal static long ScaleWorkEnergyPerTick(double speedMultiplier)

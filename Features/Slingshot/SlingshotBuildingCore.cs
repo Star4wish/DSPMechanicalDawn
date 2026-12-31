@@ -102,6 +102,64 @@ namespace DSPMechDawn.Features.Slingshot
         }
 
         /// <summary>
+        /// 〔0.12.x〕清除 2715 在已锁定目标后残留的「未指定轨道」白色闪烁齿轮（signType=5）。
+        /// 为什么不能挂在 EjectorComponent.InternalUpdate 后缀：FactorySystem 在 InternalUpdate 返回
+        /// 之后才写 signType=5，会被立刻覆盖。改为每逻辑帧末尾 + EntitySignRenderer.Draw 前缀各清一次。
+        /// 只在 TargetPlanetId &gt; 0 时清；未选目标保留齿轮作为提示，电力/堵塞等其它图标不受影响。
+        /// </summary>
+        internal static void SuppressStandbySigns()
+        {
+            if (!SlingshotConfig.Enabled)
+            {
+                return;
+            }
+            try
+            {
+                List<SlingshotBuildingState> snapshot;
+                lock (Sync)
+                {
+                    if (States.Count == 0)
+                    {
+                        return;
+                    }
+                    snapshot = new List<SlingshotBuildingState>(States.Values);
+                }
+                for (int i = 0; i < snapshot.Count; i++)
+                {
+                    SlingshotBuildingState st = snapshot[i];
+                    if (st == null || st.EntityId <= 0 || st.PlanetId <= 0 || st.TargetPlanetId <= 0)
+                    {
+                        continue;
+                    }
+                    PlanetFactory factory = FindFactory(st.PlanetId);
+                    if (factory == null || factory.entityPool == null || factory.entitySignPool == null)
+                    {
+                        continue;
+                    }
+                    int eid = st.EntityId;
+                    if (eid >= factory.entityCursor || eid >= factory.entityPool.Length
+                        || eid >= factory.entitySignPool.Length)
+                    {
+                        continue;
+                    }
+                    EntityData e = factory.entityPool[eid];
+                    if (e.id != eid || e.protoId != (short)SlingshotConsts.ItemId)
+                    {
+                        continue;
+                    }
+                    if (factory.entitySignPool[eid].signType == 5u)
+                    {
+                        factory.entitySignPool[eid].signType = 0u;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                SlingshotVoyage.LogErrorThrottled(CurrentTick, "SuppressStandbySigns", ex);
+            }
+        }
+
+        /// <summary>
         /// 是 2715 且带 EjectorComponent 时返回状态（必要时创建）；否则 null。
         /// 读档恢复：pending 记录在这里落到状态上（这时才知道 ejectorId / 当前 tick）。
         /// </summary>

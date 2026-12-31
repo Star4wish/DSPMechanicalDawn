@@ -174,7 +174,7 @@ namespace DSPMechDawn.Features.MaterialReformer
 
         /// <summary>
         /// 物质重组炉的**有效速度倍率**（生产循环与功耗缩放共用的唯一口径）：
-        ///   (1 + 0.10 × 1982 科技等级) × (1 + Cargo.accTableMilli[当前原料的平均增产剂等级])。
+        ///   (1 + 0.10 × 3994 科技等级) × (1 + Cargo.accTableMilli[当前原料的平均增产剂等级])。
         /// 生产循环里科技倍率乘进 Accumulator、增产剂倍率除进单件耗时，二者乘积即实际吞吐倍率；
         /// 功耗按方案 v3.0 §2.6 决策**线性**缩放：workEnergyPerTick = 基础 20 MW × 本倍率。
         /// </summary>
@@ -525,7 +525,7 @@ namespace DSPMechDawn.Features.MaterialReformer
         ///   workEnergyPerTick = 基础 20 MW（333333 J/tick） × 有效速度倍率（线性、四舍五入、下限基础值）
         ///   idleEnergyPerTick = 33333 J/tick（≈2 MW，**不缩放**；文档未规定 2705 待机值，保持既有设计）
         ///   requiredEnergy    = 运行 ? 缩放后 work（permillage=1000） : idle
-        /// 有效速度倍率 = (1 + 0.10×1982 科技等级) × (1 + 当前原料的增产剂加速)。
+        /// 有效速度倍率 = (1 + 0.10×3994 科技等级) × (1 + 当前原料的增产剂加速)。
         /// prefabDesc 仍保持基础 20 MW（新机器初始 consumer 即基础值，本方法随即按当前等级覆盖）。
         /// 同时在旧存档/外部把 work 字段写回基础值（如 PowerSystem.Import 的旧档刷新）后自动恢复。
         /// 只在数值真正变化或首次确认时打日志；稳态零分配。
@@ -567,7 +567,7 @@ namespace DSPMechDawn.Features.MaterialReformer
                     int sprayLevel = GetActiveSprayLevel(state);
                     Plugin.Log.LogInfo(string.Format(
                         "{0} 2705 运行功耗随有效速度缩放（线性）：entity={1} pcId={2} 基础 {3} J/tick（20 MW） × {4:0.###} 倍" +
-                        "（1982 科技 {5} 级 × 当前原料增产剂等级 {6}） = {7} J/tick（{8:0.##} MW）；" +
+                        "（3994 科技 {5} 级 × 当前原料增产剂等级 {6}） = {7} J/tick（{8:0.##} MW）；" +
                         "待机保持 {9} J/tick（{10:0.##} MW），不缩放。",
                         MaterialReformerConsts.LogTag, entityId, pcId,
                         MaterialReformerConsts.WorkEnergyPerTick, multiplier, GetSpeedTechLevel(), sprayLevel,
@@ -582,7 +582,7 @@ namespace DSPMechDawn.Features.MaterialReformer
                 int sprayLevel = GetActiveSprayLevel(state);
                 Plugin.Log.LogInfo(string.Format(
                     "{0} 2705 功耗生效确认：entity={1} pcId={2} 基础 20 MW；有效速度倍率={3:0.###}" +
-                    "（1982 科技 {4} 级 × 当前原料增产剂等级 {5}） → workEnergyPerTick={6}（{7:0.##} MW）；" +
+                    "（3994 科技 {4} 级 × 当前原料增产剂等级 {5}） → workEnergyPerTick={6}（{7:0.##} MW）；" +
                     "待机={8} J/tick（{9:0.##} MW，不缩放）；状态={10}。",
                     MaterialReformerConsts.LogTag, entityId, pcId, multiplier, GetSpeedTechLevel(), sprayLevel,
                     consumer.workEnergyPerTick, MaterialReformerConsts.WorkPowerMw(multiplier),

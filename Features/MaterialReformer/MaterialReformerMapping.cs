@@ -236,7 +236,7 @@ namespace DSPMechDawn.Features.MaterialReformer
             return _tableCache;
         }
 
-        /// <summary>把某个物品在链上的位置描述成 "{from} -> {to}" / "表尾"，用于 UI 与日志（显示物品本地化名）。</summary>
+        /// <summary>把某个物品在链上的位置描述成 "{from} → {to}" / "表尾"，用于 UI 与日志（显示物品本地化名）。</summary>
         internal static string Describe(int itemId)
         {
             if (itemId <= 0)
@@ -245,7 +245,7 @@ namespace DSPMechDawn.Features.MaterialReformer
             }
             if (TryGetNext(itemId, out int next))
             {
-                return DisplayName(itemId) + " -> " + DisplayName(next);
+                return DisplayName(itemId) + " → " + DisplayName(next);
             }
             return DisplayName(itemId) + UiText.T("（表尾，无可转化目标）", " (end of table, no conversion target)");
         }

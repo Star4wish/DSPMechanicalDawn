@@ -61,15 +61,23 @@ namespace DSPMechDawn.Features.MassDriver
         /// 跨星球投递才返回 true（货物已从货舱扣除、预约到达 tick）；
         /// 同星球返回 false，调用方立即 AddItem。
         /// </summary>
-        internal static bool TryDeliver(PlanetFactory factory, DriverState st, StationComponent target, int count)
+        internal static bool TryDeliver(PlanetFactory factory, DriverState st, StationComponent target, int count, int targetPlanetId = 0)
         {
             if (factory == null || factory.planet == null || st == null || target == null
                 || st.CargoItemId <= 0 || count <= 0)
             {
                 return false;
             }
+            int targetPid = targetPlanetId > 0
+                ? targetPlanetId
+                : MassDriverCore.ResolveStationPlanetId(target,
+                    st.TargetPlanetId > 0 ? st.TargetPlanetId : factory.planet.id);
+            if (targetPid <= 0)
+            {
+                return false;
+            }
             // 星球内投递：瞬时到达，由调用方 AddItem；不排跨星球队列。
-            if (target.planetId == factory.planet.id)
+            if (targetPid == factory.planet.id)
             {
                 return false;
             }
@@ -80,7 +88,7 @@ namespace DSPMechDawn.Features.MassDriver
             PlanetData targetPlanet;
             try
             {
-                targetPlanet = GameMain.data.galaxy.PlanetById(target.planetId);
+                targetPlanet = GameMain.data.galaxy.PlanetById(targetPid);
             }
             catch
             {
@@ -98,7 +106,7 @@ namespace DSPMechDawn.Features.MassDriver
                 Count = count,
                 Inc = st.CargoInc,
                 StationId = target.id,
-                TargetPlanetId = target.planetId,
+                TargetPlanetId = targetPid,
                 DriverPlanetId = factory.planet.id,
                 EntityId = st.EntityId,
                 DeliverAtTick = MassDriverCore.CurrentTick + ticks,
@@ -106,7 +114,7 @@ namespace DSPMechDawn.Features.MassDriver
             });
             Plugin.Log.LogInfo(string.Format(
                 "[MassDriver] entity={0} 跨星球投递排队：{1} x{2} → 塔 station {3}@planet {4}，距离 {5:0.###} AU，预计 {6:0.0} 秒后到达（{7:0.#} 秒/AU）",
-                st.EntityId, MassDriverConsts.ItemName(st.CargoItemId), count, target.id, target.planetId,
+                st.EntityId, MassDriverConsts.ItemName(st.CargoItemId), count, target.id, targetPid,
                 distanceAU, ticks / 60.0, SecondsPerAU));
             return true;
         }
@@ -140,7 +148,7 @@ namespace DSPMechDawn.Features.MassDriver
         {
             StationComponent station = MassDriverCore.FindStationById(d.TargetPlanetId, d.StationId);
             int added = 0;
-            if (station != null && station.id == d.StationId && station.planetId == d.TargetPlanetId)
+            if (station != null && station.id == d.StationId && MassDriverCore.ResolveStationPlanetId(station, d.TargetPlanetId) == d.TargetPlanetId)
             {
                 try
                 {
@@ -194,18 +202,27 @@ namespace DSPMechDawn.Features.MassDriver
         {
             try
             {
-                if (stationId > 0 && GameMain.data != null && GameMain.data.galacticTransport != null)
+                if (stationId <= 0 || GameMain.data == null || GameMain.data.factories == null)
                 {
-                    GalacticTransport gt = GameMain.data.galacticTransport;
-                    if (gt.stationPool != null)
+                    return null;
+                }
+                PlanetFactory[] factories = GameMain.data.factories;
+                int count = Math.Min(GameMain.data.factoryCount, factories.Length);
+                for (int f = 0; f < count; f++)
+                {
+                    PlanetFactory pf = factories[f];
+                    if (pf == null || pf.transport == null || pf.transport.stationPool == null)
                     {
-                        for (int i = 1; i < gt.stationCursor && i < gt.stationPool.Length; i++)
+                        continue;
+                    }
+                    StationComponent[] pool = pf.transport.stationPool;
+                    int cursor = Math.Min(pf.transport.stationCursor, pool.Length);
+                    for (int i = 1; i < cursor; i++)
+                    {
+                        StationComponent s = pool[i];
+                        if (s != null && s.id == stationId)
                         {
-                            StationComponent s = gt.stationPool[i];
-                            if (s != null && s.id == stationId)
-                            {
-                                return s;
-                            }
+                            return s;
                         }
                     }
                 }

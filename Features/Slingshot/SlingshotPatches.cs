@@ -54,6 +54,16 @@ namespace DSPMechDawn.Features.Slingshot
             // 帧级守卫：2715 的 EjectorComponent 永不发射太阳帆 + 蓄能动画
             SlingshotEjectorGuard.Attach(harmony);
 
+            // 〔0.12.x〕待命齿轮抑制：LogicFrame 后缀 + EntitySignRenderer.Draw 前缀双钩子
+            // （FactorySystem 在 InternalUpdate 之后才写 signType=5，单靠组件后缀无效）。
+            Patch(harmony, typeof(GameLogic), "LogicFrame", Type.EmptyTypes,
+                null,
+                new HarmonyMethod(typeof(SlingshotPatches).GetMethod(nameof(LogicFramePostfix), BindingFlags.Static | BindingFlags.NonPublic)),
+                "E2 GameLogic.LogicFrame.Postfix（清理 2715 待命齿轮）");
+            Patch(harmony, typeof(EntitySignRenderer), "Draw", Type.EmptyTypes,
+                new HarmonyMethod(typeof(SlingshotPatches).GetMethod(nameof(EntitySignDrawPrefix), BindingFlags.Static | BindingFlags.NonPublic)),
+                null, "E2 EntitySignRenderer.Draw.Prefix（清理 2715 待命齿轮）");
+
             // UI：目标星系/行星下拉 + 「弹射」按钮
             SlingshotWindow.Attach(harmony);
 
@@ -138,6 +148,40 @@ namespace DSPMechDawn.Features.Slingshot
             catch (Exception ex)
             {
                 SlingshotVoyage.LogErrorThrottled(SlingshotBuildingCore.CurrentTick, "EnvironmentPostfix", ex);
+            }
+        }
+
+        /// <summary>〔0.12.x〕每逻辑帧末尾清 2715 已锁定目标后残留的待命齿轮（signType=5）。</summary>
+        private static void LogicFramePostfix()
+        {
+            try
+            {
+                if (!SlingshotConfig.Enabled)
+                {
+                    return;
+                }
+                SlingshotBuildingCore.SuppressStandbySigns();
+            }
+            catch (Exception ex)
+            {
+                SlingshotVoyage.LogErrorThrottled(SlingshotBuildingCore.CurrentTick, "LogicFramePostfix", ex);
+            }
+        }
+
+        /// <summary>〔0.12.x〕UI 绘制前再清一次，避免 FactorySystem 写入 5 后到帧末之间闪烁。</summary>
+        private static void EntitySignDrawPrefix()
+        {
+            try
+            {
+                if (!SlingshotConfig.Enabled)
+                {
+                    return;
+                }
+                SlingshotBuildingCore.SuppressStandbySigns();
+            }
+            catch (Exception ex)
+            {
+                SlingshotVoyage.LogErrorThrottled(SlingshotBuildingCore.CurrentTick, "EntitySignDrawPrefix", ex);
             }
         }
 
