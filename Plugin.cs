@@ -133,6 +133,7 @@ namespace DSPMechDawn
 
             DevAutoLoad.Init(Config);
             DevConsole.Init(Config);
+            DevConsole.InstallProbes(harmony);
             EditorFeature.Init(Config);
         }
 
@@ -146,11 +147,11 @@ namespace DSPMechDawn
                 if (!LDB.techs.Exist(1993)) missing.Add("可选的 DSP-MolecularHub（科技 1993）");
                 if (missing.Count == 0)
                 {
-                    Log.LogInfo("[DSPCore/前置] 本 MOD 仅硬依赖 DSPCore；检测到 6007/6008/6009 + 1993，可选联动齐全。");
+                    Log.LogInfo("[DSPCore/前置] 运行期仅硬依赖 DSPCore（发布清单另把 PhotonStockExchange / DSP-MolecularHub 声明为前置）；检测到 6007/6008/6009 + 1993，联动齐全。");
                 }
                 else
                 {
-                    Log.LogInfo("[DSPCore/前置] 本 MOD 仅硬依赖 DSPCore；以下可选联动未安装（对应玩法自动降级）：" + string.Join("、", missing.ToArray()));
+                    Log.LogInfo("[DSPCore/前置] 运行期仅硬依赖 DSPCore；以下联动未安装（对应玩法自动降级）：" + string.Join("、", missing.ToArray()));
                 }
             }
             catch (Exception ex)

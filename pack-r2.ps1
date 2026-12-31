@@ -46,7 +46,8 @@ $mod = $PSScriptRoot
 $repoRoot = Split-Path $mod -Parent
 $manifestPath = Join-Path $mod 'manifest.json'
 $iconPath = Join-Path $mod 'icon.png'
-$readmePath = Join-Path $mod 'README.md'
+# 发布包里的 README.md 用玩家向说明（README-R2.md），不再打 72KB 的开发 README。
+$readmePath = Join-Path $mod 'README-R2.md'
 $changelogPath = Join-Path $mod 'CHANGELOG.md'
 $iconSrcDir = Join-Path $mod 'Resources\icons'
 $audioSrcDir = Join-Path $mod 'Resources\audio'
@@ -73,7 +74,7 @@ foreach ($d in $deps) {
 }
 
 # description：工程里那份是长文（1280 字符），这里单独维护一份 <=250 的摘要。
-$defaultDescription = '0.17.0：科技树 159 项 6 道垂直隔断重排，1984 引力弹弓上 Y=1 主线，彻底删除 2701–2704；合成器 4 标签页与过滤器 1:1 同步，修复 6011/6201–6210 缺失，PostLoad 防 LDBTool 缓存覆盖。'
+$defaultDescription = '0.18.0：8 座新建筑自动排入建造快捷栏（第一排放不下自动进 DSPCore 第二排），不再覆盖玩家自定布局；前置新增光子证券交易所与分子装配枢纽。另含 81 种新材料、177 条新配方、55 项新科技与 6 轨固定开局宇宙。'
 if ($Description) { $defaultDescription = $Description }
 $desc = $defaultDescription.Trim()
 if ($desc -match '[\r\n]') { Fail 'description 必须单行' }

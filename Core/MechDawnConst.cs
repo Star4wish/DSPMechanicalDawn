@@ -6,7 +6,7 @@ namespace DSPMechDawn
     {
         internal const string Guid = "org.xcm.dsp.mechdawn";
         internal const string Name = "Mechanical Dawn";
-        internal const string Version = "0.17.0";
+        internal const string Version = "0.18.0";
 
         /// <summary>元素熔炉专属配方运行期类型（0.3.0 起用独立旧式槽 26；数据表的 20 只是语义标记）。</summary>
         internal const int ElementFurnaceRecipeType = 26;

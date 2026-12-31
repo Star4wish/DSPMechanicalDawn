@@ -265,7 +265,6 @@ C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1977.png
 C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1978.png
 C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1979.png
 C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1981.png
-C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1982.png
 C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1983.png
 C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1984.png
 C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\vein_1011.png
@@ -286,8 +285,14 @@ C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1985.png
 C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1986.png
 C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1987.png
 C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1988.png
-C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1989.png
 C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1990.png
 C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1991.png
 C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1992.png
 C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1994.png
+C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\audio\relic_2713_zh.wav
+C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\audio\relic_6007_zh.wav
+C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1995.png
+C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1996.png
+C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\models\element_furnace.obj
+C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_3994.png
+C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\models\material_reformer.obj

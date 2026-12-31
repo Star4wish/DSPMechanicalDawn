@@ -77,27 +77,46 @@ namespace DSPMechDawn
         /// <summary>诊断用：GameLogic.FactorySystemFacilityGameTick_Parallel 的 Postfix 触发计数（默认多线程路径）。</summary>
         private static long _factoryTickParallelCount;
 
-        [HarmonyPatch(typeof(FactorySystem), "GameTick", new Type[] { typeof(long), typeof(bool) })]
-        private static class DebugGameTickProbe
+        private static void GameTickProbePostfix()
         {
-            [HarmonyPostfix]
-            private static void Postfix(long time)
-            {
-                System.Threading.Interlocked.Increment(ref _gameTickPostfixCount);
-            }
+            System.Threading.Interlocked.Increment(ref _gameTickPostfixCount);
+        }
+
+        private static void FactoryTickParallelProbePostfix()
+        {
+            System.Threading.Interlocked.Increment(ref _factoryTickParallelCount);
         }
 
         /// <summary>
+        /// 〔0.18.0〕调试探针改为按需挂载：只有 [Dev] EnableDevConsole=true 时才给工厂更新打计数补丁。
+        /// 之前这两个探针带 [HarmonyPatch] 特性，会随 PatchAll 无条件生效，发布包里也在每帧计数。
         /// 本机默认开启多线程工厂更新，此时走的是 GameLogic.FactorySystemFacilityGameTick_Parallel，
         /// 串行 FactorySystem.GameTick 不会被调用（实测计数恒 0），所以两条路径都要探。
         /// </summary>
-        [HarmonyPatch(typeof(GameLogic), "FactorySystemFacilityGameTick_Parallel", new Type[] { typeof(int), typeof(int) })]
-        private static class DebugFactoryTickParallelProbe
+        internal static void InstallProbes(Harmony harmony)
         {
-            [HarmonyPostfix]
-            private static void Postfix()
+            if (!Enabled || harmony == null)
             {
-                System.Threading.Interlocked.Increment(ref _factoryTickParallelCount);
+                return;
+            }
+            try
+            {
+                MethodInfo serial = AccessTools.Method(typeof(FactorySystem), "GameTick", new Type[] { typeof(long), typeof(bool) });
+                MethodInfo parallel = AccessTools.Method(typeof(GameLogic), "FactorySystemFacilityGameTick_Parallel", new Type[] { typeof(int), typeof(int) });
+                MethodInfo serialPost = typeof(DevConsole).GetMethod(nameof(GameTickProbePostfix), BindingFlags.Static | BindingFlags.NonPublic);
+                MethodInfo parallelPost = typeof(DevConsole).GetMethod(nameof(FactoryTickParallelProbePostfix), BindingFlags.Static | BindingFlags.NonPublic);
+                if (serial == null || parallel == null || serialPost == null || parallelPost == null)
+                {
+                    Plugin.Log.LogWarning("[Dev] 工厂更新调试探针：反射取方法失败，跳过。");
+                    return;
+                }
+                harmony.Patch(serial, postfix: new HarmonyMethod(serialPost));
+                harmony.Patch(parallel, postfix: new HarmonyMethod(parallelPost));
+                Plugin.Log.LogInfo("[Dev] 工厂更新调试探针已挂载（串行 + 并行）。");
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[Dev] 工厂更新调试探针挂载失败：" + ex.Message);
             }
         }
 

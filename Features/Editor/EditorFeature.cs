@@ -13,7 +13,6 @@ namespace DSPMechDawn.Features.Editor
     internal static class EditorFeature
     {
         private static bool applied;
-        private static bool defaultsApplied;
         private static bool loggedNoConfig;
         private static EditorTabsDto configuredTabs;
 
@@ -71,11 +70,9 @@ namespace DSPMechDawn.Features.Editor
             {
                 return;
             }
-            if (!defaultsApplied)
-            {
-                defaultsApplied = true;
-                EditorApply.ApplyGeneratedBuildBarDefaults();
-            }
+            // 0.18.0 起不再调用 EditorApply.ApplyGeneratedBuildBarDefaults()：
+            // 建造栏默认布局改由 Core/BuildBarPlacement.cs 通过 DSPCore 作者默认绑定声明，
+            // 本 MOD 不再直接改写 UIBuildMenu.protos，玩家在建造栏上的重绑/清空不会被启动时覆盖。
             if (applied || EditorConfig.Enabled == null || !EditorConfig.Enabled.Value)
             {
                 return;

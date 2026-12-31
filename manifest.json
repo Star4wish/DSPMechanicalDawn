@@ -1,10 +1,12 @@
 {
   "name": "DSP_MechDawn",
-  "version_number": "0.17.0",
+  "version_number": "0.18.0",
   "website_url": "",
-  "description": "0.17.0：科技树 159 项 6 道垂直隔断重排，1984 引力弹弓上 Y=1 主线，彻底删除 2701–2704；合成器 4 标签页与过滤器 1:1 同步，修复 6011/6201–6210 缺失，PostLoad 防 LDBTool 缓存覆盖。",
+  "description": "0.18.0：8 座新建筑自动排入建造快捷栏（第一排放不下自动进 DSPCore 第二排），不再覆盖玩家自定布局；前置新增光子证券交易所与分子装配枢纽。另含 81 种新材料、177 条新配方、55 项新科技与 6 轨固定开局宇宙。",
   "dependencies": [
     "xiaoye97-BepInEx-5.4.17",
-    "DSPModding-DSPCore-0.3.0"
+    "DSPModding-DSPCore-0.3.0",
+    "Star4wish-PhotonStockExchange-0.3.0",
+    "Star4wish-DSP_MolecularHub-0.3.0"
   ]
 }

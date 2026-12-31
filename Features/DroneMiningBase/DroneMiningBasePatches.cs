@@ -34,7 +34,7 @@ namespace DSPMechDawn.Features.DroneMiningBase
                 Plugin.Log.LogWarning("[DroneMining] 视觉模块安装失败（无飞行动画，逻辑不受影响）：" + e);
             }
 
-            // shift 复制落地崩溃探针/守卫（Lead 维护）
+            // shift 复制落地崩溃守卫（0.18.0 起只留 finalizer；根因已由下方 CopyFix 修复）
             try
             {
                 DroneMiningBaseCrashProbe.Install(harmony);

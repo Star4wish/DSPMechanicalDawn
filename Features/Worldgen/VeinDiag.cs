@@ -36,9 +36,13 @@ namespace DSPMechDawn.Features.Worldgen
             FrameGroupIndex = frameGroupIndex;
         }
 
-        /// <summary>由 WorldgenFeature.Install 调用：挂 UIGame._Update 后置，用于把取景临时打开的矿脉标签自动还原。</summary>
+        /// <summary>由 WorldgenFeature.Install 调用：挂 UIGame._Update 后置，用于把取景临时打开的矿脉标签自动还原。〔0.18.0〕只在开发命令通道开启时挂载，发布态不再每帧进这个后置。</summary>
         internal static void InstallPatches(HarmonyLib.Harmony harmony)
         {
+            if (!DevConsole.Enabled)
+            {
+                return;
+            }
             try
             {
                 System.Reflection.MethodInfo update = HarmonyLib.AccessTools.Method(typeof(UIGame), "_Update", new Type[0]);

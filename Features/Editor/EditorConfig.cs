@@ -142,8 +142,8 @@ namespace DSPMechDawn.Features.Editor
 
         internal static void Init(ConfigFile config)
         {
-            Enabled = config.Bind("Editor", "Enable", true,
-                "编辑器覆盖层总开关（开发工具；配置文件不存在时无任何效果）。");
+            Enabled = config.Bind("Editor", "Enable", false,
+                "编辑器覆盖层总开关（开发工具，默认关；发布包不含可视化编辑器）。要用外部可视化编辑器时改为 true；配置文件不存在时无任何效果。");
             ConfigPath = config.Bind("Editor", "ConfigPath", string.Empty,
                 "editor-config.json 路径；空 = BepInEx\\config\\MechDawn\\editor\\editor-config.json。");
             SnapshotPath = config.Bind("Editor", "SnapshotPath", string.Empty,

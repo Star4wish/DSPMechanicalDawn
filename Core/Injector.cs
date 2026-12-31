@@ -518,6 +518,8 @@ namespace DSPMechDawn
             {
                 Plugin.Log.LogError(Tag + " DSPCore GridIndex 最终落格失败（已隔离，继续执行其余 DataFinalFixes）：" + ex);
             }
+            try { BuildBarPlacement.Apply(); }
+            catch (Exception ex) { Plugin.Log.LogError(Tag + " 建造栏绑定失败（已隔离，不影响其余内容）：" + ex); }
             try { ApplyRecipeEdits(); }
             catch (Exception ex) { Plugin.Log.LogError(Tag + " 原版配方编辑失败：" + ex); }
             try { ApplyRecipeFlags(); }

@@ -6,23 +6,18 @@ using UnityEngine;
 namespace DSPMechDawn.Features.DroneMiningBase
 {
     /// <summary>
-    /// 开发期崩溃探针 / 守卫（0.8.6）。
+    /// 复制落地崩溃守卫（0.8.6 引入，0.18.0 起只保留 finalizer）。
     ///
     /// 背景：用户反馈「shift 复制无人机采矿基站后落地」时报
     ///   System.IndexOutOfRangeException @ BuildingParameters.ApplyPrebuildParametersToEntity (DMD IL_047C)
     /// 该方法的 Harmony DMD 里还有 DSPQualitySystem / MolecularHub / MultipleDelivery 的补丁。
     ///
-    /// 本探针做两件事：
-    ///   1) prefix：记录进入 apply 的 entity / protoId / parameters 长度 / 基站仓储与战斗模块规模；
-    ///   2) finalizer：只对 2714 的实体捕获异常并打印完整现场后**吞掉**（避免测试档直接崩游戏），
-    ///      其它建筑/原版实体保持原样（异常继续抛出）。
-    ///
-    /// 命中后即可从日志定位是原版还是第三方补丁越界；正式修复后可保留 finalizer 作为最终防线。
+    /// 现状：根因已在 0.9.0 由 DroneMiningBaseCopyFix 修复（参数布局平移）。原探针的 prefix
+    /// （打印前 24 次进入现场）属开发期取证，0.18.0 起**不再挂载**；finalizer 保留为最后防线：
+    /// 只对 2714 的实体捕获异常并打印完整现场后吞掉，其它建筑/原版实体保持原样（异常继续抛出）。
     /// </summary>
     internal static class DroneMiningBaseCrashProbe
     {
-        private static int logBudget = 24;
-
         internal static void Install(Harmony harmony)
         {
             try
@@ -34,47 +29,22 @@ namespace DSPMechDawn.Features.DroneMiningBase
                     });
                 if (target == null)
                 {
-                    Plugin.Log.LogWarning("[DroneMining] 崩溃探针：找不到 ApplyPrebuildParametersToEntity，跳过");
+                    Plugin.Log.LogWarning("[DroneMining] 崩溃守卫：找不到 ApplyPrebuildParametersToEntity，跳过");
                     return;
                 }
-                MethodInfo prefix = typeof(DroneMiningBaseCrashProbe).GetMethod(nameof(ProbePrefix), BindingFlags.Static | BindingFlags.NonPublic);
                 MethodInfo finalizer = typeof(DroneMiningBaseCrashProbe).GetMethod(nameof(ProbeFinalizer), BindingFlags.Static | BindingFlags.NonPublic);
-                if (prefix == null || finalizer == null)
+                if (finalizer == null)
                 {
-                    Plugin.Log.LogWarning("[DroneMining] 崩溃探针：反射取方法失败，跳过");
+                    Plugin.Log.LogWarning("[DroneMining] 崩溃守卫：反射取方法失败，跳过");
                     return;
                 }
                 harmony.Patch(target,
-                    prefix: new HarmonyMethod(prefix),
                     finalizer: new HarmonyMethod(finalizer));
-                Plugin.Log.LogInfo("[DroneMining] 崩溃探针已挂载：ApplyPrebuildParametersToEntity prefix+finalizer（仅对 2714 吞异常）");
+                Plugin.Log.LogInfo("[DroneMining] 崩溃守卫已挂载：ApplyPrebuildParametersToEntity finalizer（仅对 2714 吞异常）");
             }
             catch (Exception e)
             {
-                Plugin.Log.LogWarning("[DroneMining] 崩溃探针安装失败：" + e);
-            }
-        }
-
-        private static void ProbePrefix(int entityId, int[] parameters, PlanetFactory factory)
-        {
-            try
-            {
-                if (factory == null || entityId <= 0 || entityId >= factory.entityPool.Length)
-                {
-                    return;
-                }
-                int protoId = factory.entityPool[entityId].protoId;
-                if (protoId != DroneMiningBaseConsts.ItemId || logBudget <= 0)
-                {
-                    return;
-                }
-                logBudget--;
-                Plugin.Log.LogInfo("[DroneMining] apply 进入：eid=" + entityId + " proto=" + protoId
-                    + " parameters=" + DescribeParameters(parameters)
-                    + " 现场=" + DescribeSite(factory, entityId));
-            }
-            catch
-            {
+                Plugin.Log.LogWarning("[DroneMining] 崩溃守卫安装失败：" + e);
             }
         }
 

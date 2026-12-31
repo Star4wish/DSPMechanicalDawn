@@ -5,6 +5,54 @@
 
 ---
 
+## 0.18.0（2026-12-31）〔建造快捷栏自动落位 / 前置依赖补齐 / 玩家向发布说明〕
+
+### 概览
+
+- 版本由 0.17.0 升至 **0.18.0**（`Core/MechDawnConst.cs`、`DSP-MechDawn.csproj`、`manifest.json`）。
+- **`manifest.json` 依赖补齐为 4 项**（R2 包名）：`xiaoye97-BepInEx-5.4.17`、`DSPModding-DSPCore-0.3.0`、`Star4wish-PhotonStockExchange-0.3.0`、`Star4wish-DSP_MolecularHub-0.3.0`。
+  - ⚠ R2 上 `DSP_MolecularHub` 目前最新仍是 **0.2.2**（CommonAPI/LDBTool 旧版），**须先把本地 0.3.0 上传 R2**，否则安装本包会报缺依赖。
+  - 运行期硬依赖仍只有 DSPCore：未装 PSE / MolecularHub 时对应联动自动降级，不会崩溃。
+- 发布包 README 改用玩家向说明 `README-R2.md`（`pack-r2.ps1` 不再把 72KB 开发 README 打进包）。
+
+### 建造快捷栏（DSPCore 原生多排）
+
+- 新增 `Core/BuildBarPlacement.cs`，在 `DataFinalFixes` 阶段按 `LDB.items` 的 `BuildIndex` **实测第一排占用**，用 DSPCore 作者默认绑定（`KeepExisting`）把 8 座新建筑排进建造快捷栏；目标格被占、已被其它作者声明、或第一排已满时**自动落到第二排（扩展行）**，不塞进第一排 11/12 这种没有 F1–F10 热键的格子。
+- 默认落位：
+
+  | 建筑 | 分类 | 位置 |
+  |---|---|---|
+  | 黎明引擎 | 电力 | 第一排第 10 格 |
+  | 黎明之光 | 电力 | 第二排 |
+  | 无人机采矿基站 | 采集 | 第一排第 5 格 |
+  | 流体采集站 | 采集 | 第一排第 6 格 |
+  | 物质重组炉 | 生产 | 第二排 |
+  | 元素熔炉 | 生产 | 第二排 |
+  | 质量驱动器 | 戴森球 | 第一排第 9 格 |
+  | 引力弹弓 | 戴森球 | 第二排 |
+
+  （戴森球第一排第 10 格留给分子装配枢纽；启动日志 `[DSPCore/建造栏]` 会逐座打印实际落位。）
+- **停用旧默认栏位层**：`EditorFeature.Tick` 不再调用 `EditorApply.ApplyGeneratedBuildBarDefaults()`，本 MOD 启动时不再直接改写 `UIBuildMenu.protos`；玩家在建造栏上的重绑/清空不会被覆盖。`Data/GeneratedBuildBar.cs` 保留为历史数据但不再应用。
+- 编辑器覆盖层（外部可视化编辑器专用）改为默认关闭：`[Editor] Enable` 默认 `false`，需要时手动改 `true`；开启且存在 `editor-config.json` 时仍会写建造栏。
+
+### 发布态调试功能清理
+
+排查发现 4 处开发调试功能不受开关控制、随发布包一起生效，0.18.0 起全部关闭：
+
+- `Core/DevConsole.cs`：两个「工厂更新计数」调试探针原先带 `[HarmonyPatch]` 特性，随 `PatchAll` 无条件挂载，发布态也在每帧计数 → 改为 `InstallProbes()`，仅 `[Dev] EnableDevConsole=true` 时挂载。
+- `DroneMiningBaseCrashProbe`：去掉打印前 24 次进入现场的 prefix（根因已在 0.9.0 由 `DroneMiningBaseCopyFix` 修复）；只保留 finalizer 兜底（仅对 2714 吞异常并记错误日志）。
+- `VeinDiag`：`UIGame._Update` 取证后置改为仅在开发命令通道开启时挂载。
+- `EditorConfig`：`[Editor] Enable` 默认值 `true` → `false`。
+
+已核对为默认关闭、无需改动：`EnableDevConsole` / `RunInBackground` / `AutoTestScript` / `AutoLoadSave`、各模块 `Verbose` 与诊断开关、物流面板 `Auto*`、矿脉取证开关、仓储遮罩调试；无调试热键、无屏幕调试界面；落盘诊断（配方页 dump、GridIndex 报告、编辑器快照）均只在开发命令或显式开关下触发。
+
+### 验证口径
+
+- Release 构建 0 Error / 0 Warning；`pack-r2.ps1 -Build` 产出 zip + sha256 并通过脚本内校验。
+- **本轮未执行实机测试**：建造栏落位依赖运行期实测占用，需进游戏核对日志 `[DSPCore/建造栏]` 的 8 行落位记录与「第一排 N 座 / 第二排 M 座」汇总。
+
+---
+
 ## 0.17.0（2026-12-29）〔科技树阶段隔断重排 / 1984 主线化 / 删除 2701–2704 / 4 页签与过滤器同步〕
 
 ### 概览
