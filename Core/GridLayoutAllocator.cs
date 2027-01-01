@@ -333,8 +333,8 @@ namespace DSPMechDawn
                 throw new InvalidOperationException("LDB 或 DSPCore TabSlot 尚未就绪，拒绝分配 GridIndex。");
             }
 
-            TabSlot itemsTab = TabSlot.Vanilla(1);
-            TabSlot buildingsTab = TabSlot.Vanilla(2);
+            TabSlot itemsTab = new TabSlot(1);
+            TabSlot buildingsTab = new TabSlot(2);
             TabSlot itemPickerTab = RecipeTabsFeature.RequireItemPickerTab();
             TabSlot smeltTab = RecipeTabsFeature.RecipeTabFor(RecipeCategory.Smelt);
             TabSlot chemicalTab = RecipeTabsFeature.RecipeTabFor(RecipeCategory.Chemical);
@@ -372,6 +372,32 @@ namespace DSPMechDawn
             HashSet<int> claimedItemRaws = new HashSet<int> { HubRaw };
             HashSet<int> claimedRecipeRaws = new HashSet<int> { HubRaw };
 
+            // 预先登记所有受管物品与活跃配方的首选格（raw），回退时跳过这些格，
+            // 防止先处理项的回退抢占后续受管项的首选格（Issue #2）。
+            HashSet<int> reservedItemRaws = new HashSet<int>();
+            foreach (GridEntry e in VanillaBuildings)
+                reservedItemRaws.Add(DspCoreCompat.GridIndex(buildingsTab, e.Row, e.Col));
+            foreach (ItemDef def in GeneratedItems.Materials)
+                reservedItemRaws.Add(DspCoreCompat.GridIndex(itemPickerTab, def.Row, def.Index));
+            foreach (ItemDef def in GeneratedItems.Buildings)
+                reservedItemRaws.Add(DspCoreCompat.GridIndex(buildingsTab, def.Row, def.Index));
+
+            HashSet<int> reservedRecipeRaws = new HashSet<int>();
+            foreach (GridEntry e in VanillaRecipeItems)
+                reservedRecipeRaws.Add(DspCoreCompat.GridIndex(itemsTab, e.Row, e.Col));
+            foreach (GridEntry e in VanillaRecipeBuildings)
+                reservedRecipeRaws.Add(DspCoreCompat.GridIndex(buildingsTab, e.Row, e.Col));
+            foreach (GridEntry e in VanillaRecipeSmelt)
+                reservedRecipeRaws.Add(DspCoreCompat.GridIndex(smeltTab, e.Row, e.Col));
+            foreach (GridEntry e in VanillaRecipeChemical)
+                reservedRecipeRaws.Add(DspCoreCompat.GridIndex(chemicalTab, e.Row, e.Col));
+            foreach (RecipeDef def in GeneratedRecipes.NewRecipes)
+            {
+                if (def.Retired || def.Placement == RecipePlacement.None) continue;
+                TabSlot tab = RecipeTabsFeature.RecipeTabFor(def.Placement);
+                reservedRecipeRaws.Add(DspCoreCompat.GridIndex(tab, def.Row, def.Index));
+            }
+
             StringBuilder report = new StringBuilder(65536);
             report.AppendLine("Mechanical Dawn final GridIndex report (WP4 统一协调落格)");
             report.AppendLine("generated=" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
@@ -387,21 +413,21 @@ namespace DSPMechDawn
 
             // ---- 物品：63 原版建筑 + 7 MOD 建筑 → Vanilla(2)；81 MOD 材料 → ItemPickerTab ----
             foreach (GridEntry e in VanillaBuildings)
-                AssignItem(e.Id, buildingsTab, e.Row, e.Col, thirdPartyItemRaws, claimedItemRaws, report, newExpectedItemGrid, ref itemFallbacks);
+                AssignItem(e.Id, buildingsTab, e.Row, e.Col, thirdPartyItemRaws, claimedItemRaws, reservedItemRaws, report, newExpectedItemGrid, ref itemFallbacks);
             foreach (ItemDef def in GeneratedItems.Buildings)
-                AssignItem(def.Id, buildingsTab, def.Row, def.Index, thirdPartyItemRaws, claimedItemRaws, report, newExpectedItemGrid, ref itemFallbacks);
+                AssignItem(def.Id, buildingsTab, def.Row, def.Index, thirdPartyItemRaws, claimedItemRaws, reservedItemRaws, report, newExpectedItemGrid, ref itemFallbacks);
             foreach (ItemDef def in GeneratedItems.Materials)
-                AssignItem(def.Id, itemPickerTab, def.Row, def.Index, thirdPartyItemRaws, claimedItemRaws, report, newExpectedItemGrid, ref itemFallbacks);
+                AssignItem(def.Id, itemPickerTab, def.Row, def.Index, thirdPartyItemRaws, claimedItemRaws, reservedItemRaws, report, newExpectedItemGrid, ref itemFallbacks);
 
             // ---- 配方：157 原版（表 1）+ 176 MOD（读 GeneratedRecipes 的 Placement/Row/Index）----
             foreach (GridEntry e in VanillaRecipeItems)
-                AssignRecipe(e.Id, itemsTab, e.Row, e.Col, thirdPartyRecipeRaws, claimedRecipeRaws, report, newExpectedRecipeGrid, ref recipeFallbacks);
+                AssignRecipe(e.Id, itemsTab, e.Row, e.Col, thirdPartyRecipeRaws, claimedRecipeRaws, reservedRecipeRaws, report, newExpectedRecipeGrid, ref recipeFallbacks);
             foreach (GridEntry e in VanillaRecipeBuildings)
-                AssignRecipe(e.Id, buildingsTab, e.Row, e.Col, thirdPartyRecipeRaws, claimedRecipeRaws, report, newExpectedRecipeGrid, ref recipeFallbacks);
+                AssignRecipe(e.Id, buildingsTab, e.Row, e.Col, thirdPartyRecipeRaws, claimedRecipeRaws, reservedRecipeRaws, report, newExpectedRecipeGrid, ref recipeFallbacks);
             foreach (GridEntry e in VanillaRecipeSmelt)
-                AssignRecipe(e.Id, smeltTab, e.Row, e.Col, thirdPartyRecipeRaws, claimedRecipeRaws, report, newExpectedRecipeGrid, ref recipeFallbacks);
+                AssignRecipe(e.Id, smeltTab, e.Row, e.Col, thirdPartyRecipeRaws, claimedRecipeRaws, reservedRecipeRaws, report, newExpectedRecipeGrid, ref recipeFallbacks);
             foreach (GridEntry e in VanillaRecipeChemical)
-                AssignRecipe(e.Id, chemicalTab, e.Row, e.Col, thirdPartyRecipeRaws, claimedRecipeRaws, report, newExpectedRecipeGrid, ref recipeFallbacks);
+                AssignRecipe(e.Id, chemicalTab, e.Row, e.Col, thirdPartyRecipeRaws, claimedRecipeRaws, reservedRecipeRaws, report, newExpectedRecipeGrid, ref recipeFallbacks);
 
             foreach (RecipeDef def in GeneratedRecipes.NewRecipes)
             {
@@ -416,7 +442,7 @@ namespace DSPMechDawn
                     continue;
                 }
                 TabSlot tab = RecipeTabsFeature.RecipeTabFor(def.Placement);
-                AssignRecipe(runtimeId, tab, def.Row, def.Index, thirdPartyRecipeRaws, claimedRecipeRaws, report, newExpectedRecipeGrid, ref recipeFallbacks);
+                AssignRecipe(runtimeId, tab, def.Row, def.Index, thirdPartyRecipeRaws, claimedRecipeRaws, reservedRecipeRaws, report, newExpectedRecipeGrid, ref recipeFallbacks);
             }
 
             // 停用原版高效配方 → 0
@@ -577,25 +603,32 @@ namespace DSPMechDawn
                 throw new InvalidOperationException("活跃配方总数=" + (vanillaRecipes + activeMod) + "，应为 " + ExpectedActiveRecipeCount + "。");
         }
 
-        private static void AssignItem(int id, TabSlot tab, int row, int col, HashSet<int> thirdParty, HashSet<int> claimed, StringBuilder report, Dictionary<int, int> expected, ref int fallbacks)
+        private static void AssignItem(int id, TabSlot tab, int row, int col, HashSet<int> thirdParty, HashSet<int> claimed, HashSet<int> reservedPreferred, StringBuilder report, Dictionary<int, int> expected, ref int fallbacks)
         {
             ItemProto proto = LDB.items.Select(id);
             if (proto == null) throw new InvalidOperationException("找不到待落格的物品 " + id);
             ValidatePreferred(id, row, col, "物品");
 
-            int raw = tab.GridIndex(row, col);
-            if (raw == HubRaw || claimed.Contains(raw))
-                throw new InvalidOperationException("物品 " + id + " 目标格 GridIndex=" + raw + " 与保留格(2410)或本 MOD 其它物品重复。");
+            int raw = DspCoreCompat.GridIndex(tab, row, col);
+            if (raw == HubRaw)
+                throw new InvalidOperationException("物品 " + id + " 目标格 GridIndex=" + raw + " 占用了保留格(2410)。");
 
             bool fallback = false;
-            if (thirdParty.Contains(raw))
+            if (thirdParty.Contains(raw) || claimed.Contains(raw))
             {
-                if (!TryFindFallback(tab, thirdParty, claimed, out row, out col))
-                    throw new InvalidOperationException("物品 " + id + " 所在页签 slot=" + tab.Value + " 已无空闲格可回退。");
-                raw = tab.GridIndex(row, col);
+                int preferredRaw = raw;
+                bool thirdPartyHit = thirdParty.Contains(raw);
+                bool internalHit = claimed.Contains(raw);
+                if (!TryFindFallback(tab, thirdParty, claimed, reservedPreferred, out row, out col))
+                    throw new InvalidOperationException("物品 " + id + " 所在页签 slot=" + tab.Value + " 已无空闲格可回退（原目标格 GridIndex=" + preferredRaw + "）。");
+                raw = DspCoreCompat.GridIndex(tab, row, col);
                 fallback = true;
                 fallbacks++;
-                Plugin.Log.LogWarning(Tag + " 物品 " + id + " 的目标格被第三方 MOD 占用，已回退到 row=" + row + " index=" + col + " GridIndex=" + raw + "。");
+                string reason = (thirdPartyHit && internalHit) ? "被第三方 MOD 与本 MOD 内部同时占用"
+                    : thirdPartyHit ? "被第三方 MOD 占用"
+                    : "已被本 MOD 内部其它物品占用";
+                Plugin.Log.LogWarning(Tag + " 物品 " + id + " 的目标格 GridIndex=" + preferredRaw + " " + reason
+                    + "，已回退到 row=" + row + " index=" + col + " GridIndex=" + raw + "。");
             }
 
             claimed.Add(raw);
@@ -607,25 +640,32 @@ namespace DSPMechDawn
                 + " fallback=" + (fallback ? "true" : "false"));
         }
 
-        private static void AssignRecipe(int id, TabSlot tab, int row, int col, HashSet<int> thirdParty, HashSet<int> claimed, StringBuilder report, Dictionary<int, int> expected, ref int fallbacks)
+        private static void AssignRecipe(int id, TabSlot tab, int row, int col, HashSet<int> thirdParty, HashSet<int> claimed, HashSet<int> reservedPreferred, StringBuilder report, Dictionary<int, int> expected, ref int fallbacks)
         {
             RecipeProto proto = LDB.recipes.Select(id);
             if (proto == null) throw new InvalidOperationException("找不到待落格的配方 " + id);
             ValidatePreferred(id, row, col, "配方");
 
-            int raw = tab.GridIndex(row, col);
-            if (raw == HubRaw || claimed.Contains(raw))
-                throw new InvalidOperationException("配方 " + id + " 目标格 GridIndex=" + raw + " 与保留格(2410)或本 MOD 其它配方重复。");
+            int raw = DspCoreCompat.GridIndex(tab, row, col);
+            if (raw == HubRaw)
+                throw new InvalidOperationException("配方 " + id + " 目标格 GridIndex=" + raw + " 占用了保留格(2410)。");
 
             bool fallback = false;
-            if (thirdParty.Contains(raw))
+            if (thirdParty.Contains(raw) || claimed.Contains(raw))
             {
-                if (!TryFindFallback(tab, thirdParty, claimed, out row, out col))
-                    throw new InvalidOperationException("配方 " + id + " 所在页签 slot=" + tab.Value + " 已无空闲格可回退。");
-                raw = tab.GridIndex(row, col);
+                int preferredRaw = raw;
+                bool thirdPartyHit = thirdParty.Contains(raw);
+                bool internalHit = claimed.Contains(raw);
+                if (!TryFindFallback(tab, thirdParty, claimed, reservedPreferred, out row, out col))
+                    throw new InvalidOperationException("配方 " + id + " 所在页签 slot=" + tab.Value + " 已无空闲格可回退（原目标格 GridIndex=" + preferredRaw + "）。");
+                raw = DspCoreCompat.GridIndex(tab, row, col);
                 fallback = true;
                 fallbacks++;
-                Plugin.Log.LogWarning(Tag + " 配方 " + id + " 的目标格被第三方 MOD 占用，已回退到 row=" + row + " index=" + col + " GridIndex=" + raw + "。");
+                string reason = (thirdPartyHit && internalHit) ? "被第三方 MOD 与本 MOD 内部同时占用"
+                    : thirdPartyHit ? "被第三方 MOD 占用"
+                    : "已被本 MOD 内部其它配方占用";
+                Plugin.Log.LogWarning(Tag + " 配方 " + id + " 的目标格 GridIndex=" + preferredRaw + " " + reason
+                    + "，已回退到 row=" + row + " index=" + col + " GridIndex=" + raw + "。");
             }
 
             claimed.Add(raw);
@@ -637,13 +677,14 @@ namespace DSPMechDawn
                 + " fallback=" + (fallback ? "true" : "false"));
         }
 
-        private static bool TryFindFallback(TabSlot tab, HashSet<int> thirdParty, HashSet<int> claimed, out int row, out int col)
+        private static bool TryFindFallback(TabSlot tab, HashSet<int> thirdParty, HashSet<int> claimed, HashSet<int> reservedPreferred, out int row, out int col)
         {
             for (int i = 0; i < SparseOrder.Length; i++)
             {
                 Cell cell = SparseOrder[i];
-                int raw = tab.GridIndex(cell.Row, cell.Col);
+                int raw = DspCoreCompat.GridIndex(tab, cell.Row, cell.Col);
                 if (raw == HubRaw || claimed.Contains(raw) || thirdParty.Contains(raw)) continue;
+                if (reservedPreferred != null && reservedPreferred.Contains(raw)) continue;
                 row = cell.Row;
                 col = cell.Col;
                 return true;

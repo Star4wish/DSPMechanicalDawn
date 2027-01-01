@@ -1,179 +1,121 @@
 # 机械黎明 / Mechanical Dawn
 
-《戴森球计划》大型内容扩展 MOD。它把前期「矿石 → 精矿 → 金属 → 合金」整条冶炼链重建，并加入 **8 座新建筑、81 种新材料、177 条新配方、55 项新科技**，以及一整套对原版物流、电力、采矿、世界生成的改动。游戏内全部内容中英双语。
+> [English Version Below](#english-version)
 
-> 当前版本 0.18.0 · 实测游戏版本 0.10.35 · 需 BepInEx 5.4.17
+《戴森球计划》大型工业大修与玩法扩展 MOD。重构了从原矿选矿到现代化工的完整工业体系，新增 **8 座机制独特的建筑、81 种新材料、第 7 色「化工矩阵」、177 条新配方与 55 项新科技**，并对母星系生成、物流、电力与采矿体验进行了全面升级。支持中英双语、全套重绘图标、独立 3D 建模与中文顾问配音。
 
----
-
-## 相比原版，这个 MOD 增加了什么
-
-### 一、8 座新建筑
-
-| 建筑 | 建造栏分类 | 用来做什么 |
-|---|---|---|
-| 物质重组炉 | 生产 | 不设配方，把任意物品一对一「重排」成物质图谱上的下一顺位物品 |
-| 质量驱动器 | 戴森球 | 把整组货物直接弹射到同星系的物流运输站，不用翘曲器、不用派船 |
-| 黎明引擎 | 电力 | 烧高能燃料棒的重型发电站，不受地形与数量限制 |
-| 黎明之光 | 电力 | 极地终极电站，一座就能给整颗星球供电 |
-| 元素熔炉 | 生产 | 4 倍冶炼速度，另有 14 条零炉渣的专属配方 |
-| 无人机采矿基站 | 采集 | 放在矿脉旁自动调度无人机采矿，矿石进内置矿仓 |
-| 引力弹弓 | 戴森球 | 把机甲弹射到其他行星，没解锁曲速也能跨星系旅行 |
-| 流体采集站 | 采集 | 海上抽液设施，吞吐量约等于 30 台普通抽水机 |
-
-**物质重组炉** — 不用给它设生产配方。通入「黎明核心」当催化（每枚核心支撑 8 次转化），它就把送进去的物品按物质图谱一对一重构成下一顺位物品；流体也能转化。它有独立面板，显示输入、实时速率、输出、批次进度、增产与功率，并可展开映射表；万一卡料，面板上有「取回输入 / 取回输出」按钮。转化速度可以用升级页的无限科技提升，每级 +10%。
-
-**质量驱动器** — 把一整组满堆叠的货物直接弹射到同恒星系内的行星物流运输站或星际物流运输站，不受大气条件限制。每次发射 1 组货物，星球内瞬时到达，跨星球按距离耗时。发射间隔 16 秒，可通过三级科技缩短到 12 / 8 / 4 秒，窗口里有冷却进度条。可以选配「货物减速网」：每发消耗 1 张，本体最多存 20 张，用来给高速货箱制动。注意它**不再吃太阳帆**——以前喂进去的帆会被当成普通货物打出去。物流总控面板新增了「质量驱动器」分页，能看到每台驱动器的目标塔、货物与发射次数，点击即可定位。
-
-**黎明引擎** — 只烧 4 种高能燃料棒（氢 / 氘核 / 反物质 / 奇异），燃料能级越高出力越大：1.8 / 3.6 / 7.2 / 10.8 GW。不受地形选址和建造数量限制。
-
-**黎明之光** — 只能建在行星的南、北极点（放置预览时会自动吸附最近的极点），每个极点最多 1 座，全星球最多 2 座。用同一套燃料棒，出力是黎明引擎的 10 倍：18 / 36 / 72 / 108 GW。它提供**全球范围电网覆盖**，建一座就能给整颗星球供电。
-
-**元素熔炉** — 一进一出两个接口，4 倍标准冶炼速度。除兼容全部常规冶炼配方外，还有 14 条专属配方：在原子尺度直接解离原矿，做零炉渣、无副产物的元素直熔，以及多元混合板共熔。外观是前文明遗迹风格的独立模型。⚠ 它的解锁需要把遗迹星球上那座元素熔炉拆回来当研究材料，所以别把遗迹拆光。
-
-**无人机采矿基站** — 放在矿脉附近即自动开工：扫描 100 m 范围内的矿脉，调度采矿无人机（每个矿点最多 4 架、每座基站最多 100 架、单架 180/min）把矿石采进内置 200 格矿仓。功耗随出勤机群起伏（待机约 60 kW，每架约 1.26 MW），满仓后自动转入低耗待命。矿点采空会自动改派；矿种自动锁定范围内储量最多的一种。半径、每矿点机数、单架产量与耗电都能在配置里调。
-
-**引力弹弓** — 机甲站到建筑 2 m 内锁定目标行星，蓄能后把伊卡洛斯以约 4 AU/s 弹射出去，没解锁曲速也能跨星系旅行。航程越远耗电越高；启航后不能中途折返、不能减速，到达目标行星空域后自动减速捕获。
-
-**流体采集站** — 直接锚定在任意液态海洋上的海上综合设施，支持水、硫酸、原油，以及本 MOD 新增的卤水 / 石脑油 / 苯。吞吐量约为 30 台普通抽水机的总和（约 9 MW 工作 / 360 kW 待机），内置储液仓，直接并入行星物流网络；一层有 12 个端口。
-
-### 二、一整条新产业链
-
-- **81 种新材料**：选矿、冶金、建材、半导体、合金、环保回收、混合板，以及 10 种化工材料。
-- **第 7 种研究矩阵「化工矩阵」**（橙色，排在蓝 / 红 / 黄之后），中后期科技都会用到。
-- **177 条新配方**，集中在合成器的「熔炼」「化工」页签。
-- **19 条原版配方被改造**（原料、机器类型或解锁科技有变化）。
-- **6 条原版的高效 / 替代配方被停用**：旧产线照常生产，但这些配方不再出现在配方选择器和科技列表里。
-
-### 三、55 项新科技与重排的科技树
-
-- 55 项新科技，从前期冶炼一路铺到终极电站。
-- 整棵科技树按 6 个阶段重新排布，阶段之间留有明显的纵向隔断，方便按阶段推进。
-- 驱动引擎 Lv.2 以上与翘曲器的升级科技改为需要全部 6 种研究矩阵；新增「空间翘曲」「高效空间翘曲」两项科技。
-- 质量驱动器三级提速科技（16 秒 → 12 秒 → 8 秒 → 4 秒）。
-- 物质重组炉转化速度无限科技（每级 +10%）。
-
-### 四、对原版内容的改动
-
-**物流**
-
-- 行星内 / 星际物流运输站在第 17 层新增 12 个进出口，**总共 24 个端口**。
-- 物流体系再平衡：行星内物流塔最多 30 架运输机、仓储 5000；星际物流塔最多 30 架运输机、10 艘运输船、仓储 15000；新档和旧档都会一次性提升初始载量与速度。（同时装了星环 OrbitalRing 时，这项和上面的 24 端口会自动让出。）
-
-**采矿与采集**
-
-- 矿机、钻井、抽水机跟随集装分拣器等级自动**四堆叠**输出。
-- 抽水机支持全部 6 种液态海洋。
-
-**电力**
-
-- 卫星配电站的连接距离与供电半径翻倍。
-- 太阳能板重做：单块 36 MW，造价 ×10，相邻互连范围 295 m；只能建在赤道的 4 个等分点上，全星球最多 4 座。
-- 星球主题加成：熔岩星球太阳能 200%；飓风石林太阳能 45%、风能 1000%。
-
-**界面与操作**
-
-- 合成器与配方选择器改为「物品 / 建筑 / 熔炼 / 化工」四页签。
-- 物品选择器新增「机械黎明」页，收纳本 MOD 的 81 种材料。
-- 建筑交互距离翻倍（默认 35 m → 70 m，可在配置里关掉）。
-- 8 种原版矿物换了更贴近设计的名字：铁矿→磁铁矿、铜矿→黄铜矿、钛石→钛铁矿、石矿→石灰岩、煤矿→烟煤、可燃冰→陨铁等；原油精炼厂改名为「精炼厂」。
-
-### 五、世界生成与遗迹
-
-- 新宇宙固定 6 轨开局：熔岩、气态巨星、地中海、月球、极寒冻土、飓风石林。
-- 出生星球注入 6 种珍奇矿；地中海类型星球有「单质铜脉」；稀有矿只在地中海类型星球生成。
-- 母星系部分星球不再生成硅 / 钛 / 煤矿。
-- 新增 4 种液态海洋：原油、卤水、石脑油、苯。
-- 两颗遗迹星球：极寒冻土的北极预置 1 座分子装配枢纽，飓风石林的北极预置 1 座元素熔炉；首次降落会有中文顾问语音引导。
-- 以上世界生成改动**只对新宇宙生效**，旧存档不补刷、不回溯。
-
-### 六、建造快捷栏：新增建筑默认放在哪
-
-本 MOD 的 8 座新建筑会自动出现在建造快捷栏上，放不下的进第二排（DSPCore 提供的扩展行）：
-
-| 建筑 | 分类 | 默认位置 |
-|---|---|---|
-| 黎明引擎 | 电力 | 第一排第 10 格 |
-| 黎明之光 | 电力 | 第二排 |
-| 无人机采矿基站 | 采集 | 第一排第 5 格 |
-| 流体采集站 | 采集 | 第一排第 6 格 |
-| 物质重组炉 | 生产 | 第二排 |
-| 元素熔炉 | 生产 | 第二排 |
-| 质量驱动器 | 戴森球 | 第一排第 9 格 |
-| 引力弹弓 | 戴森球 | 第二排 |
-
-- 第一排就是原版那一行（第 1–10 格对应 F1–F10）；第二排在建造栏里往下翻即可看到。
-- 这些只是默认建议。你可以按 DSPCore 建造栏自带的方式随意重绑或清空，**本 MOD 启动时不会再把它们改回去**。
-- 启动时会按实际占用自动避让：如果目标格已经被原版或其它 MOD 的建筑占着，该建筑会改放第二排，所以实际位置可能与上表略有出入。
+> **R2 包名变更（2027-01-01）**：本包在 R2 / Thunderstore 上的名称由 `DSP_MechDawn` 改为 **`MechanicalDawn`**，内容与玩法延续，自 0.18.0 起继续在新包名下更新。旧包不再更新，请卸载 `DSP_MechDawn` 后安装 `MechanicalDawn`；前置的光子证券交易所与分子装配枢纽需 0.3.1 及以上。
+>
+> **Renamed on R2 / Thunderstore**: the package name changed from `DSP_MechDawn` to **`MechanicalDawn`** on 2027-01-01. The old package is no longer updated — uninstall `DSP_MechDawn` and install `MechanicalDawn` instead. Releases continue under the new name from 0.18.0 onward.
 
 ---
 
-## 安装
+## 核心亮点
 
-**推荐：r2modman（或 Thunderstore Mod Manager）**
+### 1. 真实感十足的选矿冶金与现代化工体系
+告别原版「挖矿直接烧铁块/铜块」的极简流程，建立起 **原矿破碎筛分 → 精矿提纯 → 冶炼/合金/半导体 → 尾矿炉渣回收** 的完整闭环，并引入氯碱工业、烯烃炼化、精细氧化等现代化工产线，以及介于黄矩阵与紫矩阵之间的第 7 种研究矩阵——**化工矩阵（橙色）**。
 
-1. 选择 Dyson Sphere Program。
-2. 在在线商店搜索 `DSP_MechDawn`，点击安装，4 个前置会自动装好。
+### 2. 八座机制全新的特色建筑
+不是简单的数值换皮，每座新建筑都改变了原有的基建逻辑：
 
-**手动安装**
+| 建筑 | 定位 | 核心机制与爽点 |
+| :--- | :--- | :--- |
+| **无人机采矿基站** | 采集 | 放下即自动扫描 100m 内矿脉，调度最多 100 架无人机采矿入仓（内置 200 格），告别密集铺矿机拉带子 |
+| **流体采集站** | 采集 | 海上物流一体巨型抽液站，吞吐量约等于 **30 台抽水机**，自带储液仓与 12 个物流端口，支持全部 6 种海洋 |
+| **元素熔炉** | 生产 | 前文明风格独立 3D 模型；**4 倍冶炼速度**，独享 14 条**零炉渣原矿直熔**与**多元混合板共熔**专属配方 |
+| **物质重组炉** | 生产 | 独立 3D 模型与专属面板；**无需设配方**，消耗「黎明核心」将任意物品（含流体）按图谱 1:1 重组为下一顺位物品 |
+| **质量驱动器** | 物流 | 无需翘曲器与运输船，把整组货物直接弹射至同星系任意行星/星际物流塔（最高 4 秒/发，接入物流总控面板） |
+| **引力弹弓** | 航行 | **红矩阵阶段即可解锁**！将机甲以 4 AU/s 弹射至其他行星甚至跨恒星系，未解锁曲速也能远航开拓 |
+| **黎明引擎** | 电力 | 燃烧氢 / 氘核 / 反物质 / 奇异四种高能燃料棒的重型电站，单座最高 **10.8 GW**，建造位置与数量不限 |
+| **黎明之光** | 电力 | 极地终极奇观电站（南北极各限 1 座），单座最高 **108 GW**，**建起一座即可无线覆盖全球电网** |
 
-把压缩包里的 `BepInEx/plugins/DSP-MechDawn/` 整个目录放进游戏的 `BepInEx/plugins/`。务必带上 `Resources` 子目录（150 张图标、2 条语音、模型文件）——只拷 DLL 会让图标全部回退成原版。
-
-**前置 MOD**
-
-| 前置 | 版本 | 说明 |
-|---|---|---|
-| BepInEx | 5.4.17 | 运行宿主 |
-| DSPCore | 0.3.0 | 唯一的运行期硬依赖 |
-| PhotonStockExchange（光子证券交易所） | 0.3.0 | 能量币相关联动 |
-| DSP_MolecularHub（分子装配枢纽） | 0.3.0 | 枢纽建筑、遗迹与科技联动 |
-
----
-
-## 存档注意事项（升级前必读）
-
-1. **物流站 24 端口**：用新版保存后，存档里的 24 槽连接只能在装有本 MOD 的环境读回；卸掉 MOD 后这些连接会丢失。
-2. **早期版本的 4 座自制建筑已彻底删除**（破碎机 / 焦炉 / 电解槽 / 单晶炉）：旧存档里如果还有它们的实体，本版不会再自动清理，请先备份存档。
-3. **被改造的原版配方**：旧存档里正在跑这些配方的熔炉 / 制造台，需要拆掉重放才会按新配方工作。
-4. **被停用的 6 条原版配方**：旧机器照常生产，但配方不再出现在配方选择器和科技列表里。
-5. **世界生成改动只对新宇宙生效**：稀有矿、新海洋、6 轨开局、单质铜脉、删矿都不会回溯到旧存档。
-6. **卸载 MOD 后再读档不会崩溃**，但本 MOD 的物品 / 建筑 / 配方会变成未知物件并被清理。
-7. **从旧版本升级时**，建议先备份，然后删掉两个旧缓存文件（它们可能把旧格位写回来）：
-   - `BepInEx\config\LDBTool\LDBTool.CustomGridIndex.cfg`
-   - `BepInEx\config\DSPCore\StableProtoIds.tsv`
-8. 改写原版配方可能导致部分成就判定异常，建议用测试档体验。
+### 3. 定制 6 轨母星系与前文明遗迹探索
+新档母星系固定由 6 颗特色天体组成：**熔岩星、气态巨星、地中海（出生星）、月球、极寒冻土、飓风石林**。其中极寒冻土与飓风石林的北极预置了前文明遗迹（**分子装配枢纽**与**元素熔炉**），首次降落将触发原版音色的中文顾问语音引导。
 
 ---
 
-## 已知限制
+## 相比原版改动了什么？
 
-- **无人机采矿基站**：矿仓窗口只有约 2 行能直接点选（数据层的 200 格、分拣器进出与存档都正常）；不参与联机同步；矿种自动锁定范围内储量最多的 1 种。
-- **联机**：质量驱动器、引力弹弓、遗迹注入等不承诺多人同步；检测到正在联机时，遗迹默认跳过注入。
-- **元素熔炉**的解锁链依赖遗迹星球，遗迹拆光会卡住这条链。
-- **物质重组炉**面板里的映射表只显示前 8 对。
-- **质量驱动器**不再消耗太阳帆，继续喂帆会被当成普通货物发射。
-- 单质铜与黄铜矿的矿簇显示名都是「黄铜矿脉」，但产物不同。
+- **矿物与原版配方重构**
+  - 原版基础矿物更名并调整性质（磁铁矿、黄铜矿、钛铁矿、石灰岩、烟煤、陨铁等）：常规矿石需先选矿才能入炉；出生点旁额外生成**陨铁、单质铜**供前期直熔过渡。
+  - **改造 19 条原版配方**（黄/紫/绿/白矩阵等核心产线均接入新材料），**停用 6 条原版捷径配方**（如刺笋制碳纳米管、光栅石制光子合并器、原版地基等）。
+- **科技树与推进节奏重排**
+  - 全树 165 项科技按 **6 道纵向阶段隔断**重新排布，脉络清晰。
+  - **星际物流塔**后移至六色矩阵阶段，中期跨星球货运改由**质量驱动器**担纲；**驱动引擎 Lv.2+ 与空间翘曲**调整至绿矩阵阶段；**引力弹弓**提前至红矩阵主线；宇宙矩阵（白）科技精简为仅消耗白矩阵本身。
+- **星球资源分布与 4 种新海洋（仅新档生效）**
+  - 出生星自带 **6 种珍奇矿脉**；非地中海星球不再刷稀有矿，且母星系部分星球移除了硅/钛/煤矿，强化星球分工。
+  - 无生命星球新增 **原油、卤水、石脑油、苯** 4 种液态海洋，普通抽水机与流体采集站均可直接抽取。
+- **物流、采矿与电力大幅强化**
+  - **物流塔双层 24 端口 & 运力提升**：行星/星际物流塔新增二层 12 个端口（共 **24 进出口**），仓储扩容至 5000 / 15000，机船数量、初始载量与速度全面上调（同装《星环 OrbitalRing》时自动兼容让出）。
+  - **采集自动四堆叠**：原版矿机、大型采矿机、原油萃取站、抽水机随集装科技自动输出最高 **4 层堆叠**。
+  - **电网与风光发电重做**：**卫星配电站**供电与连接距离翻倍；**太阳能板**改为赤道四等分点巨型阵列（全星限 4 座，单座 **36 MW**、造价 ×10，免电线自成环网）；熔岩星光能 **200%**，飓风石林风能 **1000%**（光能 45%）。
+- **界面与操作优化**
+  - 机甲建筑交互距离**翻倍**（35m → 70m）；合成器与配方界面整合为「物品 / 建筑 / 熔炼 / 化工」四页签；物品筛选器新增「机械黎明」专页；新建筑自动落位建造快捷栏（支持第二排扩展，不覆盖玩家自定义布局）。
 
 ---
 
-## 常用设置项
+## 安装与开档须知
 
-配置文件：`BepInEx\config\org.xcm.dsp.mechdawn.cfg`，每一项都带中文说明。
-
-- `[Features]`：无人机采矿基站、物质重组炉、元素熔炉、遗迹语音、交互距离翻倍、配方页签等总开关。
-- `[DroneMiningBase]`：扫描半径、每矿点机数、单架耗电、单架产量。
-- 质量驱动器 / 引力弹弓 / 元素熔炉各自段落里的发射间隔、功率、弹射速度、冶炼倍率等数值。
+- **安装方式**：推荐使用 **r2modman / Thunderstore** 搜索 `MechanicalDawn` 一键安装（自动配置 `BepInEx 5.4.17`、`DSPCore 0.3.0`、`PhotonStockExchange 0.3.1`、`DSP_MolecularHub 0.3.1` 前置）。手动安装请务必将 `DSP-MechDawn.dll` 与整个 `Resources` 文件夹一并放入 `BepInEx/plugins/DSP-MechDawn/`。
+- **强烈建议开新档**：6 轨母星系、新化工海洋、珍奇矿分布与删矿规则**仅对新宇宙生效**。
+- **遗迹切勿丢弃**：遗迹星球北极预置的前文明建筑是解锁对应科技的必需材料，拆回后请妥善保管。
+- **存档注意**：启用双层 24 端口物流塔并保存后，中途卸载本 MOD 会导致超出原版的端口连接丢失；联机模式暂不支持部分新建筑同步，建议单人游玩。
 
 ---
 
-## English summary
+# English Version
 
-Mechanical Dawn rebuilds the early-game smelting chain and adds 8 buildings, 81 materials, 177 recipes and 55 technologies, plus reworks to logistics, power, mining and world generation. Everything is bilingual (Chinese / English).
+**Mechanical Dawn** is a major industrial overhaul and content expansion for *Dyson Sphere Program*. It rebuilds the production chain from raw ore beneficiation to modern chemical engineering, adding **8 mechanically unique buildings, 81 new materials, a 7th research matrix (Chemical Matrix), 177 new recipes, and 55 new technologies**, alongside sweeping upgrades to starting system generation, logistics, power, and mining. Fully localized in English and Chinese with custom icons and 3D models.
 
-New buildings: **Matter Recombiner** (recipe-free item transmutation powered by Dawn Cores), **Mass Driver** (launches a full cargo stack straight to a logistics station in the same system), **Dawn Engine** and **Dawn Light** (high-energy power plants; Dawn Light is pole-only and covers the whole planet with the power grid), **Element Furnace** (4x smelting with 14 zero-slag recipes), **Drone Mining Base** (automated mining within 100 m into a built-in ore buffer), **Gravity Slingshot** (launches the mecha to another planet at ~4 AU/s without warpers) and **Fluid Extractor** (offshore pump with ~30x pump throughput).
+---
 
-Other additions: a 7th research matrix (Chemical Matrix), 19 reworked vanilla recipes, 6 disabled vanilla recipes, a 6-stage tech tree layout, 24-port logistics stations, 4-stack miners, rebalanced logistics towers, doubled satellite substation range, reworked solar panels, 4 new liquid oceans, a fixed 6-planet starting system, two relic planets with voiced advisor tips, and a new "Mechanical Dawn" tab in the item picker.
+## Highlights
 
-New buildings are placed on the build bar automatically: the first row when a slot is free, otherwise the second row provided by DSPCore. You can rebind or clear them freely — the mod no longer overwrites your layout.
+### 1. Deep Metallurgy & Modern Chemical Chains
+Replaces vanilla's one-step ore smelting with a cohesive **Ore Crushing & Screening → Concentrate Refining → Smelting / Alloys / Semiconductors → Slag & Tailings Recycling** loop, expanded with chlor-alkali electrolysis, olefin refining, fine oxidation chemistry, and the **Chemical Matrix (Orange)** sitting between Yellow and Purple matrices.
 
-Requires BepInEx 5.4.17, DSPCore 0.3.0, PhotonStockExchange 0.3.0 and DSP_MolecularHub 0.3.0. See the Chinese sections above for save-game warnings before upgrading.
+### 2. Eight Mechanically Unique Buildings
+Every new structure introduces fresh logistics, power, or production mechanics rather than mere stat bumps:
+
+| Building | Category | What Makes It Special |
+| :--- | :--- | :--- |
+| **Drone Mining Base** | Mining | Automatically scans veins within 100 m and dispatches up to 100 mining drones into a 200-slot internal buffer—no belt spaghetti around veins |
+| **Fluid Extractor** | Mining | Offshore logistics-integrated pumping complex with **~30× water pump throughput**, built-in tank, and 12 belt ports across all 6 ocean types |
+| **Elemental Furnace** | Production | Custom precursor 3D model; **4× smelting speed** plus 14 exclusive **zero-slag direct ore smelting** and **composite plate co-melting** recipes |
+| **Matter Recombiner** | Production | Custom 3D model & UI; **recipe-free transmutation** using *Dawn Cores* to convert any item or fluid 1:1 into the next entry in the matter sequence |
+| **Mass Driver** | Logistics | Launches full cargo stacks straight to any PLS or ILS in the same star system without warpers or vessels (upgradable to 4 s/shot, integrated into Control Panel) |
+| **Gravity Slingshot** | Travel | **Unlocked at Red Matrix!** Launches Icarus at 4 AU/s to other planets or even across star systems before unlocking space warpers |
+| **Dawn Engine** | Power | Heavy power plant burning Hydrogen, Deuteron, Antimatter, or Strange fuel rods for up to **10.8 GW** per unit, with no placement or count limits |
+| **Dawnlight** | Power | Polar megastructure (max 1 per pole, 2 per planet) outputting up to **108 GW** and **providing wireless planet-wide power grid coverage** |
+
+### 3. Custom 6-Orbit Starting System & Precursor Ruins
+New games feature a curated 6-body home system: **Lava, Gas Giant, Mediterranean (Birth Planet), Moon, Ice Field, and Hurricane Stone Forest**. Precursor ruins (**Molecular Assembly Hub** and **Elemental Furnace**) await at the north poles of the Ice Field and Hurricane planets, complete with advisor tips upon first landing.
+
+---
+
+## What Changed Compared to Vanilla?
+
+- **Ores & Vanilla Recipes Reworked**
+  - Base ores are renamed and reworked (*Magnetite, Chalcopyrite, Ilmenite, Limestone, Bituminous Coal, Meteoric Iron*, etc.): standard ores require beneficiation before smelting, while **Meteoric Iron** and **Native Copper** spawn near your landing site for direct early-game smelting.
+  - **19 vanilla recipes reworked** (Yellow, Purple, Green, and White matrices integrate new materials) and **6 vanilla shortcut recipes disabled** (e.g., spiniform carbon nanotubes, grating crystal photon combiners, vanilla foundation).
+- **Reorganized Tech Tree & Progression Pacing**
+  - All 165 technologies are arranged into **6 clean vertical stage partitions**.
+  - **Interstellar Logistics Station (ILS)** moves to the 6-matrix tier while **Mass Drivers** handle mid-game interplanetary freight; **Drive Engine Lv.2+ and Space Warpers** move to Green Matrix; **Gravity Slingshot** joins the Red Matrix main line; **Universe Matrix (White)** techs now consume only White Matrices.
+- **Planetary Resources & 4 New Chemical Oceans (New Saves Only)**
+  - The Mediterranean birth planet spawns **6 rare vein types**; non-Mediterranean planets no longer spawn rare veins, and selected home-system planets omit Silicon, Titanium, or Coal to encourage interplanetary specialization.
+  - Lifeless planets can now generate **Crude Oil, Brine, Naphtha, and Benzene** oceans, extractable by both standard Water Pumps and Fluid Extractors.
+- **Supercharged Logistics, Mining & Power**
+  - **24-Port Double-Layer Logistics Towers & Rebalance**: PLS and ILS gain 12 upper-layer ports (**24 ports total**), expanded storage (5,000 / 15,000), 30 drones, and boosted vessel/drone capacity and speed (automatically yields if *OrbitalRing* is installed).
+  - **Auto 4-Stack Collectors**: Miners, Advanced Miners, Oil Extractors, and Water Pumps automatically output up to **4-stacked cargo** based on your sorter stacking tech.
+  - **Power Grid & Renewables Overhaul**: **Satellite Substations** have doubled connection and coverage range; **Solar Panels** become equatorial 4-point mega-arrays (max 4 per planet, **36 MW** each, 10× cost, self-linking into an equatorial ring); Lava planets get **200% solar**, and Hurricane Stone Forests get **1000% wind** (45% solar).
+- **UI & Quality of Life**
+  - **2× building interaction reach** (35 m → 70 m); Replicator and recipe pickers use clean *Items / Buildings / Smelting / Chemical* tabs; Item Picker adds a dedicated *Mechanical Dawn* tab; new buildings auto-populate the build bar (using DSPCore's 2nd row when needed without overwriting custom keybinds).
+
+---
+
+## Installation & Save Notes
+
+- **Installation**: Install `MechanicalDawn` via **r2modman / Thunderstore Mod Manager** (automatically pulls `BepInEx 5.4.17`, `DSPCore 0.3.0`, `PhotonStockExchange 0.3.1`, and `DSP_MolecularHub 0.3.1`). For manual installation, copy both `DSP-MechDawn.dll` and the entire `Resources` folder into `BepInEx/plugins/DSP-MechDawn/`.
+- **Start a New Save**: The 6-orbit home system, chemical oceans, rare vein distribution, and vein removal rules **only apply when generating a new universe**.
+- **Keep Precursor Relics**: The pre-placed buildings at the north poles of the two relic planets are required research items to unlock their respective tech chains—do not trash them!
+- **Save Compatibility**: Saves made with 24-port logistics towers require this mod to retain upper-port belt connections; multiplayer mods (e.g., Nebula) are not supported for custom building sync.

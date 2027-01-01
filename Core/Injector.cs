@@ -400,7 +400,8 @@ namespace DSPMechDawn
                     {
                         outputs[i] = new ItemAmount(def.Out[i], def.OutCount[i]);
                     }
-                    RecipeProtoBuilder rb = ctx.CreateRecipe(
+                    RecipeProtoBuilder rb = DspCoreCompat.CreateRecipe(
+                        ctx,
                         new ProtoStableId(StableKey("recipe", def.Id), def.Id),
                         type,
                         Math.Min(Math.Max(1, def.Time), MaxRecipeTicks) / 60.0,
@@ -977,6 +978,27 @@ namespace DSPMechDawn
             }
         }
 
+        internal static void CollectStarterRecipeIds(List<int> target)
+        {
+            if (target == null)
+            {
+                return;
+            }
+            for (int i = 0; i < GeneratedRecipes.NewRecipes.Length; i++)
+            {
+                RecipeDef def = GeneratedRecipes.NewRecipes[i];
+                if (def.Retired || def.Placement == RecipePlacement.None || def.Tech > 0)
+                {
+                    continue;
+                }
+                int rid = ResolveRecipeId(def.Id);
+                if (rid > 0 && !IsDisabledRecipe(rid) && !target.Contains(rid))
+                {
+                    target.Add(rid);
+                }
+            }
+        }
+
         private static void StripDisabledRecipesFromItems()
         {
             if (LDB.items == null || LDB.items.dataArray == null)
@@ -1242,10 +1264,47 @@ namespace DSPMechDawn
                 {
                     Plugin.Log.LogInfo("[DSPCore/Injector] 读档清理已停用配方解锁状态：" + removed + " 条");
                 }
+                UnlockStarterRecipes(__instance, "读档");
             }
             catch (Exception ex)
             {
                 Plugin.Log.LogWarning("[DSPCore/Injector] 读档清理停用配方失败（已隔离）：" + ex.Message);
+            }
+        }
+
+        private static void UnlockStarterRecipes(GameHistoryData history, string source)
+        {
+            if (history == null || history.recipeUnlocked == null)
+            {
+                return;
+            }
+            List<int> starters = new List<int>(16);
+            Injector.CollectStarterRecipeIds(starters);
+            int added = 0;
+            for (int i = 0; i < starters.Count; i++)
+            {
+                if (history.recipeUnlocked.Add(starters[i]))
+                {
+                    added++;
+                }
+            }
+            if (added > 0)
+            {
+                Plugin.Log.LogInfo("[DSPCore/Injector] " + source + " 解锁开局无科技配方：" + added + " 条");
+            }
+        }
+
+        [HarmonyLib.HarmonyPatch(typeof(GameHistoryData), "SetForNewGame")]
+        [HarmonyLib.HarmonyPostfix]
+        private static void AfterSetForNewGame(GameHistoryData __instance)
+        {
+            try
+            {
+                UnlockStarterRecipes(__instance, "开新档");
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[DSPCore/Injector] 开新档解锁开局配方失败（已隔离）：" + ex.Message);
             }
         }
 

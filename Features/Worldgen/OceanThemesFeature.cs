@@ -83,6 +83,7 @@ namespace DSPMechDawn.Features.Worldgen
             }
             _applied = true;
             ApplyOceanThemes();
+            EnsureIceWorldOilTheme();
             ExtendWaterPumpTypes();
         }
 
@@ -184,6 +185,112 @@ namespace DSPMechDawn.Features.Worldgen
             {
                 mat.SetColor(prop, color);
             }
+        }
+
+        /// <summary>
+        /// 〔极寒冻土（主题 24）〕补全原版原油矿脉生成配置：
+        /// 原版 PlanetAlgorithm.GenerateVeins 把 ThemeProto.VeinSpot/VeinCount/VeinOpacity 的 1 号位起
+        /// 复制到 EVeinType 对应位置，所以 0-based 下标 6 就是 EVeinType.Oil(7)。
+        /// 该主题原版没有原油矿，这里只在 VeinSpot[6] &lt;= 0 时补上：
+        ///   VeinSpot[6]=4（原版再加 Next(-1,2) → 3~5 座油井）、VeinCount[6]=1、VeinOpacity[6]=0.7。
+        /// </summary>
+        private static void EnsureIceWorldOilTheme()
+        {
+            try
+            {
+                if (LDB.themes == null)
+                {
+                    return;
+                }
+                ThemeProto theme = LDB.themes.Select(24);
+                if (theme == null)
+                {
+                    // id 随版本可能变动时的兜底：按中文显示名扫描。
+                    ThemeProto[] all = LDB.themes.dataArray;
+                    if (all != null)
+                    {
+                        for (int i = 0; i < all.Length; i++)
+                        {
+                            if (IsIceWorldTheme(all[i]))
+                            {
+                                theme = all[i];
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (theme == null)
+                {
+                    Plugin.Log.LogWarning(Tag + " 找不到极寒冻土主题（id=24 / 显示名），跳过原油配置补全。");
+                    return;
+                }
+
+                // 原版主题表长度不足 7 时补齐（保留原有元素；null 则新建）。
+                theme.VeinSpot = EnsureMinLength(theme.VeinSpot, 7);
+                theme.VeinCount = EnsureMinLength(theme.VeinCount, 7);
+                theme.VeinOpacity = EnsureMinLength(theme.VeinOpacity, 7);
+                if (theme.VeinSpot[6] > 0)
+                {
+                    return;
+                }
+
+                int oldSpot = theme.VeinSpot[6];
+                float oldCount = theme.VeinCount[6];
+                float oldOpacity = theme.VeinOpacity[6];
+                theme.VeinSpot[6] = 4;
+                theme.VeinCount[6] = 1f;
+                theme.VeinOpacity[6] = 0.7f;
+                Plugin.Log.LogInfo(string.Format(
+                    "[OceanThemes] 极寒冻土（主题 {0}）补全原版原油生成配置：VeinSpot[6]={1}→4, VeinCount[6]={2:0.##}→1, VeinOpacity[6]={3:0.##}→0.7",
+                    theme.ID, oldSpot, oldCount, oldOpacity));
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning(Tag + " 补全极寒冻土原油生成配置失败（已隔离）：" + ex.Message);
+            }
+        }
+
+        private static bool IsIceWorldTheme(ThemeProto theme)
+        {
+            if (theme == null)
+            {
+                return false;
+            }
+            string name = theme.DisplayName;
+            if (name == "极寒冻土")
+            {
+                return true;
+            }
+            if (!string.IsNullOrEmpty(name))
+            {
+                try
+                {
+                    if (name.Translate() == "极寒冻土")
+                    {
+                        return true;
+                    }
+                }
+                catch
+                {
+                    // 本地化未就绪时忽略，按非极寒冻土处理。
+                }
+            }
+            return false;
+        }
+
+        /// <summary>保证数组至少为指定长度：保留原有元素，长度不足时扩容，null 时新建。</summary>
+        private static T[] EnsureMinLength<T>(T[] source, int length)
+        {
+            if (source != null && source.Length >= length)
+            {
+                return source;
+            }
+            T[] result = new T[length];
+            if (source != null)
+            {
+                Array.Copy(source, result, source.Length);
+            }
+            return result;
         }
 
         private static void ExtendWaterPumpTypes()

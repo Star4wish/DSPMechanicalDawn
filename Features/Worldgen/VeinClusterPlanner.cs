@@ -79,6 +79,21 @@ namespace DSPMechDawn.Features.Worldgen
         /// <summary>同一矿场里第 2/3 组的切向偏移（弧度，≈10 米）——「一片区域内多个同类型矿组」。</summary>
         private const float GroupSpreadInField = 0.05f;
 
+        // Issue #3：原油不再用 OilGroupSpreadInField（0.07 弧度≈14 米）把 3 口井挤在同一个 fieldDir 周围，
+        // 改为 BuildOilField 的「每口井独立落点 + 干地净空」口径。
+
+        /// <summary>独立油井之间的最小角距（弧度，≈44 米）——3 座原油萃取器需拉开距离避免碰撞。</summary>
+        private const float OilWellMinSep = 0.22f;
+
+        /// <summary>独立油井之间的放宽最小角距（弧度，≈30 米）——水域多的种子兜底。</summary>
+        private const float OilWellMinSepRelaxed = 0.15f;
+
+        /// <summary>油井离出生点的最小角距（弧度，≈50 米）。</summary>
+        private const float OilBirthMinSep = 0.25f;
+
+        /// <summary>油井中心周围要求的干地净空半径（弧度，≈11 米）——整圈采样点都要高于海平面。</summary>
+        private const float OilClearanceRadius = 0.055f;
+
         /// <summary>远处矿场之间、以及远处矿场与出生点之间的最小间距（弧度，≈110 米）。</summary>
         private const float FarFieldMinSep = 0.55f;
 
@@ -142,26 +157,39 @@ namespace DSPMechDawn.Features.Worldgen
                     continue;
                 }
 
-                List<Vector3> candidates;
-                if (rule.NearLanding)
+                bool isOil = veinType == EVeinType.Oil;
+                List<VeinGroupPlan> fieldPlans;
+                if (isOil && !rule.NearLanding)
                 {
-                    candidates = NearFieldCandidates(birthDir, nearA, nearB, nearK, nearCount);
-                    nearK++;
+                    // Issue #3：3 口原油井各自独立找「带干地净空」的落点，
+                    // 不再共用 fieldDir 做 0.07 弧度（≈14 米）的切向偏移，避免 3 座萃取器挤在一起互相碰撞。
+                    fieldPlans = BuildOilField(planet, raw, rule, rng, veinType, modelBase, modelCount,
+                        birthDir, step, ref groupCursor, fieldDirs, occupied);
                 }
                 else
                 {
-                    candidates = FarFieldCandidates(planet, raw, rng, fieldDirs, occupied, birthDir, step);
-                }
+                    List<Vector3> candidates;
+                    if (rule.NearLanding)
+                    {
+                        candidates = NearFieldCandidates(birthDir, nearA, nearB, nearK, nearCount);
+                        nearK++;
+                    }
+                    else
+                    {
+                        // 非原油常规候选直接按对应陆地阈值筛选，避免候选全落在浅滩导致整条规则跳过。
+                        candidates = FarFieldCandidates(planet, raw, rng, fieldDirs, occupied, birthDir, step, isOil);
+                    }
 
-                List<VeinGroupPlan> fieldPlans = BuildField(planet, raw, rule, rng, veinType, modelBase, modelCount,
-                    candidates, step, ref groupCursor, fieldDirs, occupied);
+                    fieldPlans = BuildField(planet, raw, rule, rng, veinType, modelBase, modelCount,
+                        candidates, step, ref groupCursor, fieldDirs, occupied);
+                }
 
                 if (fieldPlans == null || fieldPlans.Count == 0)
                 {
                     // 兜底：所有候选都被「间距/落海」否掉时，宁可把这片矿场放远一点，也不要整条矿种消失
                     // （矿种消失 = 死档风险，设计 §4.4）。
                     List<Vector3> retry = FarFieldCandidates(planet, raw, rng, new List<Vector3>(),
-                        new List<Vector3>(), birthDir, step);
+                        new List<Vector3>(), birthDir, step, isOil);
                     if (retry.Count == 0)
                     {
                         retry.Add(RandomUnit(rng));
@@ -353,9 +381,12 @@ namespace DSPMechDawn.Features.Worldgen
             return list;
         }
 
-        /// <summary>远处矿场候选：随机方向，要求是陆地、离出生点够远、离其它矿场/已有矿组够远。</summary>
+        /// <summary>
+        /// 远处矿场候选：随机方向，要求是陆地、离出生点够远、离其它矿场/已有矿组够远。
+        /// isOil=true 时按原油阈值（有海洋则 height >= radius + 0.5）筛陆地，避免候选全落在浅滩。
+        /// </summary>
         private static List<Vector3> FarFieldCandidates(PlanetData planet, PlanetRawData raw, System.Random rng,
-            List<Vector3> fieldDirs, List<Vector3> occupied, Vector3 birthDir, float step)
+            List<Vector3> fieldDirs, List<Vector3> occupied, Vector3 birthDir, float step, bool isOil)
         {
             List<Vector3> list = new List<Vector3>(4);
             float groupMinSep = step * GroupMinSepFactor;
@@ -367,7 +398,7 @@ namespace DSPMechDawn.Features.Worldgen
                 {
                     continue;
                 }
-                if (!IsLandDirection(planet, raw, dir))
+                if (!IsLandDirection(planet, raw, dir, isOil))
                 {
                     continue;
                 }
@@ -473,7 +504,7 @@ namespace DSPMechDawn.Features.Worldgen
                 {
                     Vector3 groupDir = GroupDir(fieldDir, g, rule.Groups, step);
                     Vector3 usedCenter;
-                    List<Vector3> cells = BuildGroupCells(planet, raw, rng, groupDir, rule.CellsPerGroup, step, out usedCenter);
+                    List<Vector3> cells = BuildGroupCells(planet, raw, rng, groupDir, rule.CellsPerGroup, step, veinType, out usedCenter);
                     if (cells.Count == 0)
                     {
                         ok = false;
@@ -539,7 +570,126 @@ namespace DSPMechDawn.Features.Worldgen
             return best;
         }
 
-        /// <summary>矿场里第 g 组的中心方向（第 0 组在矿场中心，其余沿切向交替偏移）。</summary>
+        /// <summary>
+        /// Issue #3：原油矿场改为「每口油井独立落点」——不再把 3 口井挤在同一个 fieldDir 周围 0.07 弧度（≈14 米）。
+        /// 每口井按「严格 → 中等 → 兜底」3 档逐步放宽间隔与干地净空，保证水域多的种子也不丢井；
+        /// 接受后立刻写入 occupied/fieldDirs，后续油井必须与它保持最小间距。
+        /// </summary>
+        private static List<VeinGroupPlan> BuildOilField(PlanetData planet, PlanetRawData raw, VeinRule rule,
+            System.Random rng, EVeinType veinType, int modelBase, int modelCount, Vector3 birthDir, float step,
+            ref int groupCursor, List<Vector3> fieldDirs, List<Vector3> occupied)
+        {
+            int groups = rule.Groups;
+            List<VeinGroupPlan> plans = new List<VeinGroupPlan>(Mathf.Max(0, groups));
+            if (groups <= 0)
+            {
+                return plans;
+            }
+
+            float fallbackSep = step * GroupMinSepFactor;
+            for (int g = 0; g < groups; g++)
+            {
+                bool placed = false;
+                for (int pass = 0; pass < 3 && !placed; pass++)
+                {
+                    float minBirth;
+                    float minSep;
+                    float clearanceRad;
+                    int attempts;
+                    string passName;
+                    if (pass == 0)
+                    {
+                        minBirth = OilBirthMinSep;
+                        minSep = OilWellMinSep;
+                        clearanceRad = OilClearanceRadius;
+                        attempts = 300;
+                        passName = "严格";
+                    }
+                    else if (pass == 1)
+                    {
+                        minBirth = OilBirthMinSep * 0.8f;
+                        minSep = OilWellMinSepRelaxed;
+                        clearanceRad = 0.035f;
+                        attempts = 200;
+                        passName = "中等放宽";
+                    }
+                    else
+                    {
+                        minBirth = fallbackSep;
+                        minSep = fallbackSep;
+                        clearanceRad = 0f;
+                        attempts = 150;
+                        passName = "兜底";
+                    }
+
+                    for (int attempt = 0; attempt < attempts; attempt++)
+                    {
+                        Vector3 dir = RandomUnit(rng);
+                        if (AngularDistance(dir, birthDir) < minBirth)
+                        {
+                            continue;
+                        }
+                        bool conflict = false;
+                        for (int i = 0; i < occupied.Count; i++)
+                        {
+                            if (AngularDistance(dir, occupied[i]) < minSep)
+                            {
+                                conflict = true;
+                                break;
+                            }
+                        }
+                        if (conflict)
+                        {
+                            continue;
+                        }
+                        if (!HasOilLandClearance(planet, raw, dir, clearanceRad))
+                        {
+                            continue;
+                        }
+
+                        float h = raw.QueryHeight(dir);
+                        Vector3 unit = dir.normalized;
+                        groupCursor++;
+                        VeinGroupPlan plan = new VeinGroupPlan();
+                        plan.GroupIndex = groupCursor;
+                        plan.ProductId = rule.ProductId;
+                        plan.Label = rule.Label;
+                        plan.Type = veinType;
+                        plan.ModelBase = modelBase;
+                        plan.ModelCount = modelCount;
+                        plan.Amount = rule.AmountPerGroup;
+                        plan.CenterDir = unit;
+                        plan.Cells.Add(unit * h);
+                        plan.MaxCellDist = 0f;
+                        plans.Add(plan);
+                        // 立刻登记占用：后续油井必须与已放下的井保持 minSep，避免 3 口井再次挤成一团。
+                        occupied.Add(unit);
+                        fieldDirs.Add(unit);
+                        placed = true;
+                        if (pass > 0)
+                        {
+                            Plugin.Log.LogInfo(string.Format(
+                                "[Worldgen] 原油井 {0}/{1} 采用「{2}」约束落地：最小间距 {3:F2} 弧度（≈{4:F0} 米），干地净空 {5:F3} 弧度。",
+                                g + 1, groups, passName, minSep, minSep * planet.radius, clearanceRad));
+                        }
+                        break;
+                    }
+                }
+
+                if (!placed)
+                {
+                    Plugin.Log.LogWarning(string.Format(
+                        "[Worldgen] 原油井 {0}/{1} 在严格/中等/兜底 3 档约束下都找不到落点，本次少放一口井。",
+                        g + 1, groups));
+                }
+            }
+            return plans;
+        }
+
+        /// <summary>
+        /// 矿场里第 g 组的中心方向（第 0 组在矿场中心，其余沿切向交替偏移）。
+        /// 原油已改走 BuildOilField 的独立落点口径（Issue #3），这里只服务非原油矿场。
+        /// </summary>
         private static Vector3 GroupDir(Vector3 fieldDir, int g, int groups, float step)
         {
             if (g <= 0 || groups <= 1 || step <= 0f)
@@ -556,9 +706,10 @@ namespace DSPMechDawn.Features.Worldgen
         /// <summary>
         /// 一个矿组：先按原版 blob 长出 CellsPerGroup 个局部点，再逐个贴地；水下的丢掉。
         /// 落水太多时绕组中心小幅抖动重试（最多 GroupCenterAttempts 次），取落地最多的那次。
+        /// 原油（Oil）沿用原版陆地阈值 `height >= radius + 0.5`（有海洋时），避免油井生成在浅滩/水下。
         /// </summary>
         private static List<Vector3> BuildGroupCells(PlanetData planet, PlanetRawData raw, System.Random rng,
-            Vector3 groupDir, int cellCount, float step, out Vector3 usedCenter)
+            Vector3 groupDir, int cellCount, float step, EVeinType veinType, out Vector3 usedCenter)
         {
             List<Vector3> best = new List<Vector3>(cellCount);
             List<Vector2> layout = BuildClusterLayout(cellCount, rng);
@@ -581,7 +732,10 @@ namespace DSPMechDawn.Features.Worldgen
                 {
                     Vector3 dir = TangentToDir(center, layout[i], step);
                     float height = raw.QueryHeight(dir);
-                    bool isLand = planet.waterItemId == 0 || height >= planet.radius;
+                    // 原油与原版一致：有海洋时需高出海平面 0.5 米才允许生成油井。
+                    bool isLand = planet.waterItemId == 0
+                        ? height >= 1f
+                        : (veinType == EVeinType.Oil ? height >= planet.radius + 0.5f : height >= planet.radius);
                     if (!isLand || height < 1f)
                     {
                         continue;
@@ -604,14 +758,55 @@ namespace DSPMechDawn.Features.Worldgen
 
         // ================= 小工具 =================
 
-        private static bool IsLandDirection(PlanetData planet, PlanetRawData raw, Vector3 dir)
+        private static bool IsLandDirection(PlanetData planet, PlanetRawData raw, Vector3 dir, bool isOil)
         {
             float height = raw.QueryHeight(dir);
             if (height < 1f)
             {
                 return false;
             }
-            return planet.waterItemId == 0 || height >= planet.radius;
+            if (planet.waterItemId == 0)
+            {
+                return true;
+            }
+            // 原油沿用原版阈值：有海洋时需高出海平面 0.5 米。
+            return isOil ? height >= planet.radius + 0.5f : height >= planet.radius;
+        }
+
+        /// <summary>
+        /// 油井「干地净空」校验：中心必须高于海平面；有海洋时再沿 8 个 45° 方位、在 clearanceRad 弧度处采样，
+        /// 要求整圈采样点都高于海平面 0.2 米，保证井口周围是连续陆地而不是水边/浅滩（Issue #3）。
+        /// </summary>
+        private static bool HasOilLandClearance(PlanetData planet, PlanetRawData raw, Vector3 dir, float clearanceRad)
+        {
+            float h = raw.QueryHeight(dir);
+            if (planet.waterItemId == 0)
+            {
+                if (h < 1f)
+                {
+                    return false;
+                }
+            }
+            else if (h < planet.radius + 0.5f)
+            {
+                return false;
+            }
+
+            if (planet.waterItemId != 0 && clearanceRad > 0f)
+            {
+                float step = GetGridStep(planet);
+                for (int i = 0; i < 8; i++)
+                {
+                    float angle = i * (Mathf.PI * 2f / 8f);
+                    Vector2 local = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (clearanceRad / step);
+                    Vector3 sample = TangentToDir(dir, local, step);
+                    if (raw.QueryHeight(sample) < planet.radius + 0.2f)
+                    {
+                        return false;
+                    }
+                }
+            }
+            return true;
         }
 
         private static Vector3 BirthDir(PlanetData planet)

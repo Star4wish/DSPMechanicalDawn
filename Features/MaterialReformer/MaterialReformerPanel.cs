@@ -32,6 +32,7 @@ namespace DSPMechDawn.Features.MaterialReformer
         private int _mapPage;
         private const int MapPageSize = 16;
 
+        private RectTransform _content;
         private RectTransform _rootRect;
         private Text _statusPillText;
         private Image _statusPillBg;
@@ -97,6 +98,7 @@ namespace DSPMechDawn.Features.MaterialReformer
             SetTitle(UiText.T("物质重组炉", "Material Reformer"));
             StyleNativeTitle();
             AddBackdrop();
+            EnsureContentRect();
             BuildContent();
             _built = true;
         }
@@ -156,13 +158,34 @@ namespace DSPMechDawn.Features.MaterialReformer
             }
         }
 
+        private RectTransform EnsureContentRect()
+        {
+            if (_content != null) return _content;
+            Transform existing = transform.Find("mr-content");
+            if (existing is RectTransform existingRect)
+            {
+                _content = existingRect;
+                return _content;
+            }
+            GameObject go = new GameObject("mr-content", typeof(RectTransform));
+            RectTransform rect = go.transform as RectTransform;
+            rect.SetParent(transform, false);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.offsetMin = new Vector2(24f, 24f);
+            rect.offsetMax = new Vector2(-24f, -48f);
+            _content = rect;
+            return _content;
+        }
+
         private void BuildContent()
         {
             float contentW = PanelWidth - 48f; // 552
             float y = 0f;
 
             // ---- Row 0: 状态胶囊 + 顶栏动态实时功耗 ----
-            RectTransform headerRow = MakeBox(Content, "mr-header-row", 0f, y, contentW, 28f, Color.clear, false);
+            RectTransform headerRow = MakeBox(_content, "mr-header-row", 0f, y, contentW, 28f, Color.clear, false);
             RectTransform pill = MakeBox(headerRow, "mr-status-pill", 0f, 2f, 92f, 24f, new Color(0.133f, 0.773f, 0.369f, 0.20f), true);
             _statusPillBg = pill.GetComponent<Image>();
             GameObject dotGo = new GameObject("dot", typeof(RectTransform));
@@ -185,7 +208,7 @@ namespace DSPMechDawn.Features.MaterialReformer
             float pipeH = 144f;
 
             // 左卡：输入缓冲
-            RectTransform inCard = MakeBox(Content, "mr-in-card", 0f, y, colW, pipeH, CardFill, true);
+            RectTransform inCard = MakeBox(_content, "mr-in-card", 0f, y, colW, pipeH, CardFill, true);
             MakeText(inCard, "lbl", UiText.T("输入缓冲", "Input Buffer"), 13, MutedText, TextAnchor.MiddleLeft, 12f, 8f, 80f, 20f);
             _inCount = MakeText(inCard, "cnt", "0 / 100", 13, BodyText, TextAnchor.MiddleRight, 86f, 8f, colW - 98f, 20f);
             BuildItemSlot(inCard, 12f, 36f, out _inIcon, out _inTipBtn, new Color(0.984f, 0.749f, 0.141f, 0.45f));
@@ -202,7 +225,7 @@ namespace DSPMechDawn.Features.MaterialReformer
             }
 
             // 中卡：实际转化速率 + 3 箭头 + 进度
-            RectTransform midCard = MakeBox(Content, "mr-mid-card", colW + colGap, y, colW, pipeH, CardDarkFill, true);
+            RectTransform midCard = MakeBox(_content, "mr-mid-card", colW + colGap, y, colW, pipeH, CardDarkFill, true);
             MakeText(midCard, "lbl", UiText.T("实际转化速率", "Live Rate"), 13, MutedText, TextAnchor.MiddleCenter, 0f, 14f, colW, 20f);
             _rateValue = MakeText(midCard, "rate", "0.0 / min", 22, GoldText, TextAnchor.MiddleCenter, 4f, 40f, colW - 8f, 34f);
             _rateValue.fontStyle = FontStyle.Bold;
@@ -225,7 +248,7 @@ namespace DSPMechDawn.Features.MaterialReformer
             _multBadge = MakeText(midCard, "mult", "Lv.0 · 1.00× (基础 60/m)", 12, SkyText, TextAnchor.MiddleCenter, 2f, 110f, colW - 4f, 22f);
 
             // 右卡：输出缓冲
-            RectTransform outCard = MakeBox(Content, "mr-out-card", (colW + colGap) * 2f, y, colW, pipeH, CardFill, true);
+            RectTransform outCard = MakeBox(_content, "mr-out-card", (colW + colGap) * 2f, y, colW, pipeH, CardFill, true);
             MakeText(outCard, "lbl", UiText.T("输出缓冲", "Output Buffer"), 13, MutedText, TextAnchor.MiddleLeft, 12f, 8f, 80f, 20f);
             _outCount = MakeText(outCard, "cnt", "0 / 100", 13, BodyText, TextAnchor.MiddleRight, 86f, 8f, colW - 98f, 20f);
             BuildItemSlot(outCard, 12f, 36f, out _outIcon, out _outTipBtn, new Color(0.220f, 0.741f, 0.973f, 0.45f));
@@ -247,7 +270,7 @@ namespace DSPMechDawn.Features.MaterialReformer
             float rightW = contentW - leftW - 12f; // 226
             float row2H = 86f;
 
-            RectTransform coreCard = MakeBox(Content, "mr-core-card", 0f, y, leftW, row2H, CardFill, true);
+            RectTransform coreCard = MakeBox(_content, "mr-core-card", 0f, y, leftW, row2H, CardFill, true);
             MakeText(coreCard, "lbl", UiText.T("◆ 黎明核心槽", "◆ Dawn Core Buffer"), 13, BodyText, TextAnchor.MiddleLeft, 14f, 10f, 170f, 20f);
             _coreCountText = MakeText(coreCard, "cnt", "0 / 10", 13, GoldText, TextAnchor.MiddleRight, 180f, 10f, leftW - 194f, 20f);
             _coreBarFill = MakeBar(coreCard, 14f, 36f, leftW - 28f, 8f, AmberFill);
@@ -269,7 +292,7 @@ namespace DSPMechDawn.Features.MaterialReformer
             _batchHintText = MakeText(coreCard, "bhint", UiText.T("本批 0/8 · 满 8 件耗 1 核心", "Batch 0/8 · 1 core per 8"),
                 12, MutedText, TextAnchor.MiddleRight, 134f, 51f, leftW - 148f, 22f);
 
-            RectTransform teleCard = MakeBox(Content, "mr-tele-card", leftW + 12f, y, rightW, row2H, CardFill, true);
+            RectTransform teleCard = MakeBox(_content, "mr-tele-card", leftW + 12f, y, rightW, row2H, CardFill, true);
             MakeText(teleCard, "l1", UiText.T("增产加速", "Proliferator"), 13, MutedText, TextAnchor.MiddleLeft, 12f, 8f, 90f, 22f);
             _prolifText = MakeText(teleCard, "v1", "+0.0%", 13, SkyText, TextAnchor.MiddleRight, 102f, 8f, rightW - 114f, 22f);
             MakeText(teleCard, "l2", UiText.T("运行功率", "Work Power"), 13, MutedText, TextAnchor.MiddleLeft, 12f, 32f, 90f, 22f);
@@ -279,7 +302,7 @@ namespace DSPMechDawn.Features.MaterialReformer
             y += row2H + 12f;
 
             // ---- Row 3: 底部单行映射参考 + 展开按钮 ----
-            RectTransform mapBar = MakeBox(Content, "mr-map-bar", 0f, y, contentW, 38f, CardDarkFill, true);
+            RectTransform mapBar = MakeBox(_content, "mr-map-bar", 0f, y, contentW, 38f, CardDarkFill, true);
             _mapSummaryText = MakeText(mapBar, "sum", UiText.T("后继映射表加载中…", "Loading mapping table…"),
                 13, BodyText, TextAnchor.MiddleLeft, 14f, 0f, contentW - 134f, 38f);
             _mapToggleBtn = Ui.FlatButton(mapBar, contentW - 112f, 19f, UiText.T("查看映射表", "View Map"),
@@ -293,7 +316,7 @@ namespace DSPMechDawn.Features.MaterialReformer
             y += 46f;
 
             // ---- 可展开映射表抽屉 ----
-            RectTransform drawer = MakeBox(Content, "mr-map-drawer", 0f, y, contentW, 160f, CardDarkFill, true);
+            RectTransform drawer = MakeBox(_content, "mr-map-drawer", 0f, y, contentW, 160f, CardDarkFill, true);
             _mapDrawer = drawer.gameObject;
             _mapBodyText = MakeText(drawer, "body", string.Empty, 12, BodyText, TextAnchor.UpperLeft, 14f, 10f, contentW - 28f, 118f);
             _mapBodyText.horizontalOverflow = HorizontalWrapMode.Wrap;

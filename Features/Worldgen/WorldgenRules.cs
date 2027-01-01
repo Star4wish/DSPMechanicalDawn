@@ -66,6 +66,7 @@ namespace DSPMechDawn.Features.Worldgen
         // 〔0.8.0〕1002 ↔ 6180 身份对调：1002 = 单质铜（原版铜矿改名），6180 = 黄铜矿（MOD 物品，DocId 45081）。
         public const int ItemNaturalCopper = 1002;    // 单质铜：原版 1002 改名，出生星「单质铜脉」产物
         public const int ItemChalcopyrite = 6180;     // 黄铜矿：本 MOD 新增物品，其它星球普通铜脉产物
+        public const int ItemCrudeOil = 1007;         // 原油（原版 1007）
 
         public const string TableFull = "Full";
         public const string TableSmallMines = "SmallMines";
@@ -83,6 +84,9 @@ namespace DSPMechDawn.Features.Worldgen
             // 后续珍奇：分布在远处
             new VeinRule("金伯利",   ItemKimberlite,      3,  44000L, 8, false, 0),
             new VeinRule("分形硅石", ItemFractalSilicon,  3,  22000L, 8, false, 0),
+            // 原油涌泉：3 组 × 1 细胞 = 3 座油井（75000 × oilSpeedMultiplier 4e-5 = 3.00/s/座，合计 9.00/s）。
+            // NearLanding=false → 分散在远处陆地，不占用出生点周围 4 片起始矿场。
+            new VeinRule("原油涌泉", ItemCrudeOil, 3, 75000L, 1, false, (int)EVeinType.Oil),
         };
 
         private static readonly VeinRule[] SmallMineTable =

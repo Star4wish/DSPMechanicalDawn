@@ -74,7 +74,7 @@ foreach ($d in $deps) {
 }
 
 # description：工程里那份是长文（1280 字符），这里单独维护一份 <=250 的摘要。
-$defaultDescription = '0.18.0：8 座新建筑自动排入建造快捷栏（第一排放不下自动进 DSPCore 第二排），不再覆盖玩家自定布局；前置新增光子证券交易所与分子装配枢纽。另含 81 种新材料、177 条新配方、55 项新科技与 6 轨固定开局宇宙。'
+$defaultDescription = '《戴森球计划》工业大修与玩法扩展：8 座新建筑、81 种新材料、177 条新配方、55 项新科技与 6 轨固定开局宇宙，覆盖选矿冶金、现代化工与化工矩阵，含中英双语与中文顾问配音。原 DSP_MechDawn 更名而来，需 DSPCore 0.3.0、光子证券交易所与分子装配枢纽。'
 if ($Description) { $defaultDescription = $Description }
 $desc = $defaultDescription.Trim()
 if ($desc -match '[\r\n]') { Fail 'description 必须单行' }

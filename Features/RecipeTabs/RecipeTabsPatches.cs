@@ -9,7 +9,7 @@ namespace DSPMechDawn.Features.RecipeTabs
     /// 所有补丁以「异常只降级、不影响原版 UI」为前提。
     /// </summary>
     [HarmonyPatch(typeof(UIReplicatorWindow), "_OnCreate")]
-    [HarmonyAfter(DspCoreTabPolicy.DspCoreHarmonyId)]
+    [HarmonyAfter(DspCoreTabPolicy.DspCoreHarmonyId, DspCoreTabPolicy.StockExchangeHarmonyId)]
     internal static class RecipeTabsOnCreatePatch
     {
         [HarmonyPostfix]
@@ -31,9 +31,32 @@ namespace DSPMechDawn.Features.RecipeTabs
     // 避免固定 14 列 stride 与框架动态列宽冲突。
 
     /// <summary>
+    /// `_OnOpen`：窗口重新打开时 DSPCore / PhotonStockExchange 可能再次调整页签显隐；
+    /// 后置里重跑幂等的页签绑定/过滤/紧凑排布，保证打开后不残留空位。
+    /// </summary>
+    [HarmonyPatch(typeof(UIReplicatorWindow), "_OnOpen")]
+    [HarmonyAfter(DspCoreTabPolicy.DspCoreHarmonyId, DspCoreTabPolicy.StockExchangeHarmonyId)]
+    internal static class RecipeTabsOnOpenPatch
+    {
+        [HarmonyPostfix]
+        private static void Postfix(UIReplicatorWindow __instance)
+        {
+            try
+            {
+                RecipeTabUi.EnsureTabs(__instance);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError("[RecipeTabs] _OnOpen 后置异常（已隔离）：" + ex);
+            }
+        }
+    }
+
+    /// <summary>
     /// `OnTypeButtonClick(int)`：原版只处理 1/2 两个按钮（:522245-522254）；后置里统一修正 4 个页签的高亮/可交互。
     /// </summary>
     [HarmonyPatch(typeof(UIReplicatorWindow), "OnTypeButtonClick")]
+    [HarmonyAfter(DspCoreTabPolicy.DspCoreHarmonyId, DspCoreTabPolicy.StockExchangeHarmonyId)]
     internal static class RecipeTabsTypeClickPatch
     {
         [HarmonyPostfix]

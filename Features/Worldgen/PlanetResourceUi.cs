@@ -68,15 +68,29 @@ namespace DSPMechDawn.Features.Worldgen
         private static MethodInfo _setupHighlightMethod;
         private static MethodInfo _rareLoopUpperBoundMethod;
 
+        // ---- 星图（UIStarDetail）反射缓存（兜底插入用；转译路径完全不需要）----
+        private static FieldInfo _starEntriesField;
+        private static FieldInfo _starVeinAmountsField;
+        private static FieldInfo _starVeinCountsField;
+        private static FieldInfo _starObservedField;
+        private static FieldInfo _starCalculatedField;
+        private static MethodInfo _starGetEntryMethod;
+        private static MethodInfo _starRefreshDynamicMethod;
+
         // ---- 状态 ----
         private static bool _warned;
         private static bool _inFallbackInsert;
         private static bool _boundLogged;
         private static int _rowLoggedPlanetId = -1;
+        private static bool _inStarFallbackInsert;
+        private static int _starRowLoggedId = -1;
 
         /// <summary>由 FeatureRegistry 反射调用（`DSPMechDawn.Features.*` 下静态类的 `Install(Harmony)`）。</summary>
         internal static void Install(Harmony harmony)
         {
+            // 星图（UIStarDetail）的单质铜残留一行：与行星详情相互独立，先装（自带 try/catch 隔离）。
+            InstallStarDetail(harmony);
+
             MethodInfo target = null;
             try
             {
@@ -255,6 +269,323 @@ namespace DSPMechDawn.Features.Worldgen
                 // 任何异常都退回原版行为，绝不影响星图 UI。
             }
             return VanillaRareLoopUpperBound;
+        }
+
+        // ================= 星图（UIStarDetail）单质铜行：主路径 + 兜底 =================
+
+        /// <summary>
+        /// 星图与行星详情是两套独立 UI：`UIStarDetail.OnStarDataSet` 的原版矿物循环同样写死
+        /// `for (int j = 1; j &lt; 15; j++)`（GameFull.cs:452846），因此 type=15 同样不会出现在星图资源列表。
+        /// 这里按与行星详情完全相同的策略处理：主路径转译循环上界，兜底后置补行。
+        /// </summary>
+        private static void InstallStarDetail(Harmony harmony)
+        {
+            if (harmony == null)
+            {
+                return;
+            }
+            MethodInfo target = null;
+            try
+            {
+                target = AccessTools.Method(typeof(UIStarDetail), "OnStarDataSet", new Type[0]);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[PlanetResourceUi] 查找 UIStarDetail.OnStarDataSet 失败：" + ex.Message);
+            }
+            if (target == null)
+            {
+                try
+                {
+                    target = AccessTools.Method(typeof(UIStarDetail), "OnStarDataSet");
+                }
+                catch
+                {
+                    target = null;
+                }
+            }
+            if (target == null)
+            {
+                Plugin.Log.LogWarning("[PlanetResourceUi] 找不到 UIStarDetail.OnStarDataSet，星图单质铜行不可用。");
+                return;
+            }
+
+            // 星图兜底所需的字段/方法（转译路径只需要 RareLoopUpperBound）。
+            try
+            {
+                _starEntriesField = AccessTools.Field(typeof(UIStarDetail), "entries");
+                _starVeinAmountsField = AccessTools.Field(typeof(UIStarDetail), "veinAmounts");
+                _starVeinCountsField = AccessTools.Field(typeof(UIStarDetail), "veinCounts");
+                _starObservedField = AccessTools.Field(typeof(UIStarDetail), "observed");
+                _starCalculatedField = AccessTools.Field(typeof(UIStarDetail), "calculated");
+                _starGetEntryMethod = AccessTools.Method(typeof(UIStarDetail), "GetEntry", new Type[0]);
+                _starRefreshDynamicMethod = AccessTools.Method(typeof(UIStarDetail), "RefreshDynamicProperties", new Type[0]);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[PlanetResourceUi] 星图反射缓存部分字段失败（只影响兜底插入）：" + ex.Message);
+            }
+
+            if (_rareLoopUpperBoundMethod == null)
+            {
+                _rareLoopUpperBoundMethod = AccessTools.Method(typeof(PlanetResourceUi),
+                    nameof(RareLoopUpperBound), new Type[0]);
+            }
+
+            // ① 主路径：延长星图原版稀有矿循环（type 7..14 → 7..15）。
+            try
+            {
+                if (_rareLoopUpperBoundMethod == null)
+                {
+                    throw new InvalidOperationException("找不到 RareLoopUpperBound 方法");
+                }
+                MethodInfo transpiler = typeof(PlanetResourceUi).GetMethod(nameof(ExtendStarRareVeinLoop),
+                    BindingFlags.Static | BindingFlags.NonPublic);
+                if (transpiler == null)
+                {
+                    throw new InvalidOperationException("找不到 ExtendStarRareVeinLoop 方法");
+                }
+                harmony.Patch(target, transpiler: new HarmonyMethod(transpiler));
+                Plugin.Log.LogInfo(
+                    "[PlanetResourceUi] 星图主路径已挂：UIStarDetail.OnStarDataSet Transpiler（稀有矿循环上界 " +
+                    VanillaRareLoopUpperBound + " → RareLoopUpperBound()，注册成功后纳入 type=" + NativeCopperVeinType + "）。");
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[PlanetResourceUi] 星图主路径（Transpiler）安装失败，改走兜底插入：" + ex.Message);
+            }
+
+            // ② 兜底：仅当原版流程没建 type=15 行时才补。
+            try
+            {
+                MethodInfo postfix = typeof(PlanetResourceUi).GetMethod(nameof(OnStarDataSetPostfix),
+                    BindingFlags.Static | BindingFlags.NonPublic);
+                if (postfix == null)
+                {
+                    throw new InvalidOperationException("找不到 OnStarDataSetPostfix 方法");
+                }
+                harmony.Patch(target, postfix: new HarmonyMethod(postfix));
+                Plugin.Log.LogInfo(
+                    "[PlanetResourceUi] 星图兜底已挂：仅当原版流程未建 type=" + NativeCopperVeinType + " 行时，" +
+                    "按 observed/calculated 与储量（amount > 0）补行。");
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning("[PlanetResourceUi] 星图兜底补丁安装失败（若主路径正常则不影响显示）：" + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// 把星图 `OnStarDataSet` 里矿物循环的 `j &lt; 15` 改成 `j &lt; RareLoopUpperBound()`。
+        /// 只认唯一形状：`ldloc*` → `ldc.i4.s 15` → `blt/blt.s`；0 处或多处一律不动（退回兜底后置）。
+        /// </summary>
+        private static IEnumerable<CodeInstruction> ExtendStarRareVeinLoop(IEnumerable<CodeInstruction> instructions)
+        {
+            List<CodeInstruction> list = new List<CodeInstruction>(instructions);
+            int candidates = 0;
+            int candidateIndex = -1;
+            for (int i = 0; i < list.Count; i++)
+            {
+                CodeInstruction ins = list[i];
+                if (ins.opcode != OpCodes.Ldc_I4_S)
+                {
+                    continue;
+                }
+                int constant;
+                if (!TryGetSmallInt(ins.operand, out constant) || constant != VanillaRareLoopUpperBound)
+                {
+                    continue;
+                }
+                if (i <= 0 || i + 1 >= list.Count)
+                {
+                    continue;
+                }
+                if (!IsLoadLocal(list[i - 1].opcode))
+                {
+                    continue;
+                }
+                OpCode next = list[i + 1].opcode;
+                if (next != OpCodes.Blt && next != OpCodes.Blt_S)
+                {
+                    continue;
+                }
+                candidates++;
+                candidateIndex = i;
+            }
+
+            if (candidates != 1 || candidateIndex < 0)
+            {
+                Plugin.Log.LogWarning(string.Format(
+                    "[PlanetResourceUi] 星图 Transpiler 未命中（候选 {0} 处，期望 1 处）：原版星图矿物循环不改，" +
+                    "由兜底后置补 type={1} 行。若游戏更新过星图 UI，请重新核对 UIStarDetail.OnStarDataSet 的 IL。",
+                    candidates, NativeCopperVeinType));
+                return list;
+            }
+
+            CodeInstruction old = list[candidateIndex];
+            CodeInstruction call = new CodeInstruction(OpCodes.Call, _rareLoopUpperBoundMethod);
+            call.labels.AddRange(old.labels);
+            call.blocks.AddRange(old.blocks);
+            list[candidateIndex] = call;
+            Plugin.Log.LogInfo(
+                "[PlanetResourceUi] 星图 Transpiler 已生效：UIStarDetail 稀有矿循环上界改为 RareLoopUpperBound()" +
+                "（type=15 纳入原版星图建行/刷新流程）。");
+            return list;
+        }
+
+        /// <summary>
+        /// 星图兜底插入。正常情况下 `entries` 里已有主路径建出的 refId=15 行，本方法直接返回；
+        /// 仅在转译未命中/未生效时，且 `observed && calculated && veinAmounts[15] > 0` 时补一行
+        /// （无矿脉的恒星不会出现「单质铜 0」）。
+        /// </summary>
+        private static void OnStarDataSetPostfix(UIStarDetail __instance)
+        {
+            if (_inStarFallbackInsert || __instance == null)
+            {
+                return;
+            }
+            try
+            {
+                StarData star = __instance.star;
+                if (star == null)
+                {
+                    return;
+                }
+                bool observed = _starObservedField != null && (bool)_starObservedField.GetValue(__instance);
+                bool calculated = _starCalculatedField != null && (bool)_starCalculatedField.GetValue(__instance);
+                if (!observed || !calculated)
+                {
+                    return;
+                }
+                List<UIResAmountEntry> entries = _starEntriesField != null
+                    ? _starEntriesField.GetValue(__instance) as List<UIResAmountEntry>
+                    : null;
+                if (entries == null)
+                {
+                    return;
+                }
+                // 原版流程（或主路径）已经建了 type=15 行 → 不重复插。
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    if (entries[i] != null && entries[i].refId == NativeCopperVeinType)
+                    {
+                        LogStarRowPresent(__instance, star);
+                        return;
+                    }
+                }
+
+                long[] amounts = _starVeinAmountsField != null
+                    ? _starVeinAmountsField.GetValue(__instance) as long[]
+                    : null;
+                int[] counts = _starVeinCountsField != null
+                    ? _starVeinCountsField.GetValue(__instance) as int[]
+                    : null;
+                long amount = amounts != null && amounts.Length > NativeCopperVeinType
+                    ? amounts[NativeCopperVeinType]
+                    : 0L;
+                int count = counts != null && counts.Length > NativeCopperVeinType
+                    ? counts[NativeCopperVeinType]
+                    : 0;
+                if (amount <= 0L)
+                {
+                    return;
+                }
+
+                ItemProto item = LDB.items != null ? LDB.items.Select(NativeCopperItemId) : null;
+                if (item == null || _starGetEntryMethod == null)
+                {
+                    return;
+                }
+                VeinProto vein = LDB.veins != null ? LDB.veins.Select(NativeCopperVeinType) : null;
+
+                _inStarFallbackInsert = true;
+                UIResAmountEntry entry = _starGetEntryMethod.Invoke(__instance, null) as UIResAmountEntry;
+                if (entry == null)
+                {
+                    return;
+                }
+                Sprite icon = vein != null && vein.iconSprite != null ? vein.iconSprite : item.iconSprite;
+                string tip = vein != null ? vein.description : item.description;
+                entry.SetInfo(entries.Count, item.name, icon, tip,
+                    highlightLabel: true, highlightValue: false, "                ");
+                entry.refId = NativeCopperVeinType;
+
+                // 放在最后一条矿物行之后（原版稀有矿行在列表里位于普通矿之后）。
+                int insertAt = 0;
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    UIResAmountEntry existing = entries[i];
+                    if (existing != null && existing.refId >= 1 && existing.refId <= VanillaRareLoopUpperBound - 1)
+                    {
+                        insertAt = i + 1;
+                    }
+                }
+                if (insertAt <= 0)
+                {
+                    insertAt = entries.Count;
+                }
+                entries.Insert(insertAt, entry);
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    if (entries[i] != null)
+                    {
+                        entries[i].SetIndex(i);
+                    }
+                }
+                __instance.SetResCount(entries.Count);
+                // 数值由原版刷新逻辑按 veinAmounts[15] 写入（type=15 走普通矿分支）。
+                if (_starRefreshDynamicMethod != null)
+                {
+                    _starRefreshDynamicMethod.Invoke(__instance, null);
+                }
+                Plugin.Log.LogInfo(string.Format(
+                    "[PlanetResourceUi] 星图兜底补行：恒星 id={0} {1} → 单质铜 {2}（{3} 条矿脉，type={4}）。",
+                    star.id, star.displayName, amount.ToString("#,##0"), count, NativeCopperVeinType));
+            }
+            catch (Exception ex)
+            {
+                if (!_warned)
+                {
+                    _warned = true;
+                    Plugin.Log.LogWarning("[PlanetResourceUi] 星图兜底补行失败（已隔离，不影响星图其它内容）：" + ex);
+                }
+            }
+            finally
+            {
+                _inStarFallbackInsert = false;
+            }
+        }
+
+        /// <summary>诊断：星图原版流程已建出 type=15 行时，每颗恒星只打印一次储量，便于实机核对。</summary>
+        private static void LogStarRowPresent(UIStarDetail instance, StarData star)
+        {
+            try
+            {
+                if (star == null || star.id == _starRowLoggedId)
+                {
+                    return;
+                }
+                long[] amounts = _starVeinAmountsField != null
+                    ? _starVeinAmountsField.GetValue(instance) as long[]
+                    : null;
+                int[] counts = _starVeinCountsField != null
+                    ? _starVeinCountsField.GetValue(instance) as int[]
+                    : null;
+                long amount = amounts != null && amounts.Length > NativeCopperVeinType
+                    ? amounts[NativeCopperVeinType]
+                    : 0L;
+                int count = counts != null && counts.Length > NativeCopperVeinType
+                    ? counts[NativeCopperVeinType]
+                    : 0;
+                _starRowLoggedId = star.id;
+                Plugin.Log.LogInfo(string.Format(
+                    "[PlanetResourceUi] 星图原版流程已建单质铜行：恒星 id={0} {1} → 储量 {2}（{3} 条矿脉，type={4}）。",
+                    star.id, star.displayName, amount.ToString("N0"), count, NativeCopperVeinType));
+            }
+            catch
+            {
+                // 诊断日志失败绝不影响 UI。
+            }
         }
 
         private static bool IsLoadLocal(OpCode opcode)

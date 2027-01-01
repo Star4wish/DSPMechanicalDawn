@@ -1274,6 +1274,24 @@ namespace DSPMechDawn.Features.Worldgen
                     vein.modelIndex = (short)(plan.ModelBase + (plan.ModelCount > 0 ? rng.Next(plan.ModelCount) : 0));
                     vein.pos = plan.Cells[c];
 
+                    // 原油涌泉：与原生 PlanetAlgorithm.GenerateVeins 一致，先网格吸附再取高度；
+                    // 吸附点若落到海面以下（height <= 1）则保留原落点。
+                    if (plan.Type == EVeinType.Oil && planet.aux != null)
+                    {
+                        Vector3 snapped = planet.aux.RawSnap(vein.pos);
+                        float snappedH = raw.QueryHeight(snapped);
+                        if (snappedH > 1f)
+                        {
+                            vein.pos = snapped.normalized * snappedH;
+                        }
+                    }
+                    // 原油储量按游戏设置油量倍率缩放（原版 GenerateVeins 同口径），并保证不低于 2500。
+                    if (plan.Type == EVeinType.Oil && DSPGame.GameDesc != null && DSPGame.GameDesc.oilAmountMultiplier > 0f)
+                    {
+                        int scaled = Mathf.RoundToInt(vein.amount * DSPGame.GameDesc.oilAmountMultiplier);
+                        vein.amount = Math.Max(2500, scaled);
+                    }
+
                     try
                     {
                         raw.EraseVegetableAtPoint(vein.pos);

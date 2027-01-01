@@ -56,9 +56,9 @@ namespace DSPMechDawn.Features.RecipeTabs
             switch (category)
             {
                 case RecipeCategory.Items:
-                    return TabSlot.Vanilla(1);
+                    return new TabSlot(1);
                 case RecipeCategory.Buildings:
-                    return TabSlot.Vanilla(2);
+                    return new TabSlot(2);
                 case RecipeCategory.Smelt:
                     return Require(SmeltTab, TabIdSmelt);
                 case RecipeCategory.Chemical:
@@ -155,9 +155,9 @@ namespace DSPMechDawn.Features.RecipeTabs
             {
                 // DSPCore 0.3.0 的显示顺序 = 首次注册顺序（无 order 参数）：
                 // 熔炼 → 化工 → 物品筛选器（在合成器/机器选择器由 DspCoreTabPolicy 隐藏）。
-                TabSlot smelt = Plugin.Mod.RegisterTab(TabIdSmelt, "MechDawn_Tab_Smelt", TabIconSmeltPath);
-                TabSlot chemical = Plugin.Mod.RegisterTab(TabIdChemical, "MechDawn_Tab_Chemical", TabIconChemicalPath);
-                TabSlot itemPicker = Plugin.Mod.RegisterTab(TabIdItemPicker, "MechDawn_ItemPickerTab", OwnIconPath(TabIconItemsFile));
+                TabSlot smelt = DspCoreCompat.RegisterTab(Plugin.Mod, TabIdSmelt, "MechDawn_Tab_Smelt", TabIconSmeltPath);
+                TabSlot chemical = DspCoreCompat.RegisterTab(Plugin.Mod, TabIdChemical, "MechDawn_Tab_Chemical", TabIconChemicalPath);
+                TabSlot itemPicker = DspCoreCompat.RegisterTab(Plugin.Mod, TabIdItemPicker, "MechDawn_ItemPickerTab", OwnIconPath(TabIconItemsFile));
 
                 SmeltTab = smelt;
                 ChemicalTab = chemical;

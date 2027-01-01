@@ -500,6 +500,9 @@ namespace DSPMechDawn.Features.RecipeTabs
             // 这里不再触碰（避免与 DSPCore/原版状态冲突）；只同步两个自定义页签的高亮。
             HighlightOwnTab(_tabSmelt, RecipeTabsFeature.SmeltTab.Value, runtimeType);
             HighlightOwnTab(_tabChemical, RecipeTabsFeature.ChemicalTab.Value, runtimeType);
+            // 引擎 _OnOpen 会调用 OnTypeButtonClick；此处顺带重跑一次页签显隐 + 紧凑排布，
+            // 保证打开/点击后 DSPCore（及 PhotonStockExchange）刚隐藏的页签不会留下空位。
+            ShowOwnRecipeTabs(win);
         }
 
         private static void HighlightOwnTab(UIButton button, int runtimeSlot, int currentRuntimeType)

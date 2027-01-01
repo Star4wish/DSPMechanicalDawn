@@ -278,15 +278,15 @@ namespace DSPMechDawn.Features.Slingshot
             get { return _cruiseInvincible == null || _cruiseInvincible.Value; }
         }
 
-        /// <summary>到达段交还控制权的距离阈值（距目标表面 u），默认 8,000；钳到 [3,000, 30,000]。</summary>
+        /// <summary>到达段交还控制权的距离阈值（距目标表面 u），默认 1,800；钳到 [500, 30,000]。</summary>
         internal static double ArriveThreshold
         {
             get
             {
                 int v = _arriveThreshold != null ? _arriveThreshold.Value : (int)SlingshotConsts.DefaultArriveThreshold;
-                if (v < 3000)
+                if (v < 500)
                 {
-                    v = 3000;
+                    v = 500;
                 }
                 if (v > 30000)
                 {
@@ -383,8 +383,14 @@ namespace DSPMechDawn.Features.Slingshot
                 _arriveThreshold = config.Bind(
                     "Features",
                     "SlingshotArriveThreshold",
-                    8000,
-                    "到达段阈值（u）：距目标行星表面小于该值时把 warpCommand 交还原版曲速（3000-30000）。");
+                    (int)SlingshotConsts.DefaultArriveThreshold,
+                    "到达段阈值（u）：距目标行星表面小于该值时把 warpCommand 交还原版曲速（500-30000，默认 1800）。");
+                // issue#5 迁移：旧默认 8000 已被 BepInEx 写进用户配置；未自定义时跟随新默认 1800。
+                if (_arriveThreshold.Value == 8000)
+                {
+                    _arriveThreshold.Value = (int)SlingshotConsts.DefaultArriveThreshold;
+                    Plugin.Log.LogInfo("[Slingshot] 已自动迁移旧配置 SlingshotArriveThreshold: 8000 -> " + _arriveThreshold.Value);
+                }
                 _powerGW = config.Bind(
                     "Features",
                     "SlingshotPowerGW",

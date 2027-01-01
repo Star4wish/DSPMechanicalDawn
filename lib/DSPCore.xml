@@ -89,7 +89,10 @@
             </summary>
         </member>
         <member name="M:DSPCore.ItemProtoBuilder.Icon(System.String,System.String)">
-            <summary>按路径绑定物品图标，主路径加载失败时尝试备用路径。Binds the item icon by path and tries the fallback path if loading fails.</summary>
+            <summary>
+            通过模组资源根或资源路径为物品绑定图标。
+            Binds an icon to the item using the mod's resource root or asset path.
+            </summary>
         </member>
         <member name="M:DSPCore.ItemProtoBuilder.IconFromAssetBundle(System.String,System.String,System.String)">
             <summary>将 AB 包中的图标绑定到物品。 Binds an AssetBundle icon to the item.</summary>
@@ -144,9 +147,6 @@
             对底层 ItemProto 执行自定义配置。
             Applies custom configuration to the underlying ItemProto.
             </summary>
-        </member>
-        <member name="M:DSPCore.ItemProtoBuilder.AssemblerRecipeType(DSPCore.RecipeType,DSPCore.RecipeType[])">
-            <summary>首次设置时替换继承的加工类别，随后追加并去重。Replaces inherited categories on the first call and appends distinct categories thereafter.</summary>
         </member>
         <member name="M:DSPCore.ItemProtoBuilder.ConfigureModel(System.Action{ModelProto})">
             <summary>
@@ -257,7 +257,10 @@
             </summary>
         </member>
         <member name="M:DSPCore.RecipeProtoBuilder.Icon(System.String,System.String)">
-            <summary>按路径绑定配方图标，主路径加载失败时尝试备用路径。Binds the recipe icon by path and tries the fallback path if loading fails.</summary>
+            <summary>
+            为配方绑定自定义图标。
+            Binds a custom icon to the recipe.
+            </summary>
         </member>
         <member name="M:DSPCore.RecipeProtoBuilder.IconFromAssetBundle(System.String,System.String,System.String)">
             <summary>将 AB 包中的图标绑定到配方。 Binds an AssetBundle icon to the recipe.</summary>
@@ -407,7 +410,10 @@
             </summary>
         </member>
         <member name="M:DSPCore.TechProtoBuilder.Icon(System.String,System.String)">
-            <summary>按路径绑定科技图标，主路径加载失败时尝试备用路径。Binds the tech icon by path and tries the fallback path if loading fails.</summary>
+            <summary>
+            为科技绑定自定义图标。
+            Binds a custom icon to the tech.
+            </summary>
         </member>
         <member name="M:DSPCore.TechProtoBuilder.IconFromAssetBundle(System.String,System.String,System.String)">
             <summary>将 AB 包中的图标绑定到科技。 Binds an AssetBundle icon to the tech.</summary>
@@ -460,8 +466,8 @@
         <member name="M:DSPCore.ProtoPhaseContext.CreateBuilding(DSPCore.ProtoStableId,System.String,System.Int32,System.String,System.String,System.Int32)">
             <summary>用独立预制体和物品展示信息创建建筑。Creates a building from a prefab and its item presentation.</summary>
         </member>
-        <member name="M:DSPCore.ProtoPhaseContext.CreateRecipe(DSPCore.ProtoStableId,DSPCore.RecipeType,System.Double,DSPCore.ItemAmount[],DSPCore.ItemAmount[])">
-            <summary>按原料和产物数组创建配方，以稳定键命名并默认继承首产物格位。Creates a recipe named by its stable key and defaults to its first product’s grid cell.</summary>
+        <member name="M:DSPCore.ProtoPhaseContext.CreateRecipe(DSPCore.ProtoStableId,DSPCore.ItemAmount[],DSPCore.ItemAmount[],ERecipeType)">
+            <summary>按原料和产物数组创建配方，默认继承首产物的名称和格位。Creates a recipe from inputs and outputs, inheriting the first product's name and cell when available.</summary>
         </member>
         <member name="M:DSPCore.ProtoPhaseContext.CreateTech(DSPCore.ProtoStableId,DSPCore.ResearchCost)">
             <summary>创建有明确研究消耗的科技，名称键默认为稳定键。Creates a technology with an explicit research cost and its stable key as the default name key.</summary>
@@ -495,7 +501,8 @@
         </member>
         <member name="M:DSPCore.ProtoPhaseContext.RefreshVanillaProtos">
             <summary>
-            立即刷新原版与模组间的物品、配方和科技关系。Refreshes item, recipe and tech relationships across vanilla and registered content immediately.
+            重新预加载未被 DSPCore 注册的原版原型，便于原地修改原版数据后统一刷新派生字段。
+            Re-preloads vanilla protos not registered through DSPCore so in-place vanilla mutations refresh derived fields cleanly.
             </summary>
         </member>
         <member name="M:DSPCore.ProtoPhaseContext.GetItem(System.Int32)">
@@ -504,10 +511,7 @@
             Finds an item proto visible in the current phase.
             </summary>
             <param name="itemId">物品 ID。Item ID.</param>
-            <returns>物品原型；缺失时抛出异常。Item proto, throws if missing.</returns>
-        </member>
-        <member name="M:DSPCore.ProtoPhaseContext.TryGetItem(System.Int32,ItemProto@)">
-            <summary>尝试查找当前阶段可见的 ItemProto。Tries to find a visible ItemProto in this phase.</summary>
+            <returns>物品原型；找不到时返回 null。Item proto, or null when missing.</returns>
         </member>
         <member name="M:DSPCore.ProtoPhaseContext.GetItem(System.String)">
             <summary>
@@ -515,10 +519,7 @@
             Finds a visible item proto by stable key; keys without ':' default to the current mod, while 'modGuid:key' queries across mods.
             </summary>
             <param name="keyOrQualifiedKey">模组内稳定键或跨模组标识符。Local stable key or cross-mod identifier.</param>
-            <returns>物品原型；缺失时抛出异常。Item proto, throws if missing.</returns>
-        </member>
-        <member name="M:DSPCore.ProtoPhaseContext.TryGetItem(System.String,ItemProto@)">
-            <summary>尝试查找当前阶段可见的 ItemProto。Tries to find a visible ItemProto in this phase.</summary>
+            <returns>物品原型；找不到时返回 null。Item proto, or null when missing.</returns>
         </member>
         <member name="M:DSPCore.ProtoPhaseContext.GetRecipe(System.Int32)">
             <summary>
@@ -526,10 +527,7 @@
             Finds a recipe proto visible in the current phase.
             </summary>
             <param name="recipeId">配方 ID。Recipe ID.</param>
-            <returns>配方原型；缺失时抛出异常。Recipe proto, throws if missing.</returns>
-        </member>
-        <member name="M:DSPCore.ProtoPhaseContext.TryGetRecipe(System.Int32,RecipeProto@)">
-            <summary>尝试查找当前阶段可见的 RecipeProto。Tries to find a visible RecipeProto in this phase.</summary>
+            <returns>配方原型；找不到时返回 null。Recipe proto, or null when missing.</returns>
         </member>
         <member name="M:DSPCore.ProtoPhaseContext.GetRecipe(System.String)">
             <summary>
@@ -537,10 +535,7 @@
             Finds a visible recipe proto by stable key; keys without ':' default to the current mod, while 'modGuid:key' queries across mods.
             </summary>
             <param name="keyOrQualifiedKey">模组内稳定键或跨模组标识符。Local stable key or cross-mod identifier.</param>
-            <returns>配方原型；缺失时抛出异常。Recipe proto, throws if missing.</returns>
-        </member>
-        <member name="M:DSPCore.ProtoPhaseContext.TryGetRecipe(System.String,RecipeProto@)">
-            <summary>尝试查找当前阶段可见的 RecipeProto。Tries to find a visible RecipeProto in this phase.</summary>
+            <returns>配方原型；找不到时返回 null。Recipe proto, or null when missing.</returns>
         </member>
         <member name="M:DSPCore.ProtoPhaseContext.GetTech(System.Int32)">
             <summary>
@@ -548,10 +543,7 @@
             Finds a tech proto visible in the current phase.
             </summary>
             <param name="techId">科技 ID。Tech ID.</param>
-            <returns>科技原型；缺失时抛出异常。Tech proto, throws if missing.</returns>
-        </member>
-        <member name="M:DSPCore.ProtoPhaseContext.TryGetTech(System.Int32,TechProto@)">
-            <summary>尝试查找当前阶段可见的 TechProto。Tries to find a visible TechProto in this phase.</summary>
+            <returns>科技原型；找不到时返回 null。Tech proto, or null when missing.</returns>
         </member>
         <member name="M:DSPCore.ProtoPhaseContext.GetTech(System.String)">
             <summary>
@@ -559,10 +551,7 @@
             Finds a visible tech proto by stable key; keys without ':' default to the current mod, while 'modGuid:key' queries across mods.
             </summary>
             <param name="keyOrQualifiedKey">模组内稳定键或跨模组标识符。Local stable key or cross-mod identifier.</param>
-            <returns>科技原型；缺失时抛出异常。Tech proto, throws if missing.</returns>
-        </member>
-        <member name="M:DSPCore.ProtoPhaseContext.TryGetTech(System.String,TechProto@)">
-            <summary>尝试查找当前阶段可见的 TechProto。Tries to find a visible TechProto in this phase.</summary>
+            <returns>科技原型；找不到时返回 null。Tech proto, or null when missing.</returns>
         </member>
         <member name="M:DSPCore.ProtoPhaseContext.GetTutorial(System.Int32)">
             <summary>
@@ -570,10 +559,7 @@
             Finds a tutorial proto visible in the current phase.
             </summary>
             <param name="tutorialId">教程 ID。Tutorial ID.</param>
-            <returns>教程原型；缺失时抛出异常。Tutorial proto, throws if missing.</returns>
-        </member>
-        <member name="M:DSPCore.ProtoPhaseContext.TryGetTutorial(System.Int32,TutorialProto@)">
-            <summary>尝试查找当前阶段可见的 TutorialProto。Tries to find a visible TutorialProto in this phase.</summary>
+            <returns>教程原型；找不到时返回 null。Tutorial proto, or null when missing.</returns>
         </member>
         <member name="M:DSPCore.ProtoPhaseContext.GetTutorial(System.String)">
             <summary>
@@ -581,10 +567,7 @@
             Finds a visible tutorial proto by stable key; keys without ':' default to the current mod, while 'modGuid:key' queries across mods.
             </summary>
             <param name="keyOrQualifiedKey">模组内稳定键或跨模组标识符。Local stable key or cross-mod identifier.</param>
-            <returns>教程原型；缺失时抛出异常。Tutorial proto, throws if missing.</returns>
-        </member>
-        <member name="M:DSPCore.ProtoPhaseContext.TryGetTutorial(System.String,TutorialProto@)">
-            <summary>尝试查找当前阶段可见的 TutorialProto。Tries to find a visible TutorialProto in this phase.</summary>
+            <returns>教程原型；找不到时返回 null。Tutorial proto, or null when missing.</returns>
         </member>
         <member name="M:DSPCore.ProtoPhaseContext.TryGetItemId(System.String,System.Int32@)">
             <summary>
@@ -645,10 +628,13 @@
             <summary>创建物品，名称默认为稳定键。Creates an item named after its stable key.</summary>
         </member>
         <member name="M:DSPCore.ProtoPhaseContext.CloneItem(DSPCore.ProtoStableId,System.Int32)">
-            <summary>按编号克隆物品，默认使用新稳定键作为名称。Clones an item using its new key as the default name.</summary>
+            <summary>按编号克隆物品，默认沿用源名称。Clones an item by ID and keeps its name by default.</summary>
         </member>
         <member name="M:DSPCore.ProtoPhaseContext.CloneBuilding(DSPCore.ProtoStableId,System.Int32,System.Int32)">
             <summary>克隆建筑及其模型，模型起始编号默认自动分配。Clones a building and its models with an automatically assigned starting index by default.</summary>
+        </member>
+        <member name="M:DSPCore.ProtoPhaseContext.CreateRecipe(DSPCore.ProtoStableId,ERecipeType)">
+            <summary>创建默认耗时 60 帧的配方。Creates a recipe with a default duration of 60 ticks.</summary>
         </member>
         <member name="M:DSPCore.ProtoPhaseContext.CreateTech(DSPCore.ProtoStableId)">
             <summary>创建默认需要 3600 哈希的科技，优先编号从 2000 起默认放入升级页。Creates a 3600-hash technology, defaulting to the upgrade page for preferred IDs of 2000 or higher.</summary>
@@ -680,26 +666,14 @@
         <member name="M:DSPCore.ProtoPhaseContext.GetModel(System.Int32)">
             <summary>按编号查找可见模型。Gets a visible model by ID.</summary>
         </member>
-        <member name="M:DSPCore.ProtoPhaseContext.TryGetModel(System.Int32,ModelProto@)">
-            <summary>尝试查找当前阶段可见的 ModelProto。Tries to find a visible ModelProto in this phase.</summary>
-        </member>
         <member name="M:DSPCore.ProtoPhaseContext.GetSignal(System.Int32)">
             <summary>按编号查找可见信号。Gets a visible signal by ID.</summary>
-        </member>
-        <member name="M:DSPCore.ProtoPhaseContext.TryGetSignal(System.Int32,SignalProto@)">
-            <summary>尝试查找当前阶段可见的 SignalProto。Tries to find a visible SignalProto in this phase.</summary>
         </member>
         <member name="M:DSPCore.ProtoPhaseContext.GetModel(System.String)">
             <summary>按稳定键查找模型。Finds a model by stable key.</summary>
         </member>
-        <member name="M:DSPCore.ProtoPhaseContext.TryGetModel(System.String,ModelProto@)">
-            <summary>尝试查找当前阶段可见的 ModelProto。Tries to find a visible ModelProto in this phase.</summary>
-        </member>
         <member name="M:DSPCore.ProtoPhaseContext.GetSignal(System.String)">
             <summary>按稳定键查找信号。Finds a signal by stable key.</summary>
-        </member>
-        <member name="M:DSPCore.ProtoPhaseContext.TryGetSignal(System.String,SignalProto@)">
-            <summary>尝试查找当前阶段可见的 SignalProto。Tries to find a visible SignalProto in this phase.</summary>
         </member>
         <member name="M:DSPCore.ProtoPhaseContext.TryGetModelId(System.String,System.Int32@)">
             <summary>解析本地或跨模组模型键。Resolves a local or qualified model key.</summary>
@@ -732,7 +706,7 @@
             <summary>按清单资源名导入嵌入的 JSON 内容，默认使用模组当前资源程序集。Imports embedded JSON by manifest resource name from the current resource assembly unless another is supplied.</summary>
         </member>
         <member name="M:DSPCore.ModExtensions.GetData(DSPCore.ModContext,DSPCore.CoreDataPhase)">
-            <summary>获取原型视图。只有调度前的 Data 视图允许即时登记。Gets a proto view. Only a startup Data view permits immediate registration.</summary>
+            <summary>获取指定阶段的即时登记上下文，不执行阶段回调。Gets a context for immediate registration without executing phase callbacks.</summary>
         </member>
         <member name="M:DSPCore.ModExtensions.Data(DSPCore.ModContext,System.Action{DSPCore.ProtoPhaseContext},System.Action{DSPCore.DataPhaseOptions})">
             <summary>注册初始数据声明回调。Registers an initial data declaration callback.</summary>
@@ -756,17 +730,14 @@
             <param name="accepts">判断机器是否接受给定配方类型。Decides whether the machine accepts a recipe type.</param>
             <returns>注销句柄。Removal handle.</returns>
         </member>
-        <member name="M:DSPCore.ModExtensions.GetOrAssignRecipeTypeRuntimeId(DSPCore.ModContext,System.String)">
+        <member name="M:DSPCore.ModExtensions.GetRecipeTypeRuntimeId(DSPCore.ModContext,System.String)">
             <summary>获取或分配配方类型的运行时编号。Gets or assigns a runtime ID for a recipe type.</summary>
         </member>
-        <member name="M:DSPCore.ModExtensions.GetOrAssignItemTypeRuntimeId(DSPCore.ModContext,System.String)">
+        <member name="M:DSPCore.ModExtensions.GetItemTypeRuntimeId(DSPCore.ModContext,System.String)">
             <summary>获取或分配物品类型的运行时编号。Gets or assigns a runtime ID for an item type.</summary>
         </member>
-        <member name="M:DSPCore.ModExtensions.RegisterRecipeType(DSPCore.ModContext,System.String)">
-            <summary>登记本模组的加工类别，同键重复登记返回同一类别。Registers a recipe category and reuses the same category for a repeated key.</summary>
-        </member>
-        <member name="M:DSPCore.ModExtensions.GetRecipeType(DSPCore.ModContext,System.String)">
-            <summary>按本地键或跨模组限定键读取已登记的配方类别。Gets a registered recipe category by local or qualified key.</summary>
+        <member name="M:DSPCore.ModExtensions.RegisterRecipeType(DSPCore.ModContext,System.String,System.String,System.Action{DSPCore.RecipeTypeOptions})">
+            <summary>登记本模组的配方类型及适用机器。Registers a recipe type and its allowed machines for this mod.</summary>
         </member>
         <member name="M:DSPCore.ModExtensions.RegisterItemType(DSPCore.ModContext,System.String,System.String,System.Action{DSPCore.ItemTypeOptions})">
             <summary>登记本模组的物品类型。Registers an item type for this mod.</summary>
@@ -960,16 +931,11 @@
         <member name="M:DSPCore.ModExtensions.PickSignal(DSPCore.ModContext)">
             <summary>选择原版编码的信号 ID，取消时返回空值。Selects an encoded vanilla signal ID, returning null on cancellation.</summary>
         </member>
-        <member name="M:DSPCore.ModExtensions.RegisterTab(DSPCore.ModContext,System.String,System.String,System.String)">
+        <member name="M:DSPCore.ModExtensions.RegisterTab(DSPCore.ModContext,System.String,System.String,System.String,System.Int32)">
             <summary>
-            注册自定义分页，同一模组重复使用本地键时更新标题和图标并保留槽位与顺序。
-            Registers a tab or updates its title and icon in place when the same mod reuses a local key.
+            注册一个自定义分页并返回 TabSlot；<paramref name="titleKey"/> 走翻译表，<paramref name="iconIdOrAssetPath"/> 可为已注册图标 ID、虚拟资源路径（如 <c>Assets/...</c>）或图片文件路径，标题与图标参数反序时会按图标引用自动纠正。
+            Registers a custom tab and returns its TabSlot using a localization key and either a registered icon ID, a virtual asset path such as <c>Assets/...</c>, or an image file path; swapped title and icon arguments are corrected when one side is an icon reference.
             </summary>
-            <param name="mod">已绑定的模组。The bound mod.</param>
-            <param name="id">非空且不含冒号的稳定本地键。A nonblank stable local key without a colon.</param>
-            <param name="titleKey">分页标题翻译键。The title localization key.</param>
-            <param name="iconPath">可省略，可传 <c>TechProto.IconPath</c>、挂载路径或资源根下的 PNG。Optional vanilla <c>TechProto.IconPath</c>, mounted path or PNG relative to the resource root.</param>
-            <returns>本次运行中供 <c>tab.GridIndex(row, index)</c> 使用的槽位。The current slot for <c>tab.GridIndex(row, index)</c>.</returns>
         </member>
         <member name="M:DSPCore.ModExtensions.AddHudEntry(DSPCore.ModContext,System.String,System.String,System.Action,System.Action{DSPCore.HudEntryOptions})">
             <summary>登记一个可点击的入口，释放句柄即移除。Registers a clickable entry and removes it when the handle is disposed.</summary>
@@ -1078,11 +1044,11 @@
         <member name="M:DSPCore.ModExtensions.RequestGivePlayerItem(DSPCore.ModContext,System.UInt16,System.Int32,System.Int32,System.Action{DSPCore.PlayerItemGrantOptions})">
             <summary>请求向本地或远程玩家发放物品，可配置回执及重连补发。Requests an item grant with optional acknowledgment and reconnect delivery.</summary>
         </member>
-        <member name="M:DSPCore.ModExtensions.TakeLocalItem(DSPCore.ModContext,System.Int32,System.Int32)">
-            <summary>从本机主背包扣物并返回实扣数量和增产点数。Takes items from the local inventory and returns the actual count and proliferator points.</summary>
+        <member name="M:DSPCore.ModExtensions.RequestTakePlayerItem(DSPCore.ModContext,System.UInt16,System.Int32,System.Int32,System.Action{DSPCore.PlayerInventoryResult},System.Single)">
+            <summary>请求扣物，回执包含实扣数量和增产点数。Requests an item take and reports the actual count and proliferator points.</summary>
         </member>
-        <member name="M:DSPCore.ModExtensions.TakeLocalItems(DSPCore.ModContext,System.Collections.Generic.IReadOnlyList{System.Collections.Generic.KeyValuePair{System.Int32,System.Int32}},System.Action{System.Boolean,System.Collections.Generic.IReadOnlyList{DSPCore.PlayerInventoryResult}})">
-            <summary>从本机主背包依次扣物并同步回调一次，部分扣除由调用方决定是否退款。Takes local items in order and reports once synchronously so the caller can refund partial payments.</summary>
+        <member name="M:DSPCore.ModExtensions.RequestTakePlayerItems(DSPCore.ModContext,System.UInt16,System.Collections.Generic.IReadOnlyList{System.Collections.Generic.KeyValuePair{System.Int32,System.Int32}},System.Action{System.Boolean,System.Collections.Generic.IReadOnlyList{DSPCore.PlayerInventoryResult}},System.Single)">
+            <summary>批量扣物，收齐回执后按请求顺序回调一次。Requests a batch take and completes once with receipts in request order.</summary>
         </member>
         <member name="M:DSPCore.ModExtensions.DeliverPendingPlayerItems(DSPCore.ModContext,System.UInt16,System.String)">
             <summary>向指定玩家补发主机队列中匹配该键的物品。Delivers pending items matching the key to the specified player.</summary>
@@ -1136,6 +1102,45 @@
         <member name="M:DSPCore.ModExtensions.RefreshProliferators(DSPCore.ModContext)">
             <summary>从启动时的基准重算并应用七张增产表。Recomputes and applies the seven proliferator tables from their startup baseline.</summary>
         </member>
+        <member name="M:DSPCore.ModExtensions.SaveAuto``1(DSPCore.ModContext,System.Action{DSPCore.AutoSaveOptions{``0}})">
+            <summary>创建并注册自动存档状态。Creates and registers automatic save state.</summary>
+        </member>
+        <member name="M:DSPCore.ModExtensions.SaveAuto``1(DSPCore.ModContext,``0,System.Action{DSPCore.AutoSaveOptions{``0}})">
+            <summary>注册已准备好的存档状态并返回原实例。Registers prepared save state and returns the same instance.</summary>
+        </member>
+        <member name="M:DSPCore.ModExtensions.GlobalSaveAuto``1(DSPCore.ModContext,System.Action{DSPCore.GlobalAutoSaveOptions{``0}})">
+            <summary>创建并注册跨存档自动状态。Creates and registers automatic global state.</summary>
+        </member>
+        <member name="M:DSPCore.ModExtensions.GlobalSaveAuto``1(DSPCore.ModContext,``0,System.Action{DSPCore.GlobalAutoSaveOptions{``0}})">
+            <summary>注册已准备好的跨存档状态并返回原实例。Registers prepared global state and returns the same instance.</summary>
+        </member>
+        <member name="M:DSPCore.ModExtensions.Save(DSPCore.ModContext,System.Action{System.IO.BinaryWriter},System.Action{System.IO.BinaryReader},System.Action{DSPCore.SaveOptions})">
+            <summary>注册存档回调，可选用旧版侧车兜底导入。Registers save callbacks with optional legacy sidecar import.</summary>
+        </member>
+        <member name="M:DSPCore.ModExtensions.Save(DSPCore.ModContext,DSPCore.ICoreSaveHandler,System.Action{DSPCore.SaveOptions})">
+            <summary>注册存档处理器，可选用旧版侧车兜底导入。Registers a save handler with optional legacy sidecar import.</summary>
+        </member>
+        <member name="M:DSPCore.ModExtensions.RemoveSave(DSPCore.ModContext)">
+            <summary>注销本模组的存档处理器，已移除时返回 true。Removes this mod's per-save handler and returns true on removal.</summary>
+        </member>
+        <member name="M:DSPCore.ModExtensions.GlobalSave(DSPCore.ModContext,System.Action{System.IO.BinaryWriter},System.Action{System.IO.BinaryReader},System.Action)">
+            <summary>注册跨存档读写和初始化回调。Registers global export, import and initialization callbacks.</summary>
+        </member>
+        <member name="M:DSPCore.ModExtensions.GlobalSave(DSPCore.ModContext,DSPCore.ICoreSaveHandler)">
+            <summary>注册跨存档处理器。Registers a global save handler.</summary>
+        </member>
+        <member name="M:DSPCore.ModExtensions.OnProtoIdsRemapped(DSPCore.ModContext,System.Action{DSPCore.ProtoIdRemapTable})">
+            <summary>替换编号转换回调，释放句柄只移除本次注册。Replaces the remapping callback and returns a handle for this registration only.</summary>
+        </member>
+        <member name="M:DSPCore.ModExtensions.ActivateLegacyProtoIds(DSPCore.ModContext,System.String)">
+            <summary>为本次读档激活本模组的旧编号规则。Activates this mod's legacy ID rules for the current load.</summary>
+        </member>
+        <member name="M:DSPCore.ModExtensions.SaveGlobal(DSPCore.ModContext)">
+            <summary>
+            立即保存所有跨存档数据。
+            Saves all global save data immediately.
+            </summary>
+        </member>
         <member name="M:DSPCore.ModExtensions.RegisterStackModifier(DSPCore.ModContext,System.String,DSPCore.StackScope,System.ValueTuple{DSPCore.StackModifierKind,System.Double},System.Action{DSPCore.StackModifierOptions})">
             <summary>
             注册一个堆叠修饰器，在下一次刷新时生效。
@@ -1157,7 +1162,7 @@
             <summary>以本地键登记恒星的虚拟统计来源，恒星下标从零开始。Registers a local statistics source for a zero-based star index.</summary>
         </member>
         <member name="M:DSPCore.ModExtensions.UnregisterVirtualStatSource(DSPCore.ModContext,System.String)">
-            <summary>按局部键注销本模组的来源，逻辑帧内请求在帧结束时释放统计对象。Unregisters this mod's source by local key and defers release until frame end during simulation.</summary>
+            <summary>按局部键注销本模组的来源并释放统计对象。Unregisters this mod's source by local key and releases its statistics.</summary>
         </member>
         <member name="M:DSPCore.ModExtensions.TryGetVirtualFactoryStat(DSPCore.ModContext,System.String,FactoryProductionStat@)">
             <summary>按局部键查找本模组当前的生产统计。Looks up this mod's active production statistics by local key.</summary>
@@ -1313,18 +1318,6 @@
             <param name="machineType">机器自身的配方类型值。Machine recipe type value.</param>
             <param name="recipeType">配方类型值。Recipe type value.</param>
             <returns>接受时返回 true。Returns true when accepted.</returns>
-        </member>
-        <member name="M:DSPCore.GameEnums.CanMachineUseRecipe(System.Int32,System.Int32)">
-            <summary>按建筑物品编号和配方编号检查加工能力。Checks compatibility by building item ID and recipe ID.</summary>
-        </member>
-        <member name="M:DSPCore.GameEnums.TryGetRecipeType(System.Int32,DSPCore.RecipeType@)">
-            <summary>按配方编号读取真实加工类别。Looks up the actual category of a recipe by ID.</summary>
-        </member>
-        <member name="M:DSPCore.GameEnums.TryGetAssemblerRecipeTypes(System.Int32,System.Collections.Generic.IReadOnlyList{DSPCore.RecipeType}@)">
-            <summary>按建筑物品编号读取制造台声明的类别快照。Gets a snapshot of the categories declared by an assembler item.</summary>
-        </member>
-        <member name="M:DSPCore.GameEnums.TryGetItemTypeId(System.Int32,System.String@)">
-            <summary>按物品编号查询其自定义物品类别的限定稳定键。Looks up the qualified custom item type key by item ID.</summary>
         </member>
         <member name="M:DSPCore.GameEnums.GetRecipeTypes">
             <summary>
@@ -1581,7 +1574,7 @@
             <returns>同一个模型原型，便于继续链式调用。The same model proto for chaining.</returns>
         </member>
         <member name="M:DSPCore.GameExtensions.CloneModel(DSPCore.ProtoPhaseContext,System.String,System.Int32)">
-            <summary>克隆模型并立即返回带稳定编号的副本，待加载的预制体在源配置完成后复制。Clones a model with its stable ID immediately and copies a pending prefab after source configuration.</summary>
+            <summary>克隆已加载模型并返回分配了稳定编号的副本。Clones a loaded model and returns the copy with its stable ID assigned.</summary>
         </member>
         <member name="M:DSPCore.GameExtensions.RecolorModel(DSPCore.ProtoPhaseContext,System.String,System.Int32,UnityEngine.Color32,System.Int32)">
             <summary>克隆模型并修改基础材质与普通 LOD 指定槽的 _Color。Clones a model and tints _Color at the selected base and regular LOD slot.</summary>
@@ -1641,7 +1634,7 @@
             Sets normal vein distribution parameters for a vein type ID (1..63, including custom veins), automatically resizing ThemeProto arrays.
             </summary>
             <param name="theme">星球主题原型。Planet theme proto.</param>
-            <param name="veinTypeId">矿脉类型 ID（如 (int)EVeinType.Iron 或矿脉 Register 返回值）。Vein type ID.</param>
+            <param name="veinTypeId">矿脉类型 ID（如 (int)EVeinType.Iron 或 Veins.AddVein 返回值）。Vein type ID.</param>
             <param name="spotCount">矿脉群数量权重。Vein spot count weight.</param>
             <param name="veinCount">每群矿脉数量系数。Vein count factor.</param>
             <param name="opacity">矿脉生成不透明度/丰富度系数。Vein opacity/richness factor.</param>
@@ -1652,12 +1645,6 @@
             向该星球主题添加或更新一条珍奇矿脉分布规则（同步维护 RareVeins 与 4 元组 RareSettings）。
             Adds or updates a rare vein entry on this planet theme, keeping RareVeins and 4-float RareSettings synchronized.
             </summary>
-            <param name="theme">星球主题原型。Planet theme proto.</param>
-            <param name="veinTypeId">矿脉类型编号。Vein type ID.</param>
-            <param name="spawnChance">出生星系的基础生成概率。Base spawn probability in the starting system.</param>
-            <param name="minSpots">其他星系的基础生成概率。Base spawn probability in other systems.</param>
-            <param name="maxSpots">生成后每次追加一组矿的概率。Probability of adding another group after a successful spawn.</param>
-            <param name="countMultiplier">同时影响每组矿点数量与丰度的系数。Factor affecting both deposit count per group and richness.</param>
         </member>
         <member name="M:DSPCore.GameExtensions.RemoveRareVein(ThemeProto,System.Int32)">
             <summary>
@@ -1883,17 +1870,8 @@
         <member name="M:DSPCore.GameExtensions.RegisterComponentForItem``1(DSPCore.ModContext,System.String,System.String)">
             <summary>按物品稳定键延迟匹配实体组件。Defers component matching until the stable item key resolves.</summary>
         </member>
-        <member name="M:DSPCore.GameExtensions.TryGetComponent``1(DSPCore.ModContext,PlanetFactory,System.Int32,System.String,``0@)">
-            <summary>按本模组的本地键查询实体组件。Looks up this mod's component by local key.</summary>
-        </member>
         <member name="M:DSPCore.GameExtensions.TryGetComponent``1(PlanetFactory,System.Int32,``0@)">
             <summary>尝试获取指定实体上的组件实例。Tries to get a component instance on an entity.</summary>
-        </member>
-        <member name="M:DSPCore.GameExtensions.OnGalaxyTick(DSPCore.ModContext,System.Action{GalaxyData,System.Int64})">
-            <summary>订阅星区更新后按银河的回调，释放句柄即可退订。Subscribes once per galaxy after a space sector tick until the handle is disposed.</summary>
-        </member>
-        <member name="M:DSPCore.GameExtensions.OnStarTick(DSPCore.ModContext,System.Action{StarData,System.Int64})">
-            <summary>订阅星区更新后按恒星的回调，释放句柄即可退订。Subscribes once per star after a space sector tick until the handle is disposed.</summary>
         </member>
         <member name="M:DSPCore.GameExtensions.RegisterStarSystem``1(DSPCore.ModContext,System.String)">
             <summary>使用无参构造函数注册恒星系统。Registers a star system with a parameterless constructor.</summary>
@@ -1913,32 +1891,11 @@
         <member name="M:DSPCore.GameExtensions.TryGetGalaxySystem``1(GalaxyData,System.String,``0@)">
             <summary>按银河实例和系统 ID 查询已创建的银河系统。Looks up an existing system by galaxy instance and system ID.</summary>
         </member>
-        <member name="M:DSPCore.GameExtensions.TryGetGalaxySystem``1(DSPCore.ModContext,GalaxyData,System.String,``0@)">
-            <summary>按本模组的本地键查询银河系统。Finds this mod's galaxy system by local key.</summary>
-        </member>
-        <member name="M:DSPCore.GameExtensions.TryGetStarSystem``1(DSPCore.ModContext,StarData,System.String,``0@)">
-            <summary>按本模组的本地键查询恒星系统。Finds this mod's star system by local key.</summary>
-        </member>
         <member name="M:DSPCore.GameExtensions.TryPutAtHead(CargoPath,System.Int32,System.Byte,System.Byte)">
             <summary>向传送带入口放入一组物品和总增产点数，失败时不修改传送带。Places one stack and its total spray points at the belt head, leaving it unchanged on failure.</summary>
         </member>
         <member name="M:DSPCore.GameExtensions.TakeAtRear(CargoPath,System.Byte@,System.Byte@,System.Int32)">
             <summary>从传送带末端取出匹配的一组货物，未取到时物品编号、数量和增产点数均为零。Takes one matching stack from the belt end, returning zero for item ID, count and spray points on failure.</summary>
-        </member>
-        <member name="M:DSPCore.GameExtensions.OnBeforeFactoryTick(DSPCore.ModContext,System.Action{PlanetFactory,System.Int64,System.Boolean})">
-            <summary>订阅工厂生产前的回调，释放句柄即可退订。Subscribes before factory production until the handle is disposed.</summary>
-        </member>
-        <member name="M:DSPCore.GameExtensions.OnFactoryTick(DSPCore.ModContext,System.Action{PlanetFactory,System.Int64,System.Boolean})">
-            <summary>订阅工厂生产后的回调，释放句柄即可退订。Subscribes after factory production until the handle is disposed.</summary>
-        </member>
-        <member name="M:DSPCore.GameExtensions.OnAfterLabOutput(DSPCore.ModContext,System.Action{PlanetFactory,System.Int64})">
-            <summary>订阅研究站输出后的回调，释放句柄即可退订。Subscribes after lab output until the handle is disposed.</summary>
-        </member>
-        <member name="M:DSPCore.GameExtensions.OnPowerTick(DSPCore.ModContext,System.Action{PlanetFactory,System.Int64,System.Boolean})">
-            <summary>订阅电力系统更新后的回调，释放句柄即可退订。Subscribes after the power update until the handle is disposed.</summary>
-        </member>
-        <member name="M:DSPCore.GameExtensions.OnFactoryDraw(DSPCore.ModContext,System.Action{PlanetFactory})">
-            <summary>订阅工厂绘制时的回调，释放句柄即可退订。Subscribes during factory rendering until the handle is disposed.</summary>
         </member>
         <member name="M:DSPCore.GameExtensions.RegisterPlanetSystem``1(DSPCore.ModContext,System.String)">
             <summary>使用无参构造函数注册星球系统。Registers a planet system with a parameterless constructor.</summary>
@@ -1956,9 +1913,6 @@
             <param name="systemId">系统 ID。System ID.</param>
             <param name="system">系统实例。System instance.</param>
             <returns>存在并类型匹配时返回 true。Returns true when present and type matched.</returns>
-        </member>
-        <member name="M:DSPCore.GameExtensions.TryGetPlanetSystem``1(DSPCore.ModContext,PlanetFactory,System.String,``0@)">
-            <summary>按本模组的本地键查询星球系统。Finds this mod's planet system by local key.</summary>
         </member>
         <member name="M:DSPCore.GameExtensions.GetStackCapacity(ItemProto,DSPCore.StackScope)">
             <summary>
@@ -1989,18 +1943,6 @@
         </member>
         <member name="P:DSPCore.ItemTypeDescriptor.CustomEnumValue">
             <summary>指定的游戏枚举值。Gets the optional game enum value.</summary>
-        </member>
-        <member name="T:DSPCore.RecipeType">
-            <summary>表示一个原版加工类别或已登记的自定义类别。Identifies a native or registered custom recipe category.</summary>
-        </member>
-        <member name="P:DSPCore.RecipeType.Id">
-            <summary>自定义类别的限定稳定键，原版类别为空。Gets the qualified stable key for a custom category or null for a native one.</summary>
-        </member>
-        <member name="P:DSPCore.RecipeType.Native">
-            <summary>原版加工类别，自定义类别返回 None。Gets the native recipe type or None for a custom category.</summary>
-        </member>
-        <member name="M:DSPCore.RecipeType.op_Implicit(ERecipeType)~DSPCore.RecipeType">
-            <summary>将原版类别或已登记的独立枚举值转换为建筑和配方共用的类别。Converts a native or registered dedicated value to a category for buildings and recipes.</summary>
         </member>
         <member name="T:DSPCore.RecipeTypeDescriptor">
             <summary>
@@ -2131,9 +2073,6 @@
             Default assembly for embedded resources.
             </summary>
         </member>
-        <member name="M:DSPCore.ModResourcePack.SetRootDirectory(System.String)">
-            <summary>设置磁盘资源根目录，相对路径始终从插件目录解析。Sets the disk resource root directory, always resolving relative paths from the plugin directory.</summary>
-        </member>
         <member name="M:DSPCore.ModResourcePack.Root(System.String,System.String,System.String)">
             <summary>
             登记这个资源包的根路径。
@@ -2199,8 +2138,8 @@
         </member>
         <member name="M:DSPCore.ModResourcePack.TryGetAssetBundle(System.String,UnityEngine.AssetBundle@)">
             <summary>
-            按本模组的路径、虚拟前缀或包名查找已挂载的 AssetBundle。
-            Looks up an AssetBundle mounted by this mod by path, virtual prefix or name.
+            查找当前资源包或 DSPCore 已挂载的 AssetBundle 实例，避免重复调用 LoadFromFile。
+            Looks up a mounted AssetBundle for this pack or DSPCore to avoid calling LoadFromFile twice.
             </summary>
         </member>
         <member name="M:DSPCore.ModResourcePack.MountIconDirectory(System.String,System.String)">
@@ -2420,12 +2359,9 @@
         </member>
         <member name="M:DSPCore.TabSlot.TryGet(System.String,DSPCore.TabSlot@)">
             <summary>
-            按限定键查询已登记的分页，短键只在全局唯一时匹配。
-            Looks up a registered tab by qualified key and accepts a short key only when globally unique.
+            尝试获取已注册分页的槽位；短 ID 仅在唯一匹配时成功，跨模组重名时使用 <c>ownerModGuid:id</c> 唯一标识。
+            Tries to get the slot assigned to a registered tab; a short id succeeds only when unique, and duplicated ids use the <c>ownerModGuid:id</c> unique identifier.
             </summary>
-            <param name="id">其他模组的 <c>ownerModGuid:id</c> 或唯一短键。Another mod's <c>ownerModGuid:id</c> or a unique short key.</param>
-            <param name="slot">本次运行的槽位，查找失败时为默认值。The current slot or the default value on failure.</param>
-            <returns>找到唯一匹配时返回真。Returns true for a unique match.</returns>
         </member>
         <member name="M:DSPCore.TabSlot.#ctor(System.Int32)">
             <summary>
@@ -2441,18 +2377,6 @@
             <summary>
             第一个 DSPCore 自定义分页槽位。
             First DSPCore custom tab slot.
-            </summary>
-        </member>
-        <member name="M:DSPCore.TabSlot.Vanilla(System.Int32)">
-            <summary>
-            获取原版第 1 或第 2 页的槽位。
-            Gets the slot for vanilla page 1 or 2.
-            </summary>
-        </member>
-        <member name="M:DSPCore.TabSlot.GridIndex(System.Int32,System.Int32)">
-            <summary>
-            按当前页、行号（1..9）和列号（1..99）生成物品或配方的原生格位。
-            Encodes an item or recipe cell on this page using a row in 1..9 and column in 1..99.
             </summary>
         </member>
         <member name="M:DSPCore.TabSlot.ToCategory">
@@ -2488,9 +2412,6 @@
         </member>
         <member name="M:DSPCore.Matrices.GetItemId(System.Int32)">
             <summary>按下标获取矩阵物品 ID，越界返回 0。Gets the matrix item id at an index, or 0 when out of range.</summary>
-        </member>
-        <member name="M:DSPCore.Matrices.TryGetItemId(System.Int32,System.Int32@)">
-            <summary>按下标查询矩阵物品编号，越界时返回 false。Looks up a matrix item ID and returns false for an invalid index.</summary>
         </member>
         <member name="M:DSPCore.Matrices.TryGetMetadataEquivalents(System.Int32,System.Int32[]@,System.Int32[]@)">
             <summary>查询自定义矩阵声明的元数据等价基础矩阵与倍率。Tries to resolve declared metadata-equivalent base matrices and ratios of a custom matrix.</summary>
@@ -3954,6 +3875,12 @@
             Global save registry.
             </summary>
         </member>
+        <member name="P:DSPCore.DspCore.GlobalSaves">
+            <summary>
+            全局跨存档注册表。
+            Global cross-save state registry.
+            </summary>
+        </member>
         <member name="P:DSPCore.DspCore.ProtoRegistration">
             <summary>
             全局原型注册门面。
@@ -4228,12 +4155,6 @@
             New-game option context scoped to this mod.
             </summary>
         </member>
-        <member name="P:DSPCore.ModContext.Save">
-            <summary>管理本模组随游戏存档保存的数据。Manages this mod's data for each game save.</summary>
-        </member>
-        <member name="P:DSPCore.ModContext.GlobalData">
-            <summary>管理本模组在各存档间共享的数据。Manages this mod's data shared across game saves.</summary>
-        </member>
         <member name="T:DSPCore.PatchConditions">
             <summary>
             提供常用补丁启用条件。
@@ -4258,6 +4179,36 @@
             <param name="minimumVersion">可选最低版本。Optional minimum version.</param>
             <returns>禁用原因。Disabled reason.</returns>
         </member>
+        <member name="T:DSPCore.PatchDescriptor">
+            <summary>
+            描述一个可由 DSPCore 管理的补丁。
+            Describes a patch managed by DSPCore.
+            </summary>
+        </member>
+        <member name="P:DSPCore.PatchDescriptor.Id">
+            <summary>补丁 ID。Patch id.</summary>
+        </member>
+        <member name="P:DSPCore.PatchDescriptor.OwnerModGuid">
+            <summary>声明该补丁的模组 GUID。GUID of the mod that declares the patch.</summary>
+        </member>
+        <member name="P:DSPCore.PatchDescriptor.Apply">
+            <summary>应用补丁的回调。Callback that applies the patch.</summary>
+        </member>
+        <member name="P:DSPCore.PatchDescriptor.Description">
+            <summary>补丁说明。Patch description.</summary>
+        </member>
+        <member name="P:DSPCore.PatchDescriptor.IsEnabled">
+            <summary>可选启用条件。Optional enable condition.</summary>
+        </member>
+        <member name="P:DSPCore.PatchDescriptor.GetDisabledReason">
+            <summary>可选禁用原因。Optional disabled reason.</summary>
+        </member>
+        <member name="P:DSPCore.PatchDescriptor.RequiredPluginGuid">
+            <summary>可选必需插件 GUID。Optional required plugin GUID.</summary>
+        </member>
+        <member name="P:DSPCore.PatchDescriptor.MinimumPluginVersion">
+            <summary>可选最低插件版本。Optional minimum plugin version.</summary>
+        </member>
         <member name="M:DSPCore.Patches.GetAll">
             <summary>
             获取所有补丁描述。
@@ -4272,10 +4223,10 @@
             <summary>补丁的诊断说明。Describes the patch in diagnostics.</summary>
         </member>
         <member name="M:DSPCore.PatchOptions.RequirePlugin(System.String,System.String)">
-            <summary>追加插件依赖及可选最低版本，所有依赖都须满足。Adds a plugin and optional minimum version to the list of required dependencies.</summary>
+            <summary>要求已加载目标插件，可指定最低版本。Requires a loaded plugin and optionally a minimum version.</summary>
         </member>
         <member name="M:DSPCore.PatchOptions.When(System.Func{System.Boolean},System.Func{System.String})">
-            <summary>追加启用条件，按声明顺序检查到首个不满足的条件。Adds a condition checked in declaration order up to the first failure.</summary>
+            <summary>设置应用条件及跳过原因。Sets the activation condition and optional reason for skipping.</summary>
         </member>
         <member name="T:DSPCore.PatchRegistry">
             <summary>
@@ -5176,8 +5127,8 @@
         </member>
         <member name="M:DSPCore.AudioBank.Update">
             <summary>
-            播放期间每帧调用以推进淡入淡出，曲目结束或漏调完整一帧后框架自动恢复原版音乐。
-            Call every frame to advance fades while playing. DSPCore restores vanilla music when the track ends or an entire frame is missed.
+            每帧推进淡入淡出和待完成的原版 BGM 恢复，需要在播放期间每帧调用。
+            Advances fades and pending vanilla BGM restore each frame; call it every frame while playing.
             </summary>
         </member>
         <member name="T:DSPCore.LocalizationEntry">
@@ -5287,6 +5238,9 @@
         </member>
         <member name="M:DSPCore.ModResources.TryGetIcon(System.String,UnityEngine.Sprite@)">
             <summary>按虚拟路径查找已挂载的精灵。Finds a mounted sprite by virtual path.</summary>
+        </member>
+        <member name="M:DSPCore.ModResources.Assets(DSPCore.ModContext,System.String)">
+            <summary>设置资源根目录，相对路径始终从插件目录解析。Sets the asset root, resolving relative paths from the plugin directory.</summary>
         </member>
         <member name="M:DSPCore.ModResources.UseResourceAssembly(DSPCore.ModContext,System.String)">
             <summary>从文件选择本模组的附属资源程序集，返回当前上下文。Selects this mod's companion resource assembly from a file and returns the current context.</summary>
@@ -6358,7 +6312,7 @@
             Describes a configuration option bound by DSPCore.
             </summary>
         </member>
-        <member name="M:DSPCore.OptionDescriptor.Deconstruct(System.String@,System.String@,System.String@,System.String@,System.String@,DSPCore.OptionValueKind@,System.String@,DSPCore.OptionChoice[]@,System.Nullable{System.Double}@,System.Nullable{System.Double}@,System.Nullable{System.Double}@)">
+        <member name="M:DSPCore.OptionDescriptor.Deconstruct(System.String@,System.String@,System.String@,System.String@,System.String@,DSPCore.OptionValueKind@,System.String@,DSPCore.OptionChoice[]@,System.Nullable{System.Single}@,System.Nullable{System.Single}@,System.Nullable{System.Single}@)">
             <summary>按原有顺序解构配置项。Deconstructs the option in its original field order.</summary>
         </member>
         <member name="P:DSPCore.OptionDescriptor.Section">
@@ -6620,8 +6574,8 @@
         </member>
         <member name="M:DSPCore.OptionPage.ShowInSettings">
             <summary>
-            在模组设置中显示此页面下各分区后续绑定的选项，并返回当前页面。
-            Shows subsequent bindings through this page's sections in Mod Settings and returns this page.
+            返回一个页面视图，在模组设置中显示通过该视图的分区绑定的选项。
+            Returns a page view that shows options bound through its sections in Mod Settings.
             </summary>
         </member>
         <member name="P:DSPCore.OptionPage.PageId">
@@ -6738,8 +6692,8 @@
         </member>
         <member name="M:DSPCore.OptionSection.ShowInSettings">
             <summary>
-            在模组设置中显示此分区后续绑定的选项，并返回当前分区。
-            Shows subsequent bindings in this section in Mod Settings and returns this section.
+            返回一个显式开启「显示在原版模组设置页」的同分区上下文视图。
+            Returns a section view that explicitly opts registered options into the vanilla Mod Settings tab.
             </summary>
         </member>
         <member name="P:DSPCore.OptionSection.Page">
@@ -7121,8 +7075,8 @@
             <param name="tabId">已注册分页 ID。Registered tab id.</param>
             <returns>当前配置对象。Current selection builder.</returns>
         </member>
-        <member name="M:DSPCore.PickerSelection`1.InitialTab(DSPCore.TabSlot)">
-            <summary>选择原版或已注册的分页，最后一次设置生效。Selects a vanilla or registered page, replacing any earlier initial tab.</summary>
+        <member name="M:DSPCore.PickerSelection`1.InitialTab(System.Int32)">
+            <summary>选择原版第 1 或第 2 页，最后一次设置生效。Selects vanilla page 1 or 2, replacing any earlier initial tab.</summary>
         </member>
         <member name="M:DSPCore.PickerSelection`1.ShowLocked(System.Boolean)">
             <summary>显示未解锁项，仍应用作者筛选和配方限制。Includes locked entries while retaining author filters and recipe restrictions.</summary>
@@ -7161,6 +7115,9 @@
         <member name="P:DSPCore.CoreTabDescriptor.IconId">
             <summary>分页图标 ID。Tab icon id.</summary>
         </member>
+        <member name="P:DSPCore.CoreTabDescriptor.Order">
+            <summary>排序值。Sort order.</summary>
+        </member>
         <member name="T:DSPCore.TabRegistry">
             <summary>
             管理作者声明的分页，并由运行时适配到多个游戏界面。
@@ -7186,14 +7143,15 @@
         </member>
         <member name="M:DSPCore.TabRegistry.GetAll">
             <summary>
-            按首次注册顺序获取分页快照。
-            Gets a snapshot of tabs in first registration order.
+            获取所有分页，按排序值、ID 和所属模组 GUID 排序。
+            Gets all tabs ordered by sort order, id, and owner mod GUID.
             </summary>
+            <returns>分页描述快照。Snapshot of tab descriptors.</returns>
         </member>
         <member name="M:DSPCore.Tabs.GetAll">
             <summary>
-            获取所有分页，按首次注册顺序排列。
-            Gets all tabs in first registration order.
+            获取所有分页，按排序值和 ID 排序。
+            Gets all tabs ordered by sort order and id.
             </summary>
         </member>
         <member name="T:DSPCore.HudEntryOptions">
@@ -7650,9 +7608,6 @@
         <member name="P:DSPCore.UiComboBox.Items">
             <summary>获取当前下拉框中已翻译的条目。Gets the translated items currently shown in the dropdown.</summary>
         </member>
-        <member name="P:DSPCore.UiComboBox.Index">
-            <summary>获取当前选中项从零开始的下标。Gets the zero-based index of the current selection.</summary>
-        </member>
         <member name="M:DSPCore.UiComboBox.SetItems(System.String[])">
             <summary>翻译并替换条目，静默收回越界下标。Translates and replaces items and silently clamps the selection.</summary>
         </member>
@@ -8087,7 +8042,7 @@
             <param name="left">距父节点左上角向右偏移</param>
             <param name="top">距父节点左上角向下偏移</param>
             <param name="parent">可选父节点，非空时会重新挂载</param>
-            <param name="height">可选的控件高度。Optional control height.</param>
+            <param name="height">用于计算中点的高度，留空时使用组件当前高度</param>
         </member>
         <member name="M:DSPCore.UiRectTransformUtils.NormalizeRectWithTopRight(UnityEngine.Component,System.Single,System.Single,UnityEngine.Transform)">
             <summary>相对父容器右上角定位。Positions the component relative to the parent's top right.</summary>
@@ -8773,12 +8728,6 @@
         <member name="E:DSPCore.UiWindow.OnFree">
             <summary>窗口释放时通知订阅者清理资源。Notifies subscribers to release resources when the window is freed.</summary>
         </member>
-        <member name="P:DSPCore.UiWindow.Content">
-            <summary>窗口标题栏下方的内容区，随固定窗口尺寸调整。The content area below the title bar follows the window's fixed dimensions.</summary>
-        </member>
-        <member name="M:DSPCore.UiWindow._OnClose">
-            <summary>关闭时释放本窗口的输入焦点。Releases input focus owned by this window on close.</summary>
-        </member>
         <member name="M:DSPCore.UiWindow._OnFree">
             <summary>释放窗口订阅并通知清理回调。Releases window subscriptions and notifies cleanup handlers.</summary>
         </member>
@@ -9096,15 +9045,6 @@
         <member name="M:DSPCore.GridDsl.BuildLayout(DSPCore.UiWindow,UnityEngine.RectTransform,DSPCore.LayoutGrid)">
             <summary>在父容器中构建网格及其子节点。Builds a grid and its children in the parent container.</summary>
         </member>
-        <member name="M:DSPCore.GridDsl.InputFieldNode(System.String,System.String)">
-            <summary>创建垂直居中的文本输入节点。Creates a vertically centered text input node.</summary>
-        </member>
-        <member name="M:DSPCore.GridDsl.InputFieldNode(DSPCore.OptionEntry{System.String},System.Action{System.String},System.String)">
-            <summary>创建提交时写回选项的文本输入节点。Creates a text input node that writes to the option on submission.</summary>
-        </member>
-        <member name="M:DSPCore.GridDsl.NumberFieldNode(System.Double,System.Double,System.Double,System.String)">
-            <summary>创建按闭区间校验的数值输入节点。Creates a number field node with inclusive bounds.</summary>
-        </member>
         <member name="M:DSPCore.GridDsl.TextNode(System.String,DSPCore.UiTextTone,System.Int32,UnityEngine.TextAnchor,System.Boolean,DSPCore.UiTextMaterialMode)">
             <summary>
             使用语义色板和材质模式校准的文本节点，防止普通文本出现 5x HDR 过曝。
@@ -9117,7 +9057,7 @@
             Creates a vertically centered progress bar node.
             </summary>
         </member>
-        <member name="M:DSPCore.GridDsl.CheckBoxNode(DSPCore.OptionEntry{System.Boolean},System.String,System.Action{System.Boolean},System.Int32)">
+        <member name="M:DSPCore.GridDsl.CheckBoxNode(DSPCore.OptionEntry{System.Boolean},System.String,System.Action{System.Boolean},DSPCore.UiGridTooltip,System.Int32)">
             <summary>
             双向绑定到 DSPCore 响应式布尔配置项的复选框节点，窗口释放时自动退订。
             Checkbox node two-way bound to a reactive DSPCore boolean option entry with automatic cleanup on window free.
@@ -9135,19 +9075,19 @@
             Slider node two-way bound to a reactive DSPCore option entry using an ordered value array.
             </summary>
         </member>
-        <member name="M:DSPCore.GridDsl.LabeledSliderNode``1(DSPCore.OptionEntry{``0},System.String,DSPCore.UiWindow.ValueMapper{``0},System.Action{``0},System.String,System.Int32)">
+        <member name="M:DSPCore.GridDsl.LabeledSliderNode``1(DSPCore.OptionEntry{``0},System.String,DSPCore.UiWindow.ValueMapper{``0},System.Action{``0},DSPCore.UiGridTooltip,System.String,System.Int32)">
             <summary>
             双向绑定到 DSPCore 响应式配置项的标签加滑条节点。
             Labeled slider node two-way bound to a reactive DSPCore option entry.
             </summary>
         </member>
-        <member name="M:DSPCore.GridDsl.LabeledComboBoxNode(DSPCore.OptionEntry{System.Int32},System.String,System.String[],System.Action{System.Int32},System.Int32)">
+        <member name="M:DSPCore.GridDsl.LabeledComboBoxNode(DSPCore.OptionEntry{System.Int32},System.String,System.String[],System.Action{System.Int32},DSPCore.UiGridTooltip,System.Int32)">
             <summary>
             双向绑定到 DSPCore 响应式整数索引配置项的标签加下拉框节点。
             Labeled dropdown node two-way bound to a reactive DSPCore integer option entry.
             </summary>
         </member>
-        <member name="M:DSPCore.GridDsl.LabeledComboBoxNode``1(DSPCore.OptionEntry{``0},System.String,System.String[],System.Action{``0},System.Int32)">
+        <member name="M:DSPCore.GridDsl.LabeledComboBoxNode``1(DSPCore.OptionEntry{``0},System.String,System.String[],System.Action{``0},DSPCore.UiGridTooltip,System.Int32)">
             <summary>
             双向绑定到 DSPCore 响应式枚举配置项的标签加下拉框节点。
             Labeled dropdown node two-way bound to a reactive DSPCore enum option entry.
@@ -10397,8 +10337,8 @@
         </member>
         <member name="M:DSPCore.Multiplayer.TryGetPlayerInventory(System.UInt16,DSPCore.PlayerInventorySnapshot@)">
             <summary>
-            查询本机实时背包或远端副本，单机只接受编号零。
-            Queries live local storage or a remote replica, accepting only ID zero offline.
+            尝试查询单机或联机指定玩家的只读背包、配送栏与连接存活快照。
+            Tries to query a read-only snapshot of a local or remote player's inventory, delivery package, and connection status.
             </summary>
         </member>
         <member name="M:DSPCore.Multiplayer.RequestGivePlayerItem(System.UInt16,System.Int32,System.Int32,System.Int32,System.Action{DSPCore.PlayerInventoryResult},System.String,System.Single)">
@@ -10407,10 +10347,10 @@
             Requests adding items to a local or remote player's inventory, optionally queueing undelivered items in the host save for reconnect delivery.
             </summary>
         </member>
-        <member name="M:DSPCore.Multiplayer.RequestTakePlayerItem(System.UInt16,System.Int32,System.Int32,System.Action{DSPCore.PlayerInventoryResult})">
+        <member name="M:DSPCore.Multiplayer.RequestTakePlayerItem(System.UInt16,System.Int32,System.Int32,System.Action{DSPCore.PlayerInventoryResult},System.Single)">
             <summary>
-            从本机背包扣物，远端请求直接返回不可用。
-            Takes local items or reports remote targets as unavailable.
+            请求从本地或远程玩家背包扣除物品并异步回调实际扣除数量与增产点数。
+            Requests removing items from a local or remote player's inventory and reports actual removed count and proliferator points via callback.
             </summary>
         </member>
         <member name="M:DSPCore.Multiplayer.DeliverPendingPlayerItems(System.UInt16,System.String)">
@@ -10461,10 +10401,10 @@
             Registers a typed host-authoritative command with custom binary serialization delegates.
             </summary>
         </member>
-        <member name="M:DSPCore.Multiplayer.RequestTakePlayerItems(System.UInt16,System.Collections.Generic.IReadOnlyList{System.Collections.Generic.KeyValuePair{System.Int32,System.Int32}},System.Action{System.Boolean,System.Collections.Generic.IReadOnlyList{DSPCore.PlayerInventoryResult}})">
+        <member name="M:DSPCore.Multiplayer.RequestTakePlayerItems(System.UInt16,System.Collections.Generic.IReadOnlyList{System.Collections.Generic.KeyValuePair{System.Int32,System.Int32}},System.Action{System.Boolean,System.Collections.Generic.IReadOnlyList{DSPCore.PlayerInventoryResult}},System.Single)">
             <summary>
-            本机逐项扣物，远端请求逐项返回不可用。
-            Applies local costs in order and returns unavailable receipts for remote targets.
+            批量扣物，收齐回执后回调一次，返回是否全部付清以及每项实扣数量和增产点数。调用方负责复核订单及退款。
+            Requests a batch of inventory takes and calls back once with full-payment status and individual receipts. The caller revalidates the order and handles refunds.
             </summary>
         </member>
         <member name="M:DSPCore.Multiplayer.RegisterModSync(System.String,System.String,System.Action{System.IO.BinaryWriter},System.Action{System.IO.BinaryReader},System.Func{System.String,System.String,System.Boolean})">
@@ -10669,7 +10609,7 @@
             <summary>接收实际发物结果，本地请求可能立即回调。Receives the grant result, possibly synchronously for local requests.</summary>
         </member>
         <member name="P:DSPCore.PlayerItemGrantOptions.ReconnectDeliveryKey">
-            <summary>设为远端玩家名后，仅在名称唯一匹配时发送和补发，默认不持久化。Set the remote username to persist grants and send only on a unique match, with persistence disabled by default.</summary>
+            <summary>设为玩家名可在重连时自动补发，默认不持久化未到账物品。Set to the player name for automatic redelivery on reconnect, with no persistent delivery by default.</summary>
         </member>
         <member name="P:DSPCore.PlayerItemGrantOptions.TimeoutSeconds">
             <summary>远端回执等待秒数，默认十秒。Gets or sets the remote acknowledgment timeout in seconds, defaulting to ten.</summary>
@@ -10755,8 +10695,8 @@
         </member>
         <member name="T:DSPCore.PlayerInventorySnapshot">
             <summary>
-            本机实时背包或联机适配器持有的远端副本，远端修改不会同步。
-            Exposes live local storage or an adapter-held remote replica whose edits do not synchronize.
+            联机或单机玩家的只读背包与配送栏快照。
+            Read-only snapshot of a local or remote player's inventory and delivery package.
             </summary>
         </member>
         <member name="P:DSPCore.PlayerInventorySnapshot.PlayerId">
@@ -10767,9 +10707,6 @@
         </member>
         <member name="P:DSPCore.PlayerInventorySnapshot.IsConnected">
             <summary>连接是否存活。Indicates whether the player connection is alive.</summary>
-        </member>
-        <member name="P:DSPCore.PlayerInventorySnapshot.IsLocal">
-            <summary>为真时背包和配送栏指向本机游戏对象，为假时指向可能过期的远端副本。Indicates live local inventory and delivery references, with false denoting a potentially stale remote replica.</summary>
         </member>
         <member name="P:DSPCore.PlayerInventorySnapshot.Inventory">
             <summary>玩家主背包，可能为空。Gets the main inventory if available.</summary>
@@ -10794,7 +10731,7 @@
         </member>
         <member name="T:DSPCore.PlayerInventoryResultStatus">
             <summary>
-            玩家发物或本机扣物的结果状态。
+            远程玩家背包读写事务的结果状态。
             Outcome status of a remote or local player inventory transaction.
             </summary>
         </member>
@@ -10811,7 +10748,7 @@
             <summary>目标玩家在事务完成前断线或已离线。Target player disconnected or was offline before completion.</summary>
         </member>
         <member name="F:DSPCore.PlayerInventoryResultStatus.QueuedForReconnect">
-            <summary>主机队列负责全部未确认余量，调用方不得重复退款。The host queue owns the unconfirmed balance and callers must not refund it again.</summary>
+            <summary>目标玩家离线或断线，物品已写入主机持久化待领队列，待其重连自动补发。Target player was unavailable; items were persisted in the host pending-delivery queue for automatic delivery on reconnect.</summary>
         </member>
         <member name="F:DSPCore.PlayerInventoryResultStatus.TimedOut">
             <summary>事务等待客户端回执超时。Transaction timed out waiting for client acknowledgment.</summary>
@@ -10844,7 +10781,7 @@
             <summary>实际转移的增产点数。Gets the actual proliferator points transferred.</summary>
         </member>
         <member name="P:DSPCore.PlayerInventoryResult.RemainingCount">
-            <summary>未确认数量，入队、超时或在途断线时不得据此重复发物。Gets the unconfirmed quantity, which must not be reissued on queueing, timeout or in-flight disconnect.</summary>
+            <summary>未完成数量。Gets the remaining count.</summary>
         </member>
         <member name="P:DSPCore.PlayerInventoryResult.Message">
             <summary>可选诊断说明。Gets the optional diagnostic message.</summary>
@@ -11290,37 +11227,10 @@
             <summary>本端玩家编号，尚未分配时为零。Gets the local player ID, or zero until assigned.</summary>
         </member>
         <member name="P:DSPCore.MultiplayerSessionState.Players">
-            <summary>会话发布时已知的在线玩家，包含已分配编号的本机。Gets known connected players at publication, including the local player once assigned.</summary>
+            <summary>已连接玩家编号快照。Gets the snapshot of connected player IDs.</summary>
         </member>
         <member name="P:DSPCore.MultiplayerSessionState.Inactive">
             <summary>单机状态。Gets the single-player state.</summary>
-        </member>
-        <member name="T:DSPCore.MultiplayerPlayer">
-            <summary>会话名单中的玩家身份及位置快照。Describes one player's identity and position in the session roster.</summary>
-        </member>
-        <member name="P:DSPCore.MultiplayerPlayer.Id">
-            <summary>本次会话的玩家编号。Gets the player's session ID.</summary>
-        </member>
-        <member name="P:DSPCore.MultiplayerPlayer.Username">
-            <summary>玩家名称，未知时为空。Gets the player name, or an empty string when unknown.</summary>
-        </member>
-        <member name="P:DSPCore.MultiplayerPlayer.IsLocal">
-            <summary>该玩家是否为本机。Indicates whether this is the local player.</summary>
-        </member>
-        <member name="P:DSPCore.MultiplayerPlayer.IsHost">
-            <summary>该玩家是否为已知主机。Indicates whether this player is the known host.</summary>
-        </member>
-        <member name="P:DSPCore.MultiplayerPlayer.IsConnected">
-            <summary>生成名单时该玩家是否在线。Indicates whether the player was connected when the roster was captured.</summary>
-        </member>
-        <member name="P:DSPCore.MultiplayerPlayer.PlanetId">
-            <summary>所在星球编号，未知时为零。Gets the planet ID, or zero when unknown.</summary>
-        </member>
-        <member name="P:DSPCore.MultiplayerPlayer.StarId">
-            <summary>所在恒星编号，未知时为零。Gets the star ID, or zero when unknown.</summary>
-        </member>
-        <member name="P:DSPCore.MultiplayerPlayer.Position">
-            <summary>玩家的宇宙坐标，未知时为零向量。Gets the player's universe position, or the zero vector when unknown.</summary>
         </member>
         <member name="T:DSPCore.ModSyncDescriptor">
             <summary>描述模组加入房间时的版本检查与设置交换。Describes version checks and settings exchanged when joining a game.</summary>
@@ -11394,10 +11304,10 @@
             <summary>设置蓝图参数的校验、落地和编号转换。Configures validation, construction and ID mapping for blueprint parameters.</summary>
         </member>
         <member name="P:DSPCore.BlueprintOptions.CanPaste">
-            <summary>写入前检查目标，正编号为实体、负编号为预建筑，原版不支持的 Other 建筑须显式同意。Checks positive entity IDs and negative prebuild IDs before writing and must approve unsupported Other buildings.</summary>
+            <summary>判断能否粘贴到目标实体。Checks whether the target entity can accept the payload.</summary>
         </member>
         <member name="P:DSPCore.BlueprintOptions.ApplyPrebuild">
-            <summary>预建筑建成后将参数应用到新实体，省略时跳过该块的落地回调。Applies parameters after construction and skips the block when omitted.</summary>
+            <summary>预建筑建成后将参数应用到新实体。Applies parameters to the new entity after construction.</summary>
         </member>
         <member name="P:DSPCore.BlueprintOptions.RemapIds">
             <summary>在蓝图分享副本上转换原型编号。Maps prototype IDs on a copy for blueprint sharing.</summary>
@@ -11711,8 +11621,8 @@
         </member>
         <member name="M:DSPCore.CoreFactoryComponent.PowerUpdate(System.Int64,System.Boolean)">
             <summary>
-            多线程模式下由工作线程调用，不同工厂可能并发执行，禁止在这里操作 Unity UI。
-            Runs on worker threads across factories in parallel mode, so synchronize shared state and avoid Unity UI calls.
+            电力阶段更新。
+            Updates during the power phase.
             </summary>
             <param name="time">游戏 tick。Game tick.</param>
             <param name="isActive">工厂是否活跃。Whether the factory is active.</param>
@@ -12692,7 +12602,7 @@
         <member name="M:DSPCore.Production.RegisterProductionProcess(DSPCore.ModContext,DSPCore.IProductionProcess)">
             <summary>按模组和过程 ID 注册或替换单个过程。 Registers or replaces a single process by mod and process ID.</summary>
         </member>
-        <member name="M:DSPCore.Production.ExcludeVanillaProductionMachine(DSPCore.ModContext,System.Int32,System.Nullable{DSPCore.RecipeType})">
+        <member name="M:DSPCore.Production.ExcludeVanillaProductionMachine(DSPCore.ModContext,System.Int32,System.Nullable{ERecipeType})">
             <summary>从原版 LDB 适配器排除指定建筑物品（可选限定配方类型），释放返回值可恢复。 Excludes a machine item from the vanilla LDB adapter (optionally scoped to one recipe type) and returns a removal handle.</summary>
         </member>
         <member name="M:DSPCore.Production.GetProcesses(System.Boolean)">
@@ -12890,7 +12800,7 @@
         <member name="M:DSPCore.ProductionRegistry.RegisterProcess(System.String,DSPCore.IProductionProcess)">
             <summary>按所属模组和过程 ID 注册单个过程。 Registers one process by owner and process ID.</summary>
         </member>
-        <member name="M:DSPCore.ProductionRegistry.ExcludeVanillaMachine(System.String,System.Int32,System.Nullable{DSPCore.RecipeType})">
+        <member name="M:DSPCore.ProductionRegistry.ExcludeVanillaMachine(System.String,System.Int32,System.Nullable{ERecipeType})">
             <summary>将指定建筑物品从原版 LDB 生产适配器排除（可选限定配方类型），释放返回值可恢复。 Excludes a machine item from the vanilla LDB adapter (optionally scoped to one recipe type) and returns a removal handle.</summary>
         </member>
         <member name="M:DSPCore.ProductionRegistry.GetProcesses(System.Boolean)">
@@ -13087,44 +12997,17 @@
             Initializes module state when the current game save has no matching module data.
             </summary>
         </member>
-        <member name="T:DSPCore.SaveContext">
-            <summary>为绑定模组注册存档状态和编号转换回调。Registers per-save state and ID remapping callbacks for the bound mod.</summary>
-        </member>
-        <member name="M:DSPCore.SaveContext.RegisterAuto``1(System.Action{DSPCore.AutoSaveOptions{``0}})">
-            <summary>创建并注册自动存档状态。Creates and registers automatic save state.</summary>
-        </member>
-        <member name="M:DSPCore.SaveContext.RegisterAuto``1(``0,System.Action{DSPCore.AutoSaveOptions{``0}})">
-            <summary>注册已准备好的存档状态并返回原实例。Registers prepared save state and returns the same instance.</summary>
-        </member>
-        <member name="M:DSPCore.SaveContext.Register(System.Action{System.IO.BinaryReader},System.Action{System.IO.BinaryWriter},System.Action{DSPCore.SaveOptions})">
-            <summary>登记本模组的加载和保存回调，新游戏和缺块时读取器为空。Registers load and save callbacks with a null reader for new games or absent data.</summary>
-        </member>
-        <member name="M:DSPCore.SaveContext.Remove">
-            <summary>注销本模组的存档处理器，已移除时返回 true。Removes this mod's per-save handler and returns true on removal.</summary>
-        </member>
-        <member name="M:DSPCore.SaveContext.OnProtoIdsRemapped(System.Action{DSPCore.ProtoIdRemapTable})">
-            <summary>订阅读档编号转换通知，释放句柄只移除本次订阅。Subscribes to load-time ID remapping and returns a handle that removes only this subscription.</summary>
-        </member>
-        <member name="M:DSPCore.SaveContext.ActivateLegacyProtoIds(System.String)">
-            <summary>为本次读档激活本模组的旧编号规则。Activates this mod's legacy ID rules for the current load.</summary>
-        </member>
-        <member name="T:DSPCore.GlobalDataContext">
-            <summary>按需读写本模组在各存档间共享的数据。Reads and writes this mod's cross-save data on demand.</summary>
-        </member>
-        <member name="M:DSPCore.GlobalDataContext.Load(System.Action{System.IO.BinaryReader})">
-            <summary>立即读取本模组数据，首次使用时传入空读取器。Reads this mod's data now, passing a null reader on first use.</summary>
-        </member>
-        <member name="M:DSPCore.GlobalDataContext.Save(System.Action{System.IO.BinaryWriter})">
-            <summary>立即原子保存本模组数据，读取失败后须先成功重读。Atomically saves this mod's data after any failed read has been retried successfully.</summary>
-        </member>
         <member name="T:DSPCore.SaveOptions">
-            <summary>配置存档读取阶段和旧存档来源。Configures load timing and legacy data sources.</summary>
+            <summary>配置存档回调的读取和重置。Configures import and reset for save callbacks.</summary>
         </member>
         <member name="P:DSPCore.SaveOptions.LoadOrder">
             <summary>默认在原版读档后导入。Imports after vanilla loading by default.</summary>
         </member>
         <member name="P:DSPCore.SaveOptions.LegacyDspModSaveImport">
             <summary>缺块时可从旧侧车读取，默认关闭。Enables legacy sidecar fallback for missing blocks, disabled by default.</summary>
+        </member>
+        <member name="P:DSPCore.SaveOptions.IntoOtherSave">
+            <summary>没有对应数据时初始化状态。Initializes state when no data is available.</summary>
         </member>
         <member name="T:DSPCore.AutoSaveOptions`1">
             <summary>配置自动存档的版本、迁移和重置。Configures automatic save versioning, migration and reset.</summary>
@@ -13143,6 +13026,18 @@
         </member>
         <member name="P:DSPCore.AutoSaveOptions`1.IntoOtherSave">
             <summary>缺块时在恢复默认值后运行。Runs after restoring defaults for a missing block.</summary>
+        </member>
+        <member name="T:DSPCore.GlobalAutoSaveOptions`1">
+            <summary>配置跨存档状态的版本、迁移和初始化。Configures global state versioning, migration and initialization.</summary>
+        </member>
+        <member name="P:DSPCore.GlobalAutoSaveOptions`1.Version">
+            <summary>写出的非负版本号，默认为 1。Nonnegative version written to global saves, defaulting to 1.</summary>
+        </member>
+        <member name="P:DSPCore.GlobalAutoSaveOptions`1.Migrate">
+            <summary>完整读取后按存档版本迁移状态。Migrates state using the saved version after a complete read.</summary>
+        </member>
+        <member name="P:DSPCore.GlobalAutoSaveOptions`1.Initialize">
+            <summary>没有全局数据时在恢复默认值后运行。Runs after restoring defaults when global data is missing.</summary>
         </member>
         <member name="T:DSPCore.SaveBlock">
             <summary>
@@ -13378,6 +13273,12 @@
             <summary>
             获取所有存档处理器注册。
             Gets all save handler registrations.
+            </summary>
+        </member>
+        <member name="M:DSPCore.Saves.GetGlobalAll">
+            <summary>
+            获取所有跨存档存档处理器注册。
+            Gets all global save handler registrations.
             </summary>
         </member>
         <member name="T:DSPCore.StackAggregationPolicy">

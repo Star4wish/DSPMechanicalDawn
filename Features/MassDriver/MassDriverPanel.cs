@@ -58,6 +58,7 @@ namespace DSPMechDawn.Features.MassDriver
         private bool _loadEnabled = false;
         private bool _returnEnabled = true;
 
+        private RectTransform _content;
         private Text _starValue;
         private UiComboBox _planetCombo;
         private UiComboBox _stationCombo;
@@ -109,6 +110,7 @@ namespace DSPMechDawn.Features.MassDriver
             SetTitle(UiText.T("质量驱动器 · 物流调度", "Mass Driver · Logistics Dispatch"));
             StyleNativeTitle();
             AddOpaqueBackdrop();
+            EnsureContentRect();
             BuildLayout();
             _built = true;
         }
@@ -174,6 +176,27 @@ namespace DSPMechDawn.Features.MassDriver
             }
         }
 
+        private RectTransform EnsureContentRect()
+        {
+            if (_content != null) return _content;
+            Transform existing = transform.Find("md-content");
+            if (existing is RectTransform existingRect)
+            {
+                _content = existingRect;
+                return _content;
+            }
+            GameObject go = new GameObject("md-content", typeof(RectTransform));
+            RectTransform rect = go.transform as RectTransform;
+            rect.SetParent(transform, false);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.offsetMin = new Vector2(24f, 24f);
+            rect.offsetMax = new Vector2(-24f, -48f);
+            _content = rect;
+            return _content;
+        }
+
         private void BuildLayout()
         {
             // 0.3.0：窗口内容区为标题栏下、四周留 24 的外边距区域（580x414 窗口 → 532x342）；
@@ -193,16 +216,30 @@ namespace DSPMechDawn.Features.MassDriver
                             14f, 0f, Math.Max(80f, cell.sizeDelta.x - 28f), cell.sizeDelta.y, "md-star-value", false);
                     }).At(0, 1).Name("md-star-field"),
                     LabelNode(UiText.T("目标行星", "Target planet"), "md-planet-label").At(1, 0),
-                    GridDsl.ComboBoxNode(fontSize: 15).OnBuilt(combo =>
+                    GridDsl.Node(build: (wnd, cell) =>
                     {
-                        _planetCombo = combo;
-                        if (combo != null) combo.OnSelChanged += HandlePlanetComboChanged;
+                        UiComboBox combo = Ui.ComboBox(cell, 0f, 0f, 15);
+                        if (combo != null)
+                        {
+                            combo.WithSize(cell.sizeDelta.x, cell.sizeDelta.y);
+                            RectTransform cr = combo.GetComponent<RectTransform>();
+                            if (cr != null) FeRect.NormalizeRectWithTopLeft(cr, 0f, 0f, cell);
+                            _planetCombo = combo;
+                            combo.OnSelChanged += HandlePlanetComboChanged;
+                        }
                     }).At(1, 1).Name("md-planet-combo"),
                     LabelNode(UiText.T("目标物流塔", "Target station"), "md-station-label").At(2, 0),
-                    GridDsl.ComboBoxNode(fontSize: 15).OnBuilt(combo =>
+                    GridDsl.Node(build: (wnd, cell) =>
                     {
-                        _stationCombo = combo;
-                        if (combo != null) combo.OnSelChanged += HandleStationComboChanged;
+                        UiComboBox combo = Ui.ComboBox(cell, 0f, 0f, 15);
+                        if (combo != null)
+                        {
+                            combo.WithSize(cell.sizeDelta.x, cell.sizeDelta.y);
+                            RectTransform cr = combo.GetComponent<RectTransform>();
+                            if (cr != null) FeRect.NormalizeRectWithTopLeft(cr, 0f, 0f, cell);
+                            _stationCombo = combo;
+                            combo.OnSelChanged += HandleStationComboChanged;
+                        }
                     }).At(2, 1).Name("md-station-combo"),
                     GridDsl.Node(build: BuildActions).At(3, 0).Span(1, 2).Name("md-actions"),
                     GridDsl.Node(build: BuildStatusCard).At(4, 0).Span(1, 2).Name("md-status-card"),
@@ -215,7 +252,7 @@ namespace DSPMechDawn.Features.MassDriver
                         })
                         .At(5, 1).Name("md-power-value")
                 ]);
-            GridDsl.BuildLayout(this, Content, layout);
+            GridDsl.BuildLayout(this, _content, layout);
         }
 
         private static LayoutLeaf<Text> LabelNode(string text, string name)

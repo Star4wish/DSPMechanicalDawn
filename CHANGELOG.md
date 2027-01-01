@@ -5,6 +5,13 @@
 
 ---
 
+## 0.18.0 · R2 更名重打包（2027-01-01，版本号不变）
+
+- R2 / Thunderstore 包名由 `DSP_MechDawn` 改为 **`MechanicalDawn`**（`manifest.json` 的 `name`）。R2 不允许修改已发布包的名称，因此以新包名重新发布，版本号保持 0.18.0；程序集 `DSP-MechDawn.dll`、插件目录 `BepInEx/plugins/DSP-MechDawn/`、BepInEx GUID `org.xcm.dsp.mechdawn` 与命名空间 `DSPMechDawn` 均不变（分子装配枢纽仍按 GUID 识别本 MOD）。
+- 发布包补齐根级 `icon.png`（256×256），修复上一版 zip 缺少图标的问题。
+- 依赖更新为 `Star4wish-PhotonStockExchange-0.3.1`、`Star4wish-DSP_MolecularHub-0.3.1`。
+- `manifest.json` 的 `description` 重写为 141 字符摘要。
+
 ## 0.18.0（2026-12-31）〔建造快捷栏自动落位 / 前置依赖补齐 / 玩家向发布说明〕
 
 ### 概览
