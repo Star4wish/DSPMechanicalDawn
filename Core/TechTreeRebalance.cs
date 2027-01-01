@@ -29,6 +29,8 @@ namespace DSPMechDawn
         private const int WhiteMatrixId = 6006;
         private const int OrangeMatrixId = 6011;
 
+        private static readonly int[] HiddenObsoleteVanillaTechIds = new int[] { 1415 };
+
         private struct Row
         {
             public int Id;
@@ -85,7 +87,6 @@ namespace DSPMechDawn
             R(1402, 17f, 5f),
             R(1411, 17f, 13f),
             R(1412, 17f, -15f),
-            R(1415, 21f, 9f),
             R(1501, 21f, 1f),
             R(1601, 13f, 21f),
             R(1602, 17f, 21f),
@@ -243,13 +244,41 @@ namespace DSPMechDawn
             int warperUnbound;
             UpgradeDriveEngineAndWarperTechs(out driveAndWarpUpgraded, out warperUnbound);
 
+            int hiddenObsolete;
+            HideObsoleteVanillaTechs(out hiddenObsolete);
+
             int orangeAdded;
             int whiteSimplified;
             NormalizeMatrixRequirements(out orangeAdded, out whiteSimplified);
 
             Plugin.Log.LogInfo(string.Format(
-                "{0} 已应用：原版科技定位 {1}/{2}，*CHANGED* 字段覆盖 {3} 项，缺失 {4} 项；驱动引擎/翘曲升级绿糖 {5} 项（解绑原版翘曲配方 {6} 条）；补齐橙糖 {7} 项，白糖精简为纯白糖 {8} 项；1993 分子装配枢纽位置={9}。",
-                Tag, positioned, Rows.Length, changed, missing, driveAndWarpUpgraded, warperUnbound, orangeAdded, whiteSimplified, hub != null ? "(125,-4)" : "未安装"));
+                "{0} 已应用：原版科技定位 {1}/{2}，*CHANGED* 字段覆盖 {3} 项，缺失 {4} 项；屏蔽空壳原版科技 {5} 项；驱动引擎/翘曲升级绿糖 {6} 项（解绑原版翘曲配方 {7} 条）；补齐橙糖 {8} 项，白糖精简为纯白糖 {9} 项；1993 分子装配枢纽位置={10}。",
+                Tag, positioned, Rows.Length, changed, missing, hiddenObsolete, driveAndWarpUpgraded, warperUnbound, orangeAdded, whiteSimplified, hub != null ? "(125,-4)" : "未安装"));
+        }
+
+        private static void HideObsoleteVanillaTechs(out int hiddenObsolete)
+        {
+            hiddenObsolete = 0;
+            for (int i = 0; i < HiddenObsoleteVanillaTechIds.Length; i++)
+            {
+                int id = HiddenObsoleteVanillaTechIds[i];
+                TechProto tech = LDB.techs.Select(id);
+                if (tech == null)
+                {
+                    Plugin.Log.LogWarning(string.Format("{0} 找不到要屏蔽的空壳原版科技 {1}。", Tag, id));
+                    continue;
+                }
+                tech.Published = false;
+                tech.IsHiddenTech = true;
+                tech.IsObsolete = true;
+                tech.PreTechs = new int[0];
+                tech.PreTechsImplicit = new int[0];
+                TechCacheSync.SetUnlockRecipes(tech, new int[0]);
+                tech.postTechArray = new TechProto[0];
+                tech.Preload2();
+                tech.RefreshTranslation();
+                hiddenObsolete++;
+            }
         }
 
         private static void UpgradeDriveEngineAndWarperTechs(out int upgraded, out int unbound)
@@ -284,7 +313,7 @@ namespace DSPMechDawn
             for (int i = 0; i < all.Length; i++)
             {
                 TechProto tech = all[i];
-                if (tech == null || !tech.IsLabTech || tech.ID == MolecularHubTechId
+                if (tech == null || !tech.IsLabTech || !tech.Published || tech.IsObsolete || tech.ID == MolecularHubTechId
                     || tech.Items == null || tech.ItemPoints == null || tech.Items.Length == 0)
                 {
                     continue;
@@ -397,7 +426,7 @@ namespace DSPMechDawn
             for (int i = 0; i < all.Length; i++)
             {
                 TechProto tech = all[i];
-                if (tech == null || !tech.IsLabTech || tech.ID == MolecularHubTechId
+                if (tech == null || !tech.IsLabTech || !tech.Published || tech.IsObsolete || tech.ID == MolecularHubTechId
                     || tech.Items == null || tech.ItemPoints == null || tech.Items.Length == 0)
                 {
                     continue;

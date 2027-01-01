@@ -38,7 +38,7 @@
 
 - **矿物与原版配方重构**
   - 原版基础矿物更名并调整性质（磁铁矿、黄铜矿、钛铁矿、石灰岩、烟煤、陨铁等）：常规矿石需先选矿才能入炉；出生点旁额外生成**陨铁、单质铜**供前期直熔过渡。
-  - **改造 19 条原版配方**（黄/紫/绿/白矩阵等核心产线均接入新材料），**停用 6 条原版捷径配方**（如刺笋制碳纳米管、光栅石制光子合并器、原版地基等）。
+  - **改造 38 条原版配方**（含黄/紫/绿/白矩阵、土法炼钢开局手搓及 19 条建筑配方石材/钢材再平衡），**停用 6 条原版捷径配方**（如刺笋制碳纳米管、光栅石制光子合并器、原版地基等）。
 - **科技树与推进节奏重排**
   - 全树 165 项科技按 **6 道纵向阶段隔断**重新排布，脉络清晰。
   - **星际物流塔**后移至六色矩阵阶段，中期跨星球货运改由**质量驱动器**担纲；**驱动引擎 Lv.2+ 与空间翘曲**调整至绿矩阵阶段；**引力弹弓**提前至红矩阵主线；宇宙矩阵（白）科技精简为仅消耗白矩阵本身。
@@ -97,7 +97,7 @@ New games feature a curated 6-body home system: **Lava, Gas Giant, Mediterranean
 
 - **Ores & Vanilla Recipes Reworked**
   - Base ores are renamed and reworked (*Magnetite, Chalcopyrite, Ilmenite, Limestone, Bituminous Coal, Meteoric Iron*, etc.): standard ores require beneficiation before smelting, while **Meteoric Iron** and **Native Copper** spawn near your landing site for direct early-game smelting.
-  - **19 vanilla recipes reworked** (Yellow, Purple, Green, and White matrices integrate new materials) and **6 vanilla shortcut recipes disabled** (e.g., spiniform carbon nanotubes, grating crystal photon combiners, vanilla foundation).
+  - **38 vanilla recipes reworked** (Yellow, Purple, Green, and White matrices integrate new materials, plus Primitive Steel starter handcrafting and 19 building recipe stone/steel rebalances) and **6 vanilla shortcut recipes disabled** (e.g., spiniform carbon nanotubes, grating crystal photon combiners, vanilla foundation).
 - **Reorganized Tech Tree & Progression Pacing**
   - All 165 technologies are arranged into **6 clean vertical stage partitions**.
   - **Interstellar Logistics Station (ILS)** moves to the 6-matrix tier while **Mass Drivers** handle mid-game interplanetary freight; **Drive Engine Lv.2+ and Space Warpers** move to Green Matrix; **Gravity Slingshot** joins the Red Matrix main line; **Universe Matrix (White)** techs now consume only White Matrices.

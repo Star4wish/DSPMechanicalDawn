@@ -39,6 +39,7 @@ namespace DSPMechDawn
 
         internal const int DisabledVanillaRecipeCount = 6;
         private static readonly int[] DisabledVanillaRecipes = new int[] { 32, 29, 35, 69, 100, 112 };
+        private static readonly int[] StarterVanillaRecipes = new int[] { 63 };
         private static readonly int[] RetiredModRecipes = new int[] { 8002, 8035, 8037, 8042 };
         private static readonly int[] CoilIndustryRecipes = new int[] { 7, 8, 10, 12, 48, 56, 64, 105, 125 };
         /// <summary>
@@ -533,6 +534,8 @@ namespace DSPMechDawn
             catch (Exception ex) { Plugin.Log.LogError(Tag + " 磁线圈工业解锁迁移失败：" + ex); }
             try { AppendRecipeUnlocksToTechs(); }
             catch (Exception ex) { Plugin.Log.LogError(Tag + " 科技解锁清单闭环失败：" + ex); }
+            try { ConfigureStarterVanillaRecipes(); }
+            catch (Exception ex) { Plugin.Log.LogError(Tag + " 开局初始原版配方解绑失败：" + ex); }
             try { VanillaItemCompat.Apply(); }
             catch (Exception ex) { Plugin.Log.LogError(Tag + " 陨铁/原版物品语义补全失败：" + ex); }
             try { RepairModItemMaincraft(false); }
@@ -573,6 +576,8 @@ namespace DSPMechDawn
             catch (Exception ex) { Plugin.Log.LogError(Tag + " 科技树配平二次确认失败：" + ex); }
             try { TechCacheSync.NormalizeAfterLoad(); }
             catch (Exception ex) { Plugin.Log.LogWarning(Tag + " PostLoad 科技缓存二次重建失败：" + ex.Message); }
+            try { EnforceStarterVanillaRecipesPostLoad(); }
+            catch (Exception ex) { Plugin.Log.LogWarning(Tag + " PostLoad 开局原版配方复核失败：" + ex.Message); }
             try
             {
                 RepairModItemMaincraft(true);
@@ -696,19 +701,22 @@ namespace DSPMechDawn
                     Plugin.Log.LogWarning(string.Format("{0} 找不到要编辑的原版配方 {1}", Tag, def.Id));
                     continue;
                 }
-                p.Type = FinalRecipeType(def.Type);
-                p.TimeSpend = Math.Max(1, def.Time);
                 p.Items = (int[])def.In.Clone();
                 p.ItemCounts = (int[])def.InCount.Clone();
-                p.Results = (int[])def.Out.Clone();
-                p.ResultCounts = (int[])def.OutCount.Clone();
-                p.Handcraft = def.Handcraft;
-                p.Explicit = true;
-                p.Name = "MechDawn_Recipe_Edit_" + def.Id + "_Name";
-                p.Description = "MechDawn_Recipe_Edit_" + def.Id + "_Desc";
-                // 旧 RecipeEditDef.GridIndex 字段及写入已删除；DSPCore 自定义页布局只能由 TabSlot 派生。
-                try { p.RefreshTranslation(); }
-                catch { }
+                if (!def.KeepVanillaText)
+                {
+                    p.Type = FinalRecipeType(def.Type);
+                    p.TimeSpend = Math.Max(1, def.Time);
+                    p.Results = (int[])def.Out.Clone();
+                    p.ResultCounts = (int[])def.OutCount.Clone();
+                    p.Handcraft = def.Handcraft;
+                    p.Explicit = true;
+                    p.Name = "MechDawn_Recipe_Edit_" + def.Id + "_Name";
+                    p.Description = "MechDawn_Recipe_Edit_" + def.Id + "_Desc";
+                    // 旧 RecipeEditDef.GridIndex 字段及写入已删除；DSPCore 自定义页布局只能由 TabSlot 派生。
+                    try { p.RefreshTranslation(); }
+                    catch { }
+                }
                 ok++;
             }
             Plugin.Log.LogInfo(string.Format("{0} 原版配方编辑完成：{1}/{2}", Tag, ok, editRecipeList.Count));
@@ -941,6 +949,70 @@ namespace DSPMechDawn
             Plugin.Log.LogInfo(string.Format("{0} [解锁闭环] 配方→科技 UnlockRecipes 补入 {1} 条", Tag, added));
         }
 
+        private static void ConfigureStarterVanillaRecipes()
+        {
+            int stripped = 0;
+            int updated = 0;
+            for (int s = 0; s < StarterVanillaRecipes.Length; s++)
+            {
+                int rid = StarterVanillaRecipes[s];
+                if (LDB.techs != null && LDB.techs.dataArray != null)
+                {
+                    for (int i = 0; i < LDB.techs.dataArray.Length; i++)
+                    {
+                        TechProto tech = LDB.techs.dataArray[i];
+                        if (tech == null || tech.UnlockRecipes == null || tech.UnlockRecipes.Length == 0)
+                        {
+                            continue;
+                        }
+                        List<int> kept = new List<int>(tech.UnlockRecipes.Length);
+                        bool removed = false;
+                        for (int j = 0; j < tech.UnlockRecipes.Length; j++)
+                        {
+                            if (tech.UnlockRecipes[j] == rid)
+                            {
+                                removed = true;
+                                stripped++;
+                                continue;
+                            }
+                            kept.Add(tech.UnlockRecipes[j]);
+                        }
+                        if (removed)
+                        {
+                            TechCacheSync.SetUnlockRecipes(tech, kept.ToArray());
+                        }
+                    }
+                }
+                RecipeProto r = LDB.recipes != null ? LDB.recipes.Select(rid) : null;
+                if (r != null)
+                {
+                    r.preTech = null;
+                    r.Handcraft = true;
+                    r.Explicit = true;
+                    updated++;
+                }
+            }
+            Plugin.Log.LogInfo(string.Format("{0} 开局初始原版配方解绑科技完成：{1} 条（从科技移除 {2} 处）", Tag, updated, stripped));
+        }
+
+        private static void EnforceStarterVanillaRecipesPostLoad()
+        {
+            for (int s = 0; s < StarterVanillaRecipes.Length; s++)
+            {
+                RecipeProto r = LDB.recipes != null ? LDB.recipes.Select(StarterVanillaRecipes[s]) : null;
+                if (r != null)
+                {
+                    r.preTech = null;
+                    r.Handcraft = true;
+                }
+            }
+            ItemProto steel = LDB.items != null ? LDB.items.Select(1103) : null;
+            if (steel != null)
+            {
+                steel.FindPreTech();
+            }
+        }
+
         internal static bool IsDisabledRecipe(int recipeId)
         {
             if (recipeId <= 0)
@@ -983,6 +1055,14 @@ namespace DSPMechDawn
             if (target == null)
             {
                 return;
+            }
+            for (int i = 0; i < StarterVanillaRecipes.Length; i++)
+            {
+                int rid = StarterVanillaRecipes[i];
+                if (rid > 0 && !IsDisabledRecipe(rid) && !target.Contains(rid))
+                {
+                    target.Add(rid);
+                }
             }
             for (int i = 0; i < GeneratedRecipes.NewRecipes.Length; i++)
             {
@@ -1263,6 +1343,17 @@ namespace DSPMechDawn
                 if (removed > 0)
                 {
                     Plugin.Log.LogInfo("[DSPCore/Injector] 读档清理已停用配方解锁状态：" + removed + " 条");
+                }
+                if (__instance.techQueue != null && __instance.techQueueLength > 0)
+                {
+                    for (int i = __instance.techQueueLength - 1; i >= 0; i--)
+                    {
+                        if (__instance.techQueue[i] == 1415)
+                        {
+                            __instance.RemoveTechInQueue(i);
+                            Plugin.Log.LogInfo("[DSPCore/Injector] 读档已从研究队列移除空壳科技 1415（移山填海工程）");
+                        }
+                    }
                 }
                 UnlockStarterRecipes(__instance, "读档");
             }

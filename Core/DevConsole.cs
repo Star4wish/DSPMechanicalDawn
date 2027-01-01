@@ -4539,8 +4539,12 @@ namespace DSPMechDawn
                 output.AppendLine("  配方不存在：" + rawId + (id != rawId ? "（映射后 " + id + "）" : string.Empty));
                 return;
             }
-            output.AppendLine(string.Format("  {0}（文档 ID {1}） | {2} type={3} time={4} hand={5} nonProductive={6} grid={7}",
-                id, id, recipe.Name, recipe.Type, recipe.TimeSpend, recipe.Handcraft, recipe.NonProductive, recipe.GridIndex));
+            string preTechStr = recipe.preTech != null ? recipe.preTech.ID.ToString() : "null";
+            string unlockedStr = (GameMain.history != null && GameMain.history.recipeUnlocked != null)
+                ? GameMain.history.RecipeUnlocked(id).ToString()
+                : "n/a";
+            output.AppendLine(string.Format("  {0}（文档 ID {1}） | {2} type={3} time={4} hand={5} nonProductive={6} grid={7} preTech={8} unlocked={9}",
+                id, id, recipe.Name, recipe.Type, recipe.TimeSpend, recipe.Handcraft, recipe.NonProductive, recipe.GridIndex, preTechStr, unlockedStr));
             output.AppendLine("  in: " + JoinIds(recipe.Items, recipe.ItemCounts));
             output.AppendLine("  out: " + JoinIds(recipe.Results, recipe.ResultCounts));
         }
@@ -4554,10 +4558,20 @@ namespace DSPMechDawn
                 output.AppendLine("  科技不存在：" + id);
                 return;
             }
-            output.AppendLine(string.Format("  {0} | {1} | {2} | hash={3} pre=[{4}] unlock=[{5}] pos=({6},{7}) hidden={8} labTech={9} items=[{10}] pts=[{11}]",
+            string postIds = string.Empty;
+            if (tech.postTechArray != null && tech.postTechArray.Length > 0)
+            {
+                int[] arr = new int[tech.postTechArray.Length];
+                for (int i = 0; i < arr.Length; i++)
+                {
+                    arr[i] = tech.postTechArray[i] != null ? tech.postTechArray[i].ID : 0;
+                }
+                postIds = JoinInts(arr);
+            }
+            output.AppendLine(string.Format("  {0} | {1} | {2} | hash={3} pre=[{4}] unlock=[{5}] post=[{12}] pos=({6},{7}) hidden={8} published={13} obsolete={14} labTech={9} items=[{10}] pts=[{11}]",
                 id, tech.Name, tech.Desc, tech.HashNeeded, JoinInts(tech.PreTechs), JoinInts(tech.UnlockRecipes),
                 tech.Position.x, tech.Position.y, tech.IsHiddenTech, tech.IsLabTech,
-                JoinInts(tech.Items), JoinInts(tech.ItemPoints)));
+                JoinInts(tech.Items), JoinInts(tech.ItemPoints), postIds, tech.Published, tech.IsObsolete));
         }
 
         private static void DumpPower(StringBuilder output)
