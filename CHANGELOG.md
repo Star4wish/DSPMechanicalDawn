@@ -5,6 +5,24 @@
 
 ---
 
+## 0.18.2（2027-01-01）〔手搓链路修复 / 研究站备选蓝糖配方 / ESC 保存窗口层级临时修复〕
+
+### 变更内容
+
+1. **修复开局背包持单极磁石 / 单质铜无法直接手搓磁线圈与电路板**（永久修复）：
+   - `Injector.RebuildAllItemRecipeLinks` 在 `PostLoad` 阶段按最新 `LDB.recipes` 重建全部物品的 `recipes / handcrafts / makes / isRaw / handcraft / handcraftProductCount`，使 `1101/1102/1104` 正确指向开局手搓配方 `8096/8098/8097`（并顺带修复失效 `maincraft`，如 `1105` 高纯硅块的原配方 `34` 改为产出 `6120`）。
+2. **支持矩阵研究站选中「单极磁石 + 光栅石 → 电磁矩阵」配方（`8191`）**（永久修复）：
+   - 新增 `Features/LabAltRecipes/LabAltRecipesFeature.cs`，在研究站待机模式于现有矩阵网格后追加独立克隆按钮（「珍奇制造」），悬停展示配方 `8191` 实际原料与产物，点击直接切换研究站制造配方并同步叠层；旧档若已研究科技 `1002`（电磁矩阵），读档自动补解锁配方 `8191`。
+3. **【临时改动，待 DSPCore 更新后回滚】修复 ESC 点击「保存游戏」无反应、点击「继续」后保存界面与主界面重叠**：
+   - 新增 `Features/UiFixes/OverlayOrderFixFeature.cs`，拦截 `DSPCore 0.3.0` `OverlayPortalRuntime.BringTooltipToTop` 把整个 `In Game` / `Top Windows` 节点 `SetAsLastSibling()` 的行为，仅在提示容器内部置顶，并在打开保存/读档/设置/ESC 菜单时自愈 `Overlay Canvas` 层级顺序（`In Game < Top Windows < DialogGroup`）。后期等 DSPCore 上游修复后直接删除该临时补丁即可。
+
+### 验证与产物
+
+- Release 构建：**0 Error / 0 Warning**；`DSP-MechDawn.dll`：`1,360,896 B`，`FileVersion=0.18.2.0`，`SHA256=BCDF81CCC33AEE0E6F84C9DF9FCA6879447345D47B355FC7461716AE3A1F0941`。
+- 本版已完成编译与 R2 发布包校验（待实机进档复测）。
+
+---
+
 ## 0.18.1（2027-01-01）〔土法炼钢开局手搓 / 23 条建筑配方石材与钢材调整 / 屏蔽空壳科技 1415〕
 
 ### 变更内容

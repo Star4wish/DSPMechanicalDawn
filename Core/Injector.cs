@@ -588,6 +588,14 @@ namespace DSPMechDawn
             }
             try
             {
+                RebuildAllItemRecipeLinks(true);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning(Tag + " PostLoad 重建物品手搓/配方链接失败：" + ex.Message);
+            }
+            try
+            {
                 StripDisabledRecipesFromItems();
             }
             catch (Exception ex)
@@ -1202,6 +1210,222 @@ namespace DSPMechDawn
             }
         }
 
+        /// <summary>
+        /// 在 DataFinalFixes 编辑完原版配方并新增开局手搓配方后，重建全部物品的
+        /// recipes / handcrafts / makes / isRaw / handcraft / handcraftProductCount。
+        /// 避免原版物品（如 1101/1102/1104）的 handcraft 仍指向已改为 Type=20 且 Handcraft=false 的配方 1/2/3，
+        /// 导致 MechaForge 无法递归手搓磁线圈/电路板等。
+        /// 仅在 maincraft 已失效（停用或产物不再包含该物品）时才修复 maincraft，不覆盖有效的原版 maincraft。
+        /// </summary>
+        private static void RebuildAllItemRecipeLinks(bool verbose)
+        {
+            if (LDB.items == null || LDB.items.dataArray == null || LDB.recipes == null || LDB.recipes.dataArray == null)
+            {
+                return;
+            }
+
+            ItemProto[] items = LDB.items.dataArray;
+            RecipeProto[] recipes = LDB.recipes.dataArray;
+
+            Dictionary<int, int> oldHandcrafts = new Dictionary<int, int>(items.Length);
+            Dictionary<int, int> bestHandcraftPriority = new Dictionary<int, int>(items.Length);
+            // 编码优先级：(usable ? 0 : 1) * 10000 + resultIndex * 2 + (starter ? 0 : 1)，越小越优。
+            // 严格顺序：1) usable 优先于 !usable；2) 更小产物槽位 j 优先；3) 同级时无科技前置优先；4) 完全相同时保留先遍历到的。
+            Dictionary<int, HashSet<int>> recipeSeenForItem = new Dictionary<int, HashSet<int>>(items.Length);
+            Dictionary<int, HashSet<int>> makesSeenForItem = new Dictionary<int, HashSet<int>>(items.Length);
+
+            for (int i = 0; i < items.Length; i++)
+            {
+                ItemProto item = items[i];
+                if (item == null)
+                {
+                    continue;
+                }
+                oldHandcrafts[item.ID] = item.handcraft != null ? item.handcraft.ID : 0;
+                if (item.recipes == null) item.recipes = new List<RecipeProto>(4);
+                else item.recipes.Clear();
+                if (item.handcrafts == null) item.handcrafts = new List<RecipeProto>(4);
+                else item.handcrafts.Clear();
+                if (item.makes == null) item.makes = new List<RecipeProto>(4);
+                else item.makes.Clear();
+                item.isRaw = true;
+                item.handcraft = null;
+                item.handcraftProductCount = 0;
+            }
+
+            for (int i = 0; i < recipes.Length; i++)
+            {
+                RecipeProto r = recipes[i];
+                if (r == null || IsDisabledRecipe(r.ID))
+                {
+                    continue;
+                }
+
+                bool usable = r.GridIndex >= 1101 || r.Type == ERecipeType.Research;
+                bool starter = r.preTech == null;
+
+                if (r.Results != null)
+                {
+                    for (int j = 0; j < r.Results.Length; j++)
+                    {
+                        int outId = r.Results[j];
+                        ItemProto item = LDB.items.Select(outId);
+                        if (item == null)
+                        {
+                            continue;
+                        }
+
+                        HashSet<int> seen;
+                        if (!recipeSeenForItem.TryGetValue(outId, out seen))
+                        {
+                            seen = new HashSet<int>();
+                            recipeSeenForItem[outId] = seen;
+                        }
+                        if (seen.Add(r.ID))
+                        {
+                            item.recipes.Add(r);
+                        }
+
+                        if (r.Handcraft)
+                        {
+                            if (!item.handcrafts.Contains(r))
+                            {
+                                item.handcrafts.Add(r);
+                            }
+                            item.isRaw = false;
+
+                            int priority = (usable ? 0 : 10000) + j * 2 + (starter ? 0 : 1);
+                            int prevPriority;
+                            if (!bestHandcraftPriority.TryGetValue(outId, out prevPriority) || priority < prevPriority)
+                            {
+                                bestHandcraftPriority[outId] = priority;
+                                item.handcraft = r;
+                                item.handcraftProductCount = (r.ResultCounts != null && j < r.ResultCounts.Length) ? r.ResultCounts[j] : 1;
+                            }
+                        }
+                    }
+                }
+
+                if (r.Items != null)
+                {
+                    for (int j = 0; j < r.Items.Length; j++)
+                    {
+                        int inId = r.Items[j];
+                        ItemProto item = LDB.items.Select(inId);
+                        if (item == null)
+                        {
+                            continue;
+                        }
+                        HashSet<int> seenMakes;
+                        if (!makesSeenForItem.TryGetValue(inId, out seenMakes))
+                        {
+                            seenMakes = new HashSet<int>();
+                            makesSeenForItem[inId] = seenMakes;
+                        }
+                        if (seenMakes.Add(r.ID))
+                        {
+                            item.makes.Add(r);
+                        }
+                    }
+                }
+            }
+
+            int handcraftChanged = 0;
+            int maincraftRepaired = 0;
+            for (int i = 0; i < items.Length; i++)
+            {
+                ItemProto item = items[i];
+                if (item == null)
+                {
+                    continue;
+                }
+
+                int oldHc;
+                oldHandcrafts.TryGetValue(item.ID, out oldHc);
+                int newHc = item.handcraft != null ? item.handcraft.ID : 0;
+                if (oldHc != newHc)
+                {
+                    handcraftChanged++;
+                }
+
+                // 仅修复已失效的 maincraft（停用配方，或产物数组已不再包含该物品，如原版 1105 高纯硅块的配方 34 改为产出 6120）
+                RecipeProto mc = item.maincraft;
+                if (mc != null)
+                {
+                    bool broken = IsDisabledRecipe(mc.ID);
+                    if (!broken)
+                    {
+                        bool containsSelf = false;
+                        if (mc.Results != null)
+                        {
+                            for (int j = 0; j < mc.Results.Length; j++)
+                            {
+                                if (mc.Results[j] == item.ID)
+                                {
+                                    containsSelf = true;
+                                    break;
+                                }
+                            }
+                        }
+                        broken = !containsSelf;
+                    }
+
+                    if (broken)
+                    {
+                        RecipeProto best = null;
+                        int bestScore = int.MaxValue;
+                        int bestCount = 0;
+                        for (int k = 0; k < item.recipes.Count; k++)
+                        {
+                            RecipeProto cand = item.recipes[k];
+                            if (cand == null || cand.Results == null)
+                            {
+                                continue;
+                            }
+                            bool candUsable = cand.GridIndex >= 1101 || cand.Type == ERecipeType.Research;
+                            for (int j = 0; j < cand.Results.Length; j++)
+                            {
+                                if (cand.Results[j] == item.ID)
+                                {
+                                    int score = (candUsable ? 0 : 10000) + j;
+                                    if (score < bestScore)
+                                    {
+                                        bestScore = score;
+                                        best = cand;
+                                        bestCount = (cand.ResultCounts != null && j < cand.ResultCounts.Length) ? cand.ResultCounts[j] : 1;
+                                    }
+                                    break;
+                                }
+                            }
+                        }
+                        item.maincraft = best;
+                        item.maincraftProductCount = best != null ? bestCount : 0;
+                        maincraftRepaired++;
+                    }
+                }
+            }
+
+            if (verbose)
+            {
+                Plugin.Log.LogInfo(string.Format(
+                    "{0} [配方链接重建] handcraft 变更 {1} 项、失效 maincraft 修复 {2} 项 | 1101={3} 1102={4} 1104={5} 1103={6} 1110={7}",
+                    Tag,
+                    handcraftChanged,
+                    maincraftRepaired,
+                    FormatHandcraftId(1101),
+                    FormatHandcraftId(1102),
+                    FormatHandcraftId(1104),
+                    FormatHandcraftId(1103),
+                    FormatHandcraftId(1110)));
+            }
+        }
+
+        private static int FormatHandcraftId(int itemId)
+        {
+            ItemProto item = LDB.items != null ? LDB.items.Select(itemId) : null;
+            return item != null && item.handcraft != null ? item.handcraft.ID : 0;
+        }
+
         // ================================================================== 旧编辑器载体：兼容读取（禁止写布局）
         private static void ApplyEditorOverrides()
         {
@@ -1356,6 +1580,14 @@ namespace DSPMechDawn
                     }
                 }
                 UnlockStarterRecipes(__instance, "读档");
+                if (__instance.TechUnlocked(1002))
+                {
+                    int r8191 = Injector.ResolveRecipeId(8191);
+                    if (r8191 > 0 && !Injector.IsDisabledRecipe(r8191) && __instance.recipeUnlocked.Add(r8191))
+                    {
+                        Plugin.Log.LogInfo("[DSPCore/Injector] 读档补解锁电磁矩阵珍奇配方：" + r8191 + "（科技 1002 已研究）");
+                    }
+                }
             }
             catch (Exception ex)
             {

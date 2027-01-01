@@ -137,6 +137,7 @@
 - [ ] **`Features\RecipeTabs\RecipeTabsFeature.cs`**：3 处 `DspCoreCompat.RegisterTab(Plugin.Mod, ...)` → `Plugin.Mod.RegisterTab(...)`；`new TabSlot(1)/(2)` 可还原为 `TabSlot.Vanilla(1)/(2)`。
 - [ ] **`Features\MaterialReformer\MaterialReformerPanel.cs`**：若官方新版 `UiWindow.Content` 可稳定访问，删除 `_content` / `EnsureContentRect()`，`BuildContent()` 中 8 处 `_content` 还原为 `Content`；若仍不可访问，可保留本地 `mr-content` 容器（只依赖 `RectTransform`，与 DSPCore 版本无关）。
 - [ ] **`Features\MassDriver\MassDriverPanel.cs`**：若官方新版 `GridDsl.ComboBoxNode` 与 `UiWindow.Content` 可正常使用，可删除 `_content` / `EnsureContentRect()`，`GridDsl.BuildLayout(this, _content, layout)` 还原为 `GridDsl.BuildLayout(this, Content, layout)`，2 处 `DSPCore.Ui.ComboBox(cell, 0f, 0f, 15)` 还原为 `GridDsl.ComboBoxNode(fontSize: 15)`；否则保留。
+- [ ] **【0.18.2 新增临时改动】删除 `Features\UiFixes\OverlayOrderFixFeature.cs`（及空目录）**：待官方 DSPCore 修复 `OverlayPortalRuntime.BringTooltipToTop` 不再对 `In Game` / `Top Windows` 调 `SetAsLastSibling()` 后一并移除（详见 [开发文档 v2.0](机械黎明-开发文档-v2.0.md) §33.2；切勿回滚同期 `Injector.cs` 与 `LabAltRecipesFeature.cs` 永久修复）。
 - [ ] **重新构建**：Release 构建 `DSP-MechDawn`，要求 **0 Error / 0 Warning**；记录新 `bin\Release\DSP-MechDawn.dll` 的字节数与 SHA256。
 - [ ] **验证**：加载/开新档无 `MissingMethodException` / `MethodAccessException` / `TypeLoadException`；IL 审计 `missTypes=0 | missMethods=0 | missFields=0`；核对 §4.4 实机清单中的永久修复项仍生效。
 

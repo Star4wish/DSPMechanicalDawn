@@ -1,27 +1,12 @@
-obj/Release/PluginInfo.cs
-obj/Release/DSP-MechDawn.GeneratedMSBuildEditorConfig.editorconfig
-obj/Release/DSP-MechDawn.dll
-obj/Release/DSP-MechDawn.csproj.FileListAbsolute.txt
-obj/Release/DSP-MechDawn.csproj.CoreCompileInputs.cache
-obj/Release/DSP-MechDawn.csproj.AssemblyReference.cache
-obj/Release/DSP-MechDawn.assets.cache
-obj/Release/DSP-MechDawn.AssemblyInfoInputs.cache
-obj/Release/DSP-MechDawn.AssemblyInfo.cs
-obj/project.nuget.cache
-obj/project.assets.json
-obj/DSP-MechDawn.csproj.nuget.g.props
-obj/DSP-MechDawn.csproj.nuget.dgspec.json
-bin/Release/Resources/models/element_furnace.obj
-bin/Release/Resources/icons/tech_1996.png
-bin/Release/Resources/icons/tech_1995.png
-bin/Release/Resources/audio/relic_6007_zh.wav
-bin/Release/Resources/audio/relic_2713_zh.wav
-bin/Release/DSP-MechDawn.dll
-bin/Release/Resources/icons/tech_1982.png
-bin/Release/Resources/icons/tech_1989.png
-bin/Release/Resources/icons/tech_3994.png
-bin/Release/Resources/models/material_reformer.obj
-bin/Release/DSP-MechDawn.dll
-bin/Release/Resources/icons/tech_1982.png
-bin/Release/Resources/icons/tech_1989.png
-bin/Release/DSP-MechDawn.dll
+# Build & intermediate artifacts
+bin/
+obj/
+
+# Temporary & scratch directories
+_tmp/
+**/_scratch/
+
+# IDE / user-specific files
+.vs/
+*.user
+*.suo

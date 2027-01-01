@@ -1,13 +1,13 @@
 {
   "version": 2,
-  "dgSpecHash": "608vgTzroB8=",
+  "dgSpecHash": "5l63VWauyN0=",
   "success": true,
   "projectFilePath": "c:\\XCM\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
   "expectedPackageFiles": [
-    "c:\\XCM\\DSP MOD\\tools\\nuget-packages\\bepinex.analyzers\\1.0.8\\bepinex.analyzers.1.0.8.nupkg.sha512",
-    "c:\\XCM\\DSP MOD\\tools\\nuget-packages\\bepinex.plugininfoprops\\1.1.0\\bepinex.plugininfoprops.1.1.0.nupkg.sha512",
-    "c:\\XCM\\DSP MOD\\tools\\nuget-packages\\microsoft.netframework.referenceassemblies\\1.0.2\\microsoft.netframework.referenceassemblies.1.0.2.nupkg.sha512",
-    "c:\\XCM\\DSP MOD\\tools\\nuget-packages\\microsoft.netframework.referenceassemblies.net472\\1.0.2\\microsoft.netframework.referenceassemblies.net472.1.0.2.nupkg.sha512"
+    "C:\\Users\\Administrator\\.nuget\\packages\\bepinex.analyzers\\1.0.8\\bepinex.analyzers.1.0.8.nupkg.sha512",
+    "C:\\Users\\Administrator\\.nuget\\packages\\bepinex.plugininfoprops\\1.1.0\\bepinex.plugininfoprops.1.1.0.nupkg.sha512",
+    "C:\\Users\\Administrator\\.nuget\\packages\\microsoft.netframework.referenceassemblies\\1.0.2\\microsoft.netframework.referenceassemblies.1.0.2.nupkg.sha512",
+    "C:\\Users\\Administrator\\.nuget\\packages\\microsoft.netframework.referenceassemblies.net472\\1.0.2\\microsoft.netframework.referenceassemblies.net472.1.0.2.nupkg.sha512"
   ],
   "logs": []
 }
