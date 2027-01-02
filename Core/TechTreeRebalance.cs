@@ -5,10 +5,10 @@ using UnityEngine;
 namespace DSPMechDawn
 {
     /// <summary>
-    /// WP2 科技树整体配平（全部 109 项原版第 0 页科技 + 分子装配枢纽 1993 位置）。
+    /// WP2 科技树整体配平（全部 108 项原版第 0 页科技〔1415 移山填海工程已隐藏屏蔽〕+ 分子装配枢纽 1993 位置）。
     ///
     /// 本类只做两件事：
-    ///   1. 对表 B 的 109 项原版科技写入精确 Position；
+    ///   1. 对表 B 的 108 项原版科技写入精确 Position；
     ///   2. 对表 B 标 *CHANGED* 的 18 项同步覆盖 PreTechs / HashNeeded / Items / ItemPoints，
     ///      并调用 Preload2() / RefreshTranslation() 刷新科技自身缓存。
     ///
@@ -28,6 +28,8 @@ namespace DSPMechDawn
         private const int GreenMatrixId = 6005;
         private const int WhiteMatrixId = 6006;
         private const int OrangeMatrixId = 6011;
+        private const int DriveEngineLv1TechId = 2901;
+        private const int BituminousCoalId = 1006; // 原版 1006「煤矿」，本 MOD 改名为「烟煤」
 
         private static readonly int[] HiddenObsoleteVanillaTechIds = new int[] { 1415 };
 
@@ -244,6 +246,8 @@ namespace DSPMechDawn
             int warperUnbound;
             UpgradeDriveEngineAndWarperTechs(out driveAndWarpUpgraded, out warperUnbound);
 
+            StripDriveEngineLv1CoalCost();
+
             int hiddenObsolete;
             HideObsoleteVanillaTechs(out hiddenObsolete);
 
@@ -252,7 +256,7 @@ namespace DSPMechDawn
             NormalizeMatrixRequirements(out orangeAdded, out whiteSimplified);
 
             Plugin.Log.LogInfo(string.Format(
-                "{0} 已应用：原版科技定位 {1}/{2}，*CHANGED* 字段覆盖 {3} 项，缺失 {4} 项；屏蔽空壳原版科技 {5} 项；驱动引擎/翘曲升级绿糖 {6} 项（解绑原版翘曲配方 {7} 条）；补齐橙糖 {8} 项，白糖精简为纯白糖 {9} 项；1993 分子装配枢纽位置={10}。",
+                "{0} 已应用：原版科技定位 {1}/{2}，*CHANGED* 字段覆盖 {3} 项，缺失 {4} 项；屏蔽空壳原版科技 {5} 项；驱动引擎/翘曲升级引力矩阵 {6} 项（解绑原版翘曲配方 {7} 条）；补齐化工矩阵 {8} 项，宇宙矩阵精简为纯宇宙矩阵 {9} 项；1993 分子装配枢纽位置={10}。",
                 Tag, positioned, Rows.Length, changed, missing, hiddenObsolete, driveAndWarpUpgraded, warperUnbound, orangeAdded, whiteSimplified, hub != null ? "(125,-4)" : "未安装"));
         }
 
@@ -388,6 +392,58 @@ namespace DSPMechDawn
                 tech.RefreshTranslation();
                 upgraded++;
             }
+        }
+
+        /// <summary>
+        /// 科技 2901「驱动引擎」Lv.1 为原版手搓研究科技（IsLabTech=false）：
+        ///   原版 Items={1006 烟煤, 1407 动力引擎}、ItemPoints={30, 10}、HashNeeded=18000，
+        ///   按 game_all.cs TechComponent 口径 数量 = ceil(HashNeeded × ItemPoints / 3600) → 烟煤 150 + 动力引擎 50。
+        /// 按要求删掉烟煤一项：仅移除 1006 及其 30 点，HashNeeded=18000 与动力引擎 10 点保持不动 → 只剩动力引擎 50。
+        /// 幂等：Items 中已无 1006 时直接返回（已改过或原版数据不同，不重复处理）。
+        /// </summary>
+        private static void StripDriveEngineLv1CoalCost()
+        {
+            TechProto tech = LDB.techs.Select(DriveEngineLv1TechId);
+            if (tech == null || tech.Items == null || tech.ItemPoints == null)
+            {
+                return;
+            }
+
+            int len = Math.Min(tech.Items.Length, tech.ItemPoints.Length);
+            int coalIndex = IndexOf(tech.Items, len, BituminousCoalId);
+            if (coalIndex < 0)
+            {
+                return;
+            }
+
+            if (len <= 1)
+            {
+                Plugin.Log.LogWarning(string.Format("{0} 科技 {1} 仅有烟煤一项研发材料，跳过移除以免科技无法研究。", Tag, DriveEngineLv1TechId));
+                return;
+            }
+
+            int removedCoalCount = (int)(tech.GetHashNeeded(tech.Level) * tech.ItemPoints[coalIndex] / 3600);
+            List<int> newItems = new List<int>(len - 1);
+            List<int> newPoints = new List<int>(len - 1);
+            for (int i = 0; i < len; i++)
+            {
+                if (i == coalIndex)
+                {
+                    continue;
+                }
+                newItems.Add(tech.Items[i]);
+                newPoints.Add(tech.ItemPoints[i]);
+            }
+
+            tech.Items = newItems.ToArray();
+            tech.ItemPoints = newPoints.ToArray();
+            tech.Preload2();
+            tech.RefreshTranslation();
+
+            Plugin.Log.LogInfo(string.Format(
+                "{0} 科技 {1}「驱动引擎」研发消耗已移除烟煤({2})×{3}，保留 Items=[{4}] ItemPoints=[{5}]，HashNeeded={6} 不变。",
+                Tag, DriveEngineLv1TechId, BituminousCoalId, removedCoalCount,
+                string.Join(",", tech.Items), string.Join(",", tech.ItemPoints), tech.HashNeeded));
         }
 
         private static int RemoveRecipeFromTech(int techId, int recipeId)

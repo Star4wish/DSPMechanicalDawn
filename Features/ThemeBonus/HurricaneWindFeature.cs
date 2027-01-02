@@ -72,7 +72,7 @@ namespace DSPMechDawn.Features.ThemeBonus
             }
         }
 
-        /// <summary>LDB 就绪后把所有飓风石林主题的 Wind 改成 8（新宇宙生成时直接生效）。</summary>
+        /// <summary>LDB 就绪后把所有飓风石林主题的 Wind 改成 10（1000%，新宇宙生成时直接生效）。</summary>
         internal static void OnLoadingFinished()
         {
             try

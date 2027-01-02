@@ -693,11 +693,6 @@ namespace DSPMechDawn
             }
         }
 
-        // 兼容旧 Plugin.Update/EditorFeature.Tick 的只读状态入口。
-        internal static void TryApplyPostEdits()
-        {
-        }
-
         private static void ApplyRecipeEdits()
         {
             int ok = 0;

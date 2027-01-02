@@ -18,8 +18,8 @@ namespace DSPMechDawn.Features.ItemPicker
     /// 【做法】
     /// 克隆原版页签按钮，新增第 3 个页签「机械黎明」（内部页号用 9，避开其它 MOD 的 3xxx 段；
     /// 文案走 CommonAPI 本地化 key `MechDawn_ItemPickerTab`：中「机械黎明」/ 英 "Mechanical Dawn" /
-    /// 法 "Aube Mécanique"，另有 de/es/ja/ko/ru），该页把 MOD 物品（6100–6299 材料 + 6011 橙糖）
-    /// 按 (GridIndex, ID) 顺序铺满 14×8；原版两页完全不动。7 座 MOD 建筑已迁到原版 [建筑] 页
+    /// 法 "Aube Mécanique"，另有 de/es/ja/ko/ru），该页把 MOD 物品（6100–6299 材料 + 6011 化工矩阵）
+    /// 按 (GridIndex, ID) 顺序铺满 14×8；原版两页完全不动。8 座 MOD 建筑已迁到原版 [建筑] 页
     /// TabSlot.Vanilla(2)，不再属于本页。任何异常只降级为「没有 MOD 页」。
     /// </summary>
     internal static class ItemPickerPageUi
@@ -341,8 +341,8 @@ namespace DSPMechDawn.Features.ItemPicker
                 return false;
             }
             int id = item.ID;
-            // 只认材料/橙糖：6011 橙糖 + 6100..6299（81 种材料）。
-            // 2705..2715 的 7 座 MOD 建筑已迁到原版 [建筑] 页 Vanilla(2)，不在这里统计。
+            // 只认材料/化工矩阵：6011 化工矩阵 + 6100..6299（81 种材料）。
+            // 2705..2716 的 8 座 MOD 建筑已迁到原版 [建筑] 页 Vanilla(2)，不在这里统计。
             bool ownId = id == 6011 || (id >= 6100 && id <= 6299);
             return ownId;
         }

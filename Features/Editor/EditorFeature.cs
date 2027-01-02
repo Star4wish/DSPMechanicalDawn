@@ -7,7 +7,7 @@ namespace DSPMechDawn.Features.Editor
     /// <summary>
     /// 编辑器覆盖层入口：
     ///  - Init 在 Plugin.Awake 里绑定配置；
-    ///  - Tick 在 Injector.TryApplyPostEdits 成功之后应用一次 editor-config.json；
+    ///  - Tick 在 Injector.PostEditsApplied 置位后应用一次 editor-config.json；
     ///  - 运行期可用 DevConsole `eapply` 强制重放（只影响 LDB/新建设备，已建机器需重启）。
     /// </summary>
     internal static class EditorFeature

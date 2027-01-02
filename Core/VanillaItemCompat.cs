@@ -53,7 +53,7 @@ namespace DSPMechDawn
     ///   C. `VeinProto.Name` == `ItemProto.MiningFrom`（矿簇与来源同键）→ 只编辑一次，统一用矿簇名「陨铁矿」。
     ///
     /// 【安全性】
-    ///   - 幂等：`applied` 标志；失败只告警，由 `Injector.TryApplyPostEdits()` 下一帧重试；
+    ///   - 幂等：`applied` 标志；失败只告警，由 `Injector.OnLoadingFinished` 收尾期调用；
     ///   - 不改矿脉的产物与储量（只读 `VeinProto.MiningItem`，绝不写 `VeinData`）；
     ///   - 不改图标（ItemProto 图标由 `Core/CustomIcons.cs` 覆盖；矿簇图标是独立字段，见汇报）。
     /// </summary>
@@ -87,7 +87,7 @@ namespace DSPMechDawn
             get { return applied; }
         }
 
-        /// <summary>由 `Injector.TryApplyPostEdits()` 在 EditProto 之后调用；未就绪时静默等待下一帧。</summary>
+        /// <summary>由 `Injector.OnLoadingFinished` 在 EditProto 之后调用；未就绪时静默跳过。</summary>
         internal static void Apply()
         {
             if (applied)

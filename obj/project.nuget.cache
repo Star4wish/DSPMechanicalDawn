@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "5l63VWauyN0=",
+  "dgSpecHash": "5jnzuGBGGDU=",
   "success": true,
-  "projectFilePath": "c:\\XCM\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
+  "projectFilePath": "C:\\XCM\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\Administrator\\.nuget\\packages\\bepinex.analyzers\\1.0.8\\bepinex.analyzers.1.0.8.nupkg.sha512",
     "C:\\Users\\Administrator\\.nuget\\packages\\bepinex.plugininfoprops\\1.1.0\\bepinex.plugininfoprops.1.1.0.nupkg.sha512",

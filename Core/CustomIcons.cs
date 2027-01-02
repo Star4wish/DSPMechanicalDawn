@@ -87,6 +87,11 @@ namespace DSPMechDawn
             // ---- 科技 ----
             foreach (Data.TechDef def in Data.GeneratedTechs.All)
             {
+                // 跳过纯隐藏废弃兼容壳（如 1982），避免统计假缺图。
+                if (def.Hidden && (def.Unlock == null || def.Unlock.Length == 0))
+                {
+                    continue;
+                }
                 TechProto tech = LDB.techs.Select(def.Id);
                 if (tech == null)
                 {

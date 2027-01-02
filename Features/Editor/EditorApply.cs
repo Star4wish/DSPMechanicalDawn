@@ -21,59 +21,6 @@ namespace DSPMechDawn.Features.Editor
         internal static int Skipped;
         internal static string LastSummary = "(未应用)";
 
-        /// <summary>
-        /// 应用 GeneratedBuildBar.cs 的「随包默认快捷栏」：在 LDB/UI 就绪后一次性写入 UIBuildMenu.protos。
-        /// 与 editor-config 的 buildBar 覆盖互不冲突：先写默认值，后由 ApplyBuildBar 覆盖配置项。
-        /// </summary>
-        internal static void ApplyGeneratedBuildBarDefaults()
-        {
-            try
-            {
-                BuildBarSlotDef[] defs = GeneratedBuildBar.BuildBarDefaults;
-                if (defs == null || defs.Length == 0)
-                {
-                    return;
-                }
-                FieldInfo protosField = typeof(UIBuildMenu).GetField("protos",
-                    BindingFlags.Static | BindingFlags.NonPublic);
-                ItemProto[,] protos = protosField != null ? protosField.GetValue(null) as ItemProto[,] : null;
-                if (protos == null)
-                {
-                    Plugin.Log.LogWarning("[Editor] 内置快捷栏默认值：UIBuildMenu.protos 不可用，跳过。");
-                    return;
-                }
-                int applied = 0;
-                for (int i = 0; i < defs.Length; i++)
-                {
-                    BuildBarSlotDef d = defs[i];
-                    if (d.ItemId <= 0)
-                    {
-                        continue;
-                    }
-                    if (d.Category < 0 || d.Category >= protos.GetLength(0) ||
-                        d.Slot < 0 || d.Slot >= protos.GetLength(1))
-                    {
-                        continue;
-                    }
-                    ItemProto item = LDB.items != null ? LDB.items.Select(d.ItemId) : null;
-                    if (item == null)
-                    {
-                        continue;
-                    }
-                    protos[d.Category, d.Slot] = d.Visible != 0 ? item : null;
-                    applied++;
-                }
-                if (applied > 0)
-                {
-                    Plugin.Log.LogInfo("[Editor] 内置快捷栏默认值已应用（" + applied + " 槽，来自 GeneratedBuildBar.cs）");
-                }
-            }
-            catch (Exception ex)
-            {
-                Plugin.Log.LogWarning("[Editor] 内置快捷栏默认值应用失败（已隔离）：" + ex.Message);
-            }
-        }
-
         internal static string Apply(EditorConfigDto dto)
         {
             AppliedRecipes = AppliedTechs = AppliedBuildBar = AppliedItemGrid = Skipped = 0;

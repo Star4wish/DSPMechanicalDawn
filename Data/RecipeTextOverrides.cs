@@ -11,7 +11,8 @@ namespace DSPMechDawn.Data
     /// <summary>
     /// 〔0.5.0 #5〕同物品多工艺配方名称/描述覆盖表：由 `Features/MaterialReformer/V050DataPostPass.cs`
     /// 在 `onLoadingFinished` 阶段写入 `RecipeProto.Name/Description` 并刷新翻译。
-    /// 〔v3.0〕19 条原版配方编辑在这里给出名称；180 条 MOD 新增配方只给描述（名称沿用 NameKey）。
+    /// 〔v3.0/0.18.2〕38 条原版配方编辑中 19 条自定义文案在这里给出名称与描述（其余 19 条 KeepVanillaText）；
+    /// 181 条 MOD 新增配方（177 启用 + 4 退役）只给描述（名称沿用 NameKey）。
     /// </summary>
     internal static class RecipeTextOverrides
     {
@@ -210,6 +211,7 @@ namespace DSPMechDawn.Data
             new RecipeTextDef { RecipeId = 8250, NameKey = "", DescKey = "MechDawn_Recipe_8250_Desc" },
             new RecipeTextDef { RecipeId = 8251, NameKey = "", DescKey = "MechDawn_Recipe_8251_Desc" },
             new RecipeTextDef { RecipeId = 8252, NameKey = "", DescKey = "MechDawn_Recipe_8252_Desc" },
+            new RecipeTextDef { RecipeId = 8253, NameKey = "", DescKey = "MechDawn_Recipe_8253_Desc" },
 
             // 〔v3.0〕原版改造 25/27/55/75/81/83/102 名称/描述
             new RecipeTextDef { RecipeId = 25, NameKey = "MechDawn_Recipe_Edit_25_Name", DescKey = "MechDawn_Recipe_Edit_25_Desc" },

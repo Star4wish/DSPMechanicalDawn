@@ -5,6 +5,21 @@
 
 ---
 
+## 未发布
+
+### 变更内容
+
+- **科技 2901「驱动引擎」研发消耗去掉烟煤**：`Core/TechTreeRebalance.cs` 新增 `StripDriveEngineLv1CoalCost()`（在 `Apply()` 中调用，幂等）。原版手搓科技 2901 为 `烟煤(1006)×150 + 动力引擎(1407)×50`（Items={1006,1407}、ItemPoints={30,10}、HashNeeded=18000，数量 = ceil(HashNeeded×ItemPoints÷3600)）；移除 1006 及其 30 点后仅保留 `动力引擎×50`（Items={1407}、ItemPoints={10}），HashNeeded=18000 不变，随后 `Preload2()` / `RefreshTranslation()` 刷新科技树缓存。
+- **全面代码、文案、物品/配方链审核、文档归档与全量数据表更新（2027-01-02）**：
+  - 修复 `Data/GeneratedText.cs` 8 处描述/术语缺陷（`2705` 支持流体、`6188`/`8188` 改为钢材、`6194` 修正用途、`8253` 修正超级磁场环与抽水站、`1979` 补超级磁场环、`8056`/`1922` 统一海绵钛熔炼、`8201` 移除历史误写金刚石碎石），删除孤立键 `MechDawn_Tech_1605_Name`（`746 → 745`）；补齐 `Data/RecipeTextOverrides.cs` 的 `8253` 条目。
+  - 删除 3 份 0 引用死代码文件（`SlingshotDropdown.cs`、`GeneratedBuildBar.cs`、`RecipeTabPageBar.cs`）及关联孤立方法；修复 `RecipeCategoryLayout.IsOwnPlacedRecipe` 改用 `Injector.ResolveRecipeId` 并更新 `Families`；同步 `GridLayoutAllocator`/`TechTreeRebalance`/`HurricaneWindFeature`/`GeneratedItems`/`ItemPickerPageUi` 注释与日志术语。
+  - 删除 4 张退役建筑孤立图标（`item_2701..2704.png`），补齐 `tech_1989.png`（`150 → 147` 张），`CustomIcons.cs` 跳过纯隐藏废弃壳 `1982`。
+  - 清理 `_analysis/`、`.vs/`、`lib/_backup_0.2.0/`、各 `_ref/` 与 `_scratch/`、`obj/Debug/` 及 8 份旧版数据表（释放 53.74 MB；保留 `lib/_backup_0.3.0_dev/`）；将 32 份历史文档与笔记统一归档至 `docs/archive/`。
+  - 新增 `tools/export_catalog.py`，导出并严格校验 `0.18.2` 全量物品表（265 项）、配方表（344 条 / 334 启用）、科技表（166 项 / 164 活跃）的 Markdown/CSV/5 页签 Excel 工作簿，更新 [当前开发基线 0.18.2](docs/机械黎明-当前开发基线-0.18.2.md)、[审核与归档报告](docs/机械黎明-审核与归档报告-0.18.2.md) 与 [文档索引](<docs/机械黎明 · 文档索引.md>)。
+- Release 构建：`0 Error / 0 Warning`（`1,346,560 B`，`SHA256=B83ECD092BB8CECA14D6A616A65FDFFBBA00F993E53031590C724A0ECB330854`）。
+
+---
+
 ## 0.18.2（2027-01-01）〔手搓链路修复 / 研究站备选蓝糖配方 / ESC 保存窗口层级临时修复〕
 
 ### 变更内容

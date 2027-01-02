@@ -2,9 +2,11 @@
 bin/
 obj/
 
-# Temporary & scratch directories
+# Temporary, analysis, reference & scratch directories
 _tmp/
+_analysis/
 **/_scratch/
+**/_ref/
 
 # IDE / user-specific files
 .vs/

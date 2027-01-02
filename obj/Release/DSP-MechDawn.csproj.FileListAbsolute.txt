@@ -143,10 +143,6 @@ C:\XCM\DSP MOD\DSPMechanicalDawn\obj\Release\DSP-MechDawn.AssemblyInfo.cs
 C:\XCM\DSP MOD\DSPMechanicalDawn\obj\Release\DSP-MechDawn.csproj.CoreCompileInputs.cache
 C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_1002.png
 C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_1011.png
-C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_2701.png
-C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_2702.png
-C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_2703.png
-C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_2704.png
 C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_2705.png
 C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_2706.png
 C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_2710.png
@@ -296,3 +292,4 @@ C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1996.png
 C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\models\element_furnace.obj
 C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_3994.png
 C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\models\material_reformer.obj
+C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1989.png

@@ -12,8 +12,8 @@ namespace DSPMechDawn
     /// DSPCore 规范的唯一最终落格点（WP4 合成器 4 标签页 + 过滤器 1:1 同步）。
     ///
     /// - 物品/建筑：GeneratedItems 提供 MOD 物品的 preferred row/index；63 座原版建筑的格子来自本类内置精确表 2。
-    /// - 配方：157 条原版配方来自本类内置精确表 1；176 条 MOD 配方读取 GeneratedRecipes 的 Placement/Row/Index。
-    /// - 停用原版 {29,32,35,69,100} 与退役 MOD {8002,8035,8037,8042} 一律置 0。
+    /// - 配方：156 条原版配方来自本类内置精确表 1；177 条 MOD 配方读取 GeneratedRecipes 的 Placement/Row/Index。
+    /// - 停用原版 {29,32,35,69,100,112} 与退役 MOD {8002,8035,8037,8042} 一律置 0。
     /// - 6007（物品）与 163（配方）由 MolecularHub 注册在 Vanilla(2) R4C10 = 2410；本类保留/保护该格，不重新分配。
     /// - 在 DataFinalFixes 阶段一次性覆盖旧原版 GridIndex（旧索引不再阻塞新表），只对第三方 MOD 实际占格回退。
     /// - PostLoad 末尾由 VerifyAndEnforceAfterLoad() 复核并恢复被外部旧缓存（如 LDBTool.CustomGridIndex.cfg）改写的格子。
@@ -52,7 +52,7 @@ namespace DSPMechDawn
             internal Cell(int row, int col) { Row = row; Col = col; }
         }
 
-        // ---- 精确表 2：63 项原版建筑（不含 7 座 MOD 建筑与 6007）----
+        // ---- 精确表 2：63 项原版建筑（不含 8 座 MOD 建筑与 6007）----
         private static readonly GridEntry[] VanillaBuildings = new GridEntry[]
         {
             new GridEntry(2201, 1, 1),
@@ -120,7 +120,7 @@ namespace DSPMechDawn
             new GridEntry(2207, 6, 2),
         };
 
-        // ---- 精确表 1：157 条原版配方（不含 163 与 8xxx MOD 配方）----
+        // ---- 精确表 1：156 条原版配方（不含 163 与 8xxx MOD 配方）----
         private static readonly GridEntry[] VanillaRecipeItems = new GridEntry[]
         {
             new GridEntry(106, 1, 10),
