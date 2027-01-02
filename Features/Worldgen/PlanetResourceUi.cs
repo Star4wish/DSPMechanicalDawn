@@ -224,7 +224,7 @@ namespace DSPMechDawn.Features.Worldgen
 
             if (candidates != 1 || candidateIndex < 0)
             {
-                Plugin.Log.LogWarning(string.Format(
+                Plugin.Log.LogInfo(string.Format(
                     "[PlanetResourceUi] Transpiler 未命中（候选 {0} 处，期望 1 处）：原版稀有矿循环不改，" +
                     "由兜底后置补 type={1} 行。若游戏更新过星图 UI，请重新核对 UIPlanetDetail.OnPlanetDataSet 的 IL。",
                     candidates, NativeCopperVeinType));
@@ -415,7 +415,7 @@ namespace DSPMechDawn.Features.Worldgen
 
             if (candidates != 1 || candidateIndex < 0)
             {
-                Plugin.Log.LogWarning(string.Format(
+                Plugin.Log.LogInfo(string.Format(
                     "[PlanetResourceUi] 星图 Transpiler 未命中（候选 {0} 处，期望 1 处）：原版星图矿物循环不改，" +
                     "由兜底后置补 type={1} 行。若游戏更新过星图 UI，请重新核对 UIStarDetail.OnStarDataSet 的 IL。",
                     candidates, NativeCopperVeinType));

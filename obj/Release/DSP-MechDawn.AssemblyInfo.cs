@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyDescriptionAttribute("机械黎明 — 从矿石到终极电站的全产业科技树扩展（DSPCore 0.3.0 原生重构版）")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("0.19.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("0.19.0+1af448c80d5f88944903a755a025cad3fbdfb89e")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("0.19.0+0ef1c70787559fab66afecbd8701784d5d466a9d")]
 [assembly: System.Reflection.AssemblyProductAttribute("DSP-MechDawn")]
 [assembly: System.Reflection.AssemblyTitleAttribute("DSP-MechDawn")]
 [assembly: System.Reflection.AssemblyVersionAttribute("0.19.0.0")]

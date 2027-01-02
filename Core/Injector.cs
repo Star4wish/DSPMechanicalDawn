@@ -666,8 +666,10 @@ namespace DSPMechDawn
             catch (Exception ex) { Plugin.Log.LogError(Tag + " PostLoad GridIndex 缓存保护失败：" + ex); }
             postLoadApplied = true;
             Plugin.Log.LogInfo(Tag + " DSPCore DataPostLoad 完成：特性收尾、科技关系、图标与 maincraft 已全部落地。");
+#if MECHDAWN_DEV
             try { DevAutoLoad.Arm(); }
             catch (Exception ex) { Plugin.Log.LogWarning(Tag + " DevAutoLoad.Arm 失败：" + ex.Message); }
+#endif
         }
 
         /// <summary>

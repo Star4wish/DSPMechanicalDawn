@@ -164,6 +164,7 @@ namespace DSPMechDawn.Features.Worldgen
                     Plugin.Log.LogInfo("[Worldgen] 矿脉改名（#16）：" + VeinNaming.DescribeMapping());
                 }
 
+#if MECHDAWN_DEV
                 // 开发取证开关（默认关；只影响 `veins` 诊断命令的行为，不影响游戏逻辑）。
                 bool veinFrame = cfg.Bind("Dev", "VeinDiagFrame", false,
                     "开发取证：`veins` 命令把机甲送到矿簇旁并打开 UIVeinDetail 悬浮标签（无人值守截图用）。").Value;
@@ -172,6 +173,7 @@ namespace DSPMechDawn.Features.Worldgen
                 int veinFrameGroup = cfg.Bind("Dev", "VeinDiagGroup", -1,
                     "开发取证：`veins` 取景用的矿组 index（-1 = 自动挑 1002 单质铜矿组）。").Value;
                 VeinDiag.Configure(veinFrame, veinLangProbe, veinFrameGroup);
+#endif
 
                 if (!Enabled)
                 {

@@ -21,7 +21,7 @@ namespace DSPMechDawn
     public class Plugin : BaseUnityPlugin
     {
         internal static Plugin Instance { get; private set; }
-        internal static ManualLogSource Log { get; private set; }
+        internal static ModLogger Log { get; private set; }
         internal static ModContext Mod { get; private set; }
         internal static string ResourcesRoot { get; private set; }
 
@@ -31,7 +31,7 @@ namespace DSPMechDawn
         private void Awake()
         {
             Instance = this;
-            Log = Logger;
+            Log = new ModLogger(Logger, Config);
 
             try
             {
@@ -46,9 +46,10 @@ namespace DSPMechDawn
                 return;
             }
 
-            Log.LogInfo(string.Format(
-                "{0} {1} loading on DSPCore {2}... | 路径={3}",
-                MechDawnConst.Name, MechDawnConst.Version, DspCore.Version, ResourcesRoot));
+            Log.LogBanner(string.Format(
+                "{0} {1} loading on DSPCore {2}...",
+                MechDawnConst.Name, MechDawnConst.Version, DspCore.Version));
+            Log.LogInfo("路径=" + ResourcesRoot);
 
             // ---- DSPCore 本地化：显示名与全部生成文案 ----
             Mod.Localization.SetText("MechDawn.DisplayName", "zh-CN", "机械黎明");
@@ -131,9 +132,11 @@ namespace DSPMechDawn
                 Log.LogError("Harmony 补丁应用失败：" + ex);
             }
 
+#if MECHDAWN_DEV
             DevAutoLoad.Init(Config);
             DevConsole.Init(Config);
             DevConsole.InstallProbes(harmony);
+#endif
             EditorFeature.Init(Config);
         }
 
@@ -167,9 +170,12 @@ namespace DSPMechDawn
             {
                 prereqReported = true;
                 ReportPrerequisites();
+                Log.LogBanner(string.Format("{0} {1} ready (VerboseLog={2}).", MechDawnConst.Name, MechDawnConst.Version, Log.Verbose));
             }
+#if MECHDAWN_DEV
             DevAutoLoad.Tick();
             DevConsole.Tick();
+#endif
         }
 
         private void OnDestroy()

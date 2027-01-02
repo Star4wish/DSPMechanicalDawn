@@ -461,6 +461,7 @@ namespace DSPMechDawn
             foreach (KeyValuePair<int, int> kv in newExpectedItemGrid) expectedItemGrid[kv.Key] = kv.Value;
             foreach (KeyValuePair<int, int> kv in newExpectedRecipeGrid) expectedRecipeGrid[kv.Key] = kv.Value;
             lastReport = report.ToString() + summary;
+#if MECHDAWN_DEV
             try
             {
                 if (DevConsole.Enabled)
@@ -473,6 +474,7 @@ namespace DSPMechDawn
             {
                 Plugin.Log.LogWarning(Tag + " 写入 GridIndex 运行期报告失败（不影响布局）：" + ex.Message);
             }
+#endif
             Plugin.Log.LogInfo(summary.TrimEnd('\r', '\n'));
         }
 
