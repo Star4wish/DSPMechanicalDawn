@@ -56,6 +56,7 @@ namespace DSPMechDawn
             new Entry(2713, 5, 0),  // 元素熔炉 → 生产，第二排
             new Entry(2706, 8, 9),  // 质量驱动器 → 戴森球，第一排第 9 格
             new Entry(2715, 8, 0),  // 引力弹弓 → 戴森球，第二排
+            new Entry(2717, 5, 0), // 超导粒子对撞机 Mk.II → 生产，第二排
         };
 
         internal static void Apply()

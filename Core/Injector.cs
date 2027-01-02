@@ -27,6 +27,9 @@ namespace DSPMechDawn
         /// <summary>〔v3.0〕6011 化工矩阵：必须在 Plugin.Awake 中调用 mod.RegisterMatrix 登记（见 Plugin.Awake）。</summary>
         internal const int ChemicalMatrixItemId = 6011;
         private const int ChemicalMatrixSourceItemId = 6003;
+        /// <summary>〔0.19.0〕6211 增产剂 Mk.IV：克隆原版 1143（增产剂 Mk.III）保留 EItemType.Product / 喷涂机语义。</summary>
+        internal const int SuperColliderProliferatorItemId = 6211;
+        private const int SuperColliderProliferatorSourceItemId = 1143;
         // DSPCore 0.3.0 RecipeProtoBuilder.MaxTimeSpend（int.MaxValue / 100000）；CreateRecipe 的秒数参数超限会抛异常。
         private const int MaxRecipeTicks = 21474;
 
@@ -53,7 +56,11 @@ namespace DSPMechDawn
             8234,             // 迪肯法 4 HCl + O2 → 2 Cl2 氯再生闭环
             8218, 8217,       // 铁泥浆 / 硅渣废料回收
             8226,             // SOEC 碳氧共电解防碳刷物
-            8251              // 再生金属分选回收
+            8251,             // 再生金属分选回收
+            8261, 8262,       // 离子注入 / 原油重组闭环（NonProductive）
+            8270,             // 高能物质凝缩原油制氢闭环
+            8272,             // 高能物质凝缩负熵重构闭环
+            8282              // 负熵虚粒子重构闭环
         };
 
         private static bool finalFixesApplied;
@@ -90,16 +97,28 @@ namespace DSPMechDawn
         /// </summary>
         private static ERecipeType StagingRecipeType(int dataType)
         {
-            return dataType == ElementFurnaceConsts.DataMarkerRecipeType
-                ? (ERecipeType)ElementFurnaceConsts.SmeltRecipeType
-                : (ERecipeType)(byte)dataType;
+            if (dataType == ElementFurnaceConsts.DataMarkerRecipeType)
+            {
+                return (ERecipeType)ElementFurnaceConsts.SmeltRecipeType;
+            }
+            if (dataType == MechDawnConst.SuperColliderRecipeType)
+            {
+                return ERecipeType.Particle;
+            }
+            return (ERecipeType)(byte)dataType;
         }
 
         private static ERecipeType FinalRecipeType(int dataType)
         {
-            return dataType == ElementFurnaceConsts.DataMarkerRecipeType
-                ? (ERecipeType)ElementFurnaceConsts.CustomRecipeType
-                : (ERecipeType)(byte)dataType;
+            if (dataType == ElementFurnaceConsts.DataMarkerRecipeType)
+            {
+                return (ERecipeType)ElementFurnaceConsts.CustomRecipeType;
+            }
+            if (dataType == MechDawnConst.SuperColliderRecipeType)
+            {
+                return (ERecipeType)MechDawnConst.SuperColliderRecipeType;
+            }
+            return (ERecipeType)(byte)dataType;
         }
 
         /// <summary>
@@ -133,6 +152,14 @@ namespace DSPMechDawn
                 builder.ConfigurePrefab(prefab =>
                 {
                     prefab.assemblerRecipeType = MaterialReformerConsts.CustomRecipeType;
+                    prefab.isAssembler = true;
+                });
+            }
+            else if (def.Id == 2717)
+            {
+                builder.ConfigurePrefab(prefab =>
+                {
+                    prefab.assemblerRecipeType = (ERecipeType)MechDawnConst.SuperColliderRecipeType;
                     prefab.isAssembler = true;
                 });
             }
@@ -233,6 +260,19 @@ namespace DSPMechDawn
                             .IconTag(IconTagFor(def.Id));
                         b.Proto.IconPath = def.Icon ?? string.Empty;
                     }
+                    else if (def.Id == SuperColliderProliferatorItemId)
+                    {
+                        // 〔0.19.0〕6211 增产剂 Mk.IV：克隆原版 1143 增产剂 Mk.III，保留 EItemType.Product 与喷涂机（spraycoater）语义；
+                        // Ability/HpMax 在下方 Configure 中覆写，显示信息与格位仍走统一路径。
+                        b = ctx.CloneItem(
+                                new ProtoStableId(StableKey("item", def.Id), def.Id),
+                                SuperColliderProliferatorSourceItemId)
+                            .Name(def.NameKey)
+                            .Description(def.DescKey)
+                            .StackSize(def.Stack)
+                            .IconTag(IconTagFor(def.Id));
+                        b.Proto.IconPath = def.Icon ?? string.Empty;
+                    }
                     else
                     {
                         b = ctx.CreateItem(
@@ -258,6 +298,13 @@ namespace DSPMechDawn
                             // CloneItem 会继承 6003 的 PreTechOverride：按本 MOD 数据清零，类型再次锁定为 Matrix。
                             p.PreTechOverride = def.PreTech;
                             p.Type = EItemType.Matrix;
+                        }
+                        if (def.Id == SuperColliderProliferatorItemId)
+                        {
+                            // 6211 增产剂 Mk.IV：CloneItem(1143) 已继承 Product 类型；这里覆写前置科技/喷涂能力/血量。
+                            p.PreTechOverride = def.PreTech;
+                            p.Ability = 7;
+                            p.HpMax = 100;
                         }
                         if (def.Fluid)
                         {
@@ -534,6 +581,8 @@ namespace DSPMechDawn
             catch (Exception ex) { Plugin.Log.LogError(Tag + " 磁线圈工业解锁迁移失败：" + ex); }
             try { AppendRecipeUnlocksToTechs(); }
             catch (Exception ex) { Plugin.Log.LogError(Tag + " 科技解锁清单闭环失败：" + ex); }
+            try { AppendVanillaTechUnlocks(); }
+            catch (Exception ex) { Plugin.Log.LogError(Tag + " 原版科技解锁闭环失败：" + ex); }
             try { ConfigureStarterVanillaRecipes(); }
             catch (Exception ex) { Plugin.Log.LogError(Tag + " 开局初始原版配方解绑失败：" + ex); }
             try { VanillaItemCompat.Apply(); }
@@ -950,6 +999,44 @@ namespace DSPMechDawn
                 added++;
             }
             Plugin.Log.LogInfo(string.Format("{0} [解锁闭环] 配方→科技 UnlockRecipes 补入 {1} 条", Tag, added));
+        }
+
+        /// <summary>
+        /// 〔0.19.0〕把 4 条对撞机配方（8255/8256/8263/8264）幂等地挂到原版科技 1142 的 UnlockRecipes，
+        /// 并回填 recipe.preTech（若为空）。TechCacheSync.NormalizeAfterLoad 会在 FinalizeData 末尾统一重建缓存。
+        /// </summary>
+        private static void AppendVanillaTechUnlocks()
+        {
+            const int VanillaTechId = 1142;
+            int[] unlockRecipeIds = new int[] { 8255, 8256, 8263, 8264 };
+            TechProto tech1142 = LDB.techs != null ? LDB.techs.Select(VanillaTechId) : null;
+            if (tech1142 == null)
+            {
+                Plugin.Log.LogWarning(string.Format("{0} [原版科技解锁] 找不到原版科技 {1}，跳过 4 条对撞机配方解锁闭环。", Tag, VanillaTechId));
+                return;
+            }
+
+            List<int> merged = new List<int>(tech1142.UnlockRecipes ?? new int[0]);
+            int added = 0;
+            for (int i = 0; i < unlockRecipeIds.Length; i++)
+            {
+                int runtimeId = ResolveRecipeId(unlockRecipeIds[i]);
+                if (!merged.Contains(runtimeId))
+                {
+                    merged.Add(runtimeId);
+                    added++;
+                }
+                RecipeProto recipe = LDB.recipes != null ? LDB.recipes.Select(runtimeId) : null;
+                if (recipe != null && recipe.preTech == null)
+                {
+                    recipe.preTech = tech1142;
+                }
+            }
+            if (added > 0)
+            {
+                TechCacheSync.SetUnlockRecipes(tech1142, merged.ToArray());
+            }
+            Plugin.Log.LogInfo(string.Format("{0} [原版科技解锁] 1142 补入 {1}/{2} 条对撞机配方，并回填 recipe.preTech。", Tag, added, unlockRecipeIds.Length));
         }
 
         private static void ConfigureStarterVanillaRecipes()

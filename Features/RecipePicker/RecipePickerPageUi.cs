@@ -104,6 +104,7 @@ namespace DSPMechDawn.Features.RecipePicker
                 case 5: return "Particle/对撞机";
                 case 8: return "Fractionate/分馏";
                 case 20: return "元素熔炉专属";
+                case 27: return "SuperCollider/超导对撞机专属";
                 default: return "Type" + filter;
             }
         }

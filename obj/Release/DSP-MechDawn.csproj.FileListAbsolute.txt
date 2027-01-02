@@ -293,3 +293,12 @@ C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\models\element_furnace.ob
 C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_3994.png
 C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\models\material_reformer.obj
 C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1989.png
+C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_2717.png
+C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_6211.png
+C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\item_6212.png
+C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1997.png
+C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1998.png
+C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_1999.png
+C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_2000.png
+C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_2001.png
+C:\XCM\DSP MOD\DSPMechanicalDawn\bin\Release\Resources\icons\tech_2002.png

@@ -145,6 +145,34 @@ namespace DSPMechDawn.Data
                 DescEn = "A combined fluid-fractionation and solid-liquid separation facility. Besides catalytic cracking and refining of crude oil, it handles selective flocculation and settling of mineral slurries for industrial recovery.",
                 DescCn = "综合流体分馏与固液分离设备。除对原油进行催化裂解与精炼外，还可用于矿浆的选择性絮凝沉降等工业回收工序。",
             },
+            // 〔0.19.0〕对撞机/化工厂 Mk.II/熔炉 Mk.III 描述覆盖（Cn == OldKey → 不改名，仅 ApplyDescriptions 生效）。
+            new RenameDef
+            {
+                ItemId = 2310,
+                OldKey = "微型粒子对撞机",
+                En = "Miniature Particle Collider",
+                Cn = "微型粒子对撞机",
+                DescEn = "A compact 36 MW particle collider for high-energy physical processing. Its small footprint hides ion implantation, synchrotron radiation and accelerator-driven transmutation of wastes, plus alternative collider branches for Casimir crystals, Proliferator Mk.IV and the first matrices.",
+                DescCn = "用于高能物理加工的 36 MW 紧凑型粒子对撞机。小巧的占地之内，囊括离子注入、同步辐射与加速器驱动废物嬗变，以及卡西米尔晶体、增产剂 Mk.IV 与首批矩阵的替代对撞分支。",
+            },
+            new RenameDef
+            {
+                ItemId = 2317,
+                OldKey = "化工厂 Mk.II",
+                En = "Quantum Chemical Plant",
+                Cn = "化工厂 Mk.II",
+                DescEn = "A quantum-enhanced chemical plant that doubles the output of every productive recipe—an extra +100% product on top. The bonus is automatically disabled on NonProductive closed-loop recipes so waste and energy loops stay balanced.",
+                DescCn = "量子强化化工厂，使每一条增产配方产出翻倍，额外 +100% 产物。该加成会在 NonProductive 闭环配方上自动禁用，使废料与能量循环保持平衡。",
+            },
+            new RenameDef
+            {
+                ItemId = 2319,
+                OldKey = "熔炉 Mk.III",
+                En = "Negentropy Smelter",
+                Cn = "熔炉 Mk.III",
+                DescEn = "A negentropy-driven smelter that doubles the output of every productive recipe—an extra +100% product on top. The bonus is automatically disabled on NonProductive closed-loop recipes so waste and energy loops stay balanced.",
+                DescCn = "负熵驱动熔炉，使每一条增产配方产出翻倍，额外 +100% 产物。该加成会在 NonProductive 闭环配方上自动禁用，使废料与能量循环保持平衡。",
+            },
         };
 
         /// <summary>按原版物品 ID 找改名条目（找不到返回 false）。</summary>

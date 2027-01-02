@@ -24,11 +24,12 @@ namespace DSPMechDawn.Features.Worldgen
         internal const int ItemBrine = 6201;
         internal const int ItemNaphtha = 6209;
         internal const int ItemBenzene = 6109;
+        internal const int ItemLava = 6212;
         private const int WaterPumpItemId = 2306;
 
         internal static readonly int[] AllOceanWaterTypes = new int[]
         {
-            ItemWater, ItemSulfuricAcid, ItemCrudeOil, ItemBrine, ItemNaphtha, ItemBenzene
+            ItemWater, ItemSulfuricAcid, ItemCrudeOil, ItemBrine, ItemNaphtha, ItemBenzene, ItemLava
         };
 
         private struct OceanThemeSpec
@@ -135,6 +136,29 @@ namespace DSPMechDawn.Features.Worldgen
                     }
                 }
             }
+            // 〔v0.19〕火山熔岩主题（9）→ 6212 熔岩海洋：只改 WaterItemId，绝不动 oceanMat / WaterHeight，
+            // 保留原版熔岩地形与海盆（因此也不把 ItemLava 加入 IsNewCustomOcean 的地形重生成名单）。
+            try
+            {
+                ThemeProto lavaTheme = LDB.themes.Select(9);
+                if (lavaTheme != null)
+                {
+                    int oldLavaWater = lavaTheme.WaterItemId;
+                    lavaTheme.WaterItemId = ItemLava;
+                    Plugin.Log.LogInfo(string.Format(
+                        "{0} 熔岩主题（9）海洋：WaterItemId {1}→{2}（oceanMat/WaterHeight 保持原版不动）。",
+                        Tag, oldLavaWater, ItemLava));
+                }
+                else
+                {
+                    Plugin.Log.LogWarning(Tag + " 找不到熔岩主题（9），熔岩海洋未设置。");
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogWarning(Tag + " 设置熔岩主题海洋失败（已隔离）：" + ex.Message);
+            }
+
             Plugin.Log.LogInfo(string.Format("{0} 无生命主题海洋扩展完成：{1}/{2}；当前硫酸海主题数={3}（仅火山灰 13）。",
                 Tag, updated, Specs.Length, acidThemes));
         }

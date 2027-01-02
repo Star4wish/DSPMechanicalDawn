@@ -1,23 +1,23 @@
 {
   "format": 1,
   "restore": {
-    "C:\\XCM\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj": {}
+    "c:\\XCM\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj": {}
   },
   "projects": {
-    "C:\\XCM\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj": {
-      "version": "0.18.2",
+    "c:\\XCM\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj": {
+      "version": "0.19.0",
       "restore": {
-        "projectUniqueName": "C:\\XCM\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
+        "projectUniqueName": "c:\\XCM\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
         "projectName": "DSP-MechDawn",
-        "projectPath": "C:\\XCM\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
+        "projectPath": "c:\\XCM\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
         "packagesPath": "C:\\Users\\Administrator\\.nuget\\packages\\",
-        "outputPath": "C:\\XCM\\DSP MOD\\DSPMechanicalDawn\\obj\\",
+        "outputPath": "c:\\XCM\\DSP MOD\\DSPMechanicalDawn\\obj\\",
         "projectStyle": "PackageReference",
         "fallbackFolders": [
           "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
         ],
         "configFilePaths": [
-          "C:\\XCM\\DSP MOD\\DSPMechanicalDawn\\NuGet.Config",
+          "c:\\XCM\\DSP MOD\\DSPMechanicalDawn\\NuGet.Config",
           "C:\\Users\\Administrator\\AppData\\Roaming\\NuGet\\NuGet.Config",
           "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
           "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"

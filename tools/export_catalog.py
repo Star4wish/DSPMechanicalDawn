@@ -30,7 +30,7 @@ import sys
 import zipfile
 from xml.sax.saxutils import escape as xml_escape
 
-MOD_VERSION = "0.18.2"
+MOD_VERSION = "0.19.0"
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VANILLA_DIR = pathlib.Path(r"C:\XCM\DSP MOD\tools")
 DOCS_DIR = ROOT / "docs"
@@ -168,6 +168,7 @@ RECIPE_TYPE_NAMES = {
     15: "研究 (Research)",
     20: "元素熔炉专属 (20→26)",
     21: "物质重组炉 (21)",
+    27: "超导对撞机专属 (27)",
 }
 
 RECIPE_FACILITY_NAMES = {
@@ -175,12 +176,13 @@ RECIPE_FACILITY_NAMES = {
     2: "化工厂 / 量子化工厂",
     3: "精炼厂",
     4: "制造台 Mk.I~IV",
-    5: "微型粒子对撞机",
+    5: "微型粒子对撞机 / 超导粒子对撞机 Mk.II",
     6: "能量枢纽",
     7: "射线接收站",
     8: "分馏塔",
     15: "矩阵研究站 / 自演化研究站",
     20: "元素熔炉 (2713)",
+    27: "超导粒子对撞机 Mk.II (2717)",
 }
 
 PLACEMENT_LABEL = {
@@ -323,6 +325,7 @@ def load_all():
         6180: "黄铜矿脉（非出生星普通铜脉）",
         6201: "卤水海洋（OceanThemesFeature 外星系化工海洋）",
         6209: "石脑油海洋（OceanThemesFeature 外星系化工海洋）",
+        6212: "岩浆海洋（熔岩星球 Theme 9）",
     }
 
     # 7. 配方合并（原版 + 静态编辑 + 运行期 67×10 + MOD 新配方 + 163 分子装配枢纽）
@@ -601,7 +604,7 @@ def load_all():
     }
 
     for tid, mt in mod_techs.items():
-        is_upg = tid >= 2000
+        is_upg = tid == 3994
         techs[tid] = {
             "id": tid,
             "source": "MOD 无限升级" if tid == 3994 else ("MOD 废弃壳" if tid == 1982 else "MOD 新增"),
@@ -667,6 +670,10 @@ def load_all():
     for tid, rem in ((1704, 78), (1705, 79)):
         if rem in techs[tid]["unlock"]:
             techs[tid]["unlock"].remove(rem)
+    # f) Injector 运行期为原版科技 1142 追加解锁 {8255, 8256, 8263, 8264}
+    for r in (8255, 8256, 8263, 8264):
+        if r in new_recipes and r not in techs[1142]["unlock"]:
+            techs[1142]["unlock"].append(r)
     # e) MassDriverTechPatch 覆盖 1605/1979
     techs[1605].update({
         "pre": [1979, 1414],
@@ -749,7 +756,10 @@ def load_all():
         cn = rn["cn"] if rn and rn["cn"] else vi["Name"]
         en = rn["en"] if rn and rn["en"] else vi["Name"]
         desc_cn = rn["descCn"] if rn and rn["descCn"] else vi.get("Description", "")
-        src_cat = "原版改名" if rn else "原版"
+        if rn and rn["cn"] and rn["cn"] != vi["Name"]:
+            src_cat = "原版改名"
+        else:
+            src_cat = "原版"
         if iid in gla_van_blds:
             pl_str = f"建筑页 (Vanilla 2) R{gla_van_blds[iid][0]}C{gla_van_blds[iid][1]}"
         elif vi["GridIndex"] > 0:
@@ -977,7 +987,7 @@ def verify_all(data) -> list[str]:
     for tid, t in data["techs"].items():
         if not t["published"] or t["obsolete"]:
             continue
-        if tid < 2000:
+        if tid != 3994:
             p0_coords[(t["x"], t["y"])].append(tid)
             if t["x"] in dividers:
                 errors.append(f"科技 {tid} ({t['cn']}) 落在隔断列 X={t['x']}")
@@ -1017,7 +1027,7 @@ def verify_all(data) -> list[str]:
             dfs(tid, [tid])
 
     # 5. MOD 物品无死胡同 / 无不可产
-    special_sinks = {6011, 6188, 6189}
+    special_sinks = {6011, 6188, 6189, 6211}
     tech_cons = set()
     for tid, t in data["techs"].items():
         if t["published"] and not t["obsolete"]:
@@ -1071,14 +1081,14 @@ def export_items(data):
         "",
         f"> 生成时间：{datetime.date.today().isoformat()} ｜ 数据来源：`tools/export_catalog.py`（源码直读 + 运行期覆盖叠加）",
         f"> 合计 **{len(sorted_items)} 项物品**：MOD 建筑 **{cnt_cat['MOD 建筑']}** 座 + MOD 材料 **{cnt_cat['MOD 材料']}** 种（含化工矩阵 `6011`）+ 原版改名 **{cnt_cat['原版改名']}** 项 + 联动 **{cnt_cat['联动（DSP-MolecularHub）']}** 项 + 原版保留 **{cnt_cat['原版']}** 项。",
-        "> 机读清单：[机械黎明-物品清单-0.18.2.csv](机械黎明-物品清单-0.18.2.csv)",
+        f"> 机读清单：[机械黎明-物品清单-{MOD_VERSION}.csv](机械黎明-物品清单-{MOD_VERSION}.csv)",
         "",
     ]
     for title, pred in [
-        ("一、MOD 新增建筑（8 座）", lambda x: x["category"] == "MOD 建筑"),
-        ("二、MOD 新增材料（81 种）", lambda x: x["category"] == "MOD 材料"),
-        ("三、联动与原版改名物品（10 项）", lambda x: x["category"] in ("联动（DSP-MolecularHub）", "原版改名")),
-        ("四、原版保留物品（166 项）", lambda x: x["category"] == "原版"),
+        (f"一、MOD 新增建筑（{cnt_cat['MOD 建筑']} 座）", lambda x: x["category"] == "MOD 建筑"),
+        (f"二、MOD 新增材料（{cnt_cat['MOD 材料']} 种）", lambda x: x["category"] == "MOD 材料"),
+        (f"三、联动与原版改名物品（{cnt_cat['联动（DSP-MolecularHub）'] + cnt_cat['原版改名']} 项）", lambda x: x["category"] in ("联动（DSP-MolecularHub）", "原版改名")),
+        (f"四、原版保留物品（{cnt_cat['原版']} 项）", lambda x: x["category"] == "原版"),
     ]:
         sub = [x for x in sorted_items if pred(x)]
         lines += [
@@ -1144,11 +1154,11 @@ def export_recipes(data):
     lines = [
         f"# 机械黎明 {MOD_VERSION} 全量配方表",
         "",
-        f"> 生成时间：{datetime.date.today().isoformat()} ｜ 数据来源：`tools/export_catalog.py`（含静态编辑 38 条 + 运行期配方 `67` 原料 ×10 + `163` 分子装配枢纽）",
-        f"> 合计 **{len(sorted_r)} 条配方**：启用 **{len(active)}** 条（物品页 `{cnt_pl['Items']}` + 建筑页 `{cnt_pl['Buildings']}` + 熔炼页 `{cnt_pl['Smelt']}` + 化工页 `{cnt_pl['Chemical']}`），停用/退役 **{len(inactive)}** 条（原版停用 6 条 `{sorted(data['disabled_van'])}` + MOD 退役 4 条 `{sorted(data['retired_mod'])}`）。",
-        f"> 初始无科技配方（11 条）：原版 `5, 6, 50, 63(土法炼钢)` + MOD `8036, 8096, 8097, 8098, 8140, 8141, 8200`；元素熔炉专属配方（14 条）：`{sorted(data['ef_exclusive'])}`（`ElementFurnaceStartUnlock` 开局即解锁）。",
-        f"> 防永动机 `NonProductive=true`（10 条 MOD）：`{sorted(data['nonprod_mod'])}`；磁线圈工业改挂科技 `1981`（9 条原版）：`{sorted(data['coil_rewire'])}`。",
-        "> 机读清单：[机械黎明-配方清单-0.18.2.csv](机械黎明-配方清单-0.18.2.csv)",
+        f"> 生成时间：{datetime.date.today().isoformat()} ｜ 数据来源：`tools/export_catalog.py`（含静态编辑 {len(data['edit_recipes'])} 条 + 运行期配方 `67` 原料 ×10 + `163` 分子装配枢纽）",
+        f"> 合计 **{len(sorted_r)} 条配方**：启用 **{len(active)}** 条（物品页 `{cnt_pl['Items']}` + 建筑页 `{cnt_pl['Buildings']}` + 熔炼页 `{cnt_pl['Smelt']}` + 化工页 `{cnt_pl['Chemical']}`），停用/退役 **{len(inactive)}** 条（原版停用 {len(data['disabled_van'])} 条 `{sorted(data['disabled_van'])}` + MOD 退役 {len(data['retired_mod'])} 条 `{sorted(data['retired_mod'])}`）。",
+        f"> 初始无科技配方（11 条）：原版 `5, 6, 50, 63(土法炼钢)` + MOD `8036, 8096, 8097, 8098, 8140, 8141, 8200`；元素熔炉专属配方（{len(data['ef_exclusive'])} 条）：`{sorted(data['ef_exclusive'])}`（`ElementFurnaceStartUnlock` 开局即解锁）。",
+        f"> 防永动机 `NonProductive=true`（{len(data['nonprod_mod'])} 条 MOD）：`{sorted(data['nonprod_mod'])}`；磁线圈工业改挂科技 `1981`（{len(data['coil_rewire'])} 条原版）：`{sorted(data['coil_rewire'])}`。",
+        f"> 机读清单：[机械黎明-配方清单-{MOD_VERSION}.csv](机械黎明-配方清单-{MOD_VERSION}.csv)",
         "",
     ]
 
@@ -1225,15 +1235,16 @@ def export_techs(data):
 
     active_t = [t for t in sorted_t if t["published"] and not t["obsolete"]]
     obsolete_t = [t for t in sorted_t if not t["published"] or t["obsolete"]]
-    active_p0 = [t for t in active_t if t["id"] < 2000]
+    active_p0 = [t for t in active_t if t["id"] != 3994]
     mod_p0 = [t for t in active_p0 if t["source"] == "MOD 新增"]
+    van_p0 = [t for t in active_p0 if t["source"].startswith("原版")]
     lines = [
         f"# 机械黎明 {MOD_VERSION} 全量科技表",
         "",
-        f"> 生成时间：{datetime.date.today().isoformat()} ｜ 数据来源：`tools/export_catalog.py`（叠加 `TechTreeRebalance`、`MassDriverTechPatch`、`V050DataPostPass`、`RelicTech1993`、`NormalizeMatrixRequirements`）",
-        f"> 合计 **{len(sorted_t)} 项**：活跃 **{len(active_t)}** 项（第 0 页 **{len(active_p0)}** 项 = 原版 108〔含 5 黑雾隐藏〕+ MOD 54〔含隐藏 `1976`〕+ 联动 `1993`；升级页无限科技 `3994` ×1）；隐藏/废弃壳 **{len(obsolete_t)}** 项（`1415` 移山填海工程、`1982` 旧档兼容壳）。",
+        f"> 生成时间：{datetime.date.today().isoformat()} ｜ 数据来源：`tools/export_catalog.py`（叠加 `TechTreeRebalance`、`MassDriverTechPatch`、`V050DataPostPass`、`RelicTech1993`、`NormalizeMatrixRequirements`、`AppendVanillaTechUnlocks`）",
+        f"> 合计 **{len(sorted_t)} 项**：活跃 **{len(active_t)}** 项（第 0 页 **{len(active_p0)}** 项 = 原版 {len(van_p0)}〔含 5 黑雾隐藏〕+ MOD {len(mod_p0)}〔含隐藏 `1976`〕+ 联动 `1993`；升级页无限科技 `3994` ×1）；隐藏/废弃壳 **{len(obsolete_t)}** 项（`1415` 移山填海工程、`1982` 旧档兼容壳）。",
         "> 6 道阶段垂直隔断：`X = 29 / 49 / 69 / 81 / 101 / 121`（零科技踩隔断列、零坐标重叠、零 DAG 环）。",
-        "> 机读清单：[机械黎明-科技清单-0.18.2.csv](机械黎明-科技清单-0.18.2.csv)",
+        f"> 机读清单：[机械黎明-科技清单-{MOD_VERSION}.csv](机械黎明-科技清单-{MOD_VERSION}.csv)",
         "",
     ]
 
@@ -1426,15 +1437,16 @@ def export_xlsx(data, item_h, item_r, rec_h, rec_r, tech_h, tech_r):
     active_t = [t for t in data["techs"].values() if t["published"] and not t["obsolete"]]
     cnt_st = collections.Counter(t["stage"] for t in active_t)
 
+    cnt_it_cat = collections.Counter(x["category"] for x in data["items"].values())
     readme_sheet = [
         ["机械黎明（Mechanical Dawn）全量物品 / 配方 / 科技总表", ""],
-        ["MOD 版本", f"{MOD_VERSION}（含未发布：科技 2901 去烟煤 & 本轮全面审核修复）"],
+        ["MOD 版本", f"{MOD_VERSION}（粒子对撞机全面扩展 / 超导对撞机 Mk.II / 增产剂 Mk.IV / 岩浆冶金 / 黑雾白糖线 / 双倍产出）"],
         ["生成时间", datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")],
         ["数据源", "tools/export_catalog.py 直接解析 C# 源码 + 原版 baseline JSON + 全部运行期后置覆盖"],
-        ["物品总数", f"{len(data['items'])}（MOD 建筑 8 + MOD 材料 81 + 原版改名 9 + 联动 1 + 原版保留 166）"],
+        ["物品总数", f"{len(data['items'])}（MOD 建筑 {cnt_it_cat['MOD 建筑']} + MOD 材料 {cnt_it_cat['MOD 材料']} + 原版改名 {cnt_it_cat['原版改名']} + 联动 {cnt_it_cat['联动（DSP-MolecularHub）']} + 原版保留 {cnt_it_cat['原版']}）"],
         ["配方总数", f"{len(data['recipes'])}（启用 {len(active_r)} + 停用/退役 {len(data['recipes']) - len(active_r)}）"],
-        ["科技总数", f"{len(data['techs'])}（活跃 {len(active_t)} + 隐藏/废弃 2〔1415, 1982〕）"],
-        ["运行期特殊改动", "配方 67（太阳能板）原料×10；科技 2901 移除烟煤(1006)；科技 2902–2999/3404–3499 升级六色引力矩阵；3501–3510 物流重平衡；3994 每级 +10% 速度"],
+        ["科技总数", f"{len(data['techs'])}（活跃 {len(active_t)} + 隐藏/废弃 {len(data['techs']) - len(active_t)}〔1415, 1982〕）"],
+        ["运行期特殊改动", "配方 67（太阳能板）原料×10；2310 功耗 36 MW、2717 功耗 108 MW 且按 0.65× 缩小；2317/2319 双倍产出（限 productive）；科技 1142 追加 8255/8256/8263/8264；科技 2901 移除烟煤；2902–2999/3404–3499 升级六色引力矩阵；3501–3510 物流重平衡；3994 每级 +10% 速度"],
     ]
 
     summary_sheet = [

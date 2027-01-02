@@ -31,11 +31,11 @@ namespace DSPMechDawn
 
         private const int ExpectedVanillaBuildingCount = 63;
         private const int ExpectedVanillaRecipeCount = 156;
-        private const int ExpectedModBuildingCount = 8;
-        private const int ExpectedModMaterialCount = 81;
+        private const int ExpectedModBuildingCount = 9;
+        private const int ExpectedModMaterialCount = 83;
         private const int ExpectedRetiredModRecipeCount = 4;
         private const int ExpectedDisabledVanillaRecipeCount = 6;
-        private const int ExpectedActiveRecipeCount = 333;
+        private const int ExpectedActiveRecipeCount = 363;
 
         private struct GridEntry
         {

@@ -118,6 +118,8 @@ namespace DSPMechDawn.Data
             new ItemDef { DocId = 45109, Id = 6208, NameKey = "MechDawn_Item_6208_Name", DescKey = "MechDawn_Item_6208_Desc", Stack = 20, Fluid = true, Icon = "Icons/ItemRecipe/sulphuric-acid", Row = 3, Index = 5, IsEntity = false, ModelId = 0, BuildIndex = 0, SrcModelId = 0, SrcItemId = 0, PreTech = 0 },
             new ItemDef { DocId = 45110, Id = 6209, NameKey = "MechDawn_Item_6209_Name", DescKey = "MechDawn_Item_6209_Desc", Stack = 20, Fluid = true, Icon = "Icons/ItemRecipe/refined-oil", Row = 5, Index = 6, IsEntity = false, ModelId = 0, BuildIndex = 0, SrcModelId = 0, SrcItemId = 0, PreTech = 0 },
             new ItemDef { DocId = 45111, Id = 6210, NameKey = "MechDawn_Item_6210_Name", DescKey = "MechDawn_Item_6210_Desc", Stack = 20, Fluid = true, Icon = "Icons/ItemRecipe/refined-oil", Row = 5, Index = 9, IsEntity = false, ModelId = 0, BuildIndex = 0, SrcModelId = 0, SrcItemId = 0, PreTech = 0 },
+            new ItemDef { DocId = 45112, Id = 6211, NameKey = "MechDawn_Item_6211_Name", DescKey = "MechDawn_Item_6211_Desc", Stack = 200, Fluid = false, Icon = "Icons/ItemRecipe/accelerator-3", Row = 7, Index = 13, IsEntity = false, ModelId = 0, BuildIndex = 0, SrcModelId = 0, SrcItemId = 0, PreTech = 1998 },
+            new ItemDef { DocId = 45113, Id = 6212, NameKey = "MechDawn_Item_6212_Name", DescKey = "MechDawn_Item_6212_Desc", Stack = 20, Fluid = true, Icon = "Icons/ItemRecipe/refined-oil", Row = 5, Index = 13, IsEntity = false, ModelId = 0, BuildIndex = 0, SrcModelId = 0, SrcItemId = 0, PreTech = 0 },
         };
         internal static readonly ItemDef[] Buildings = new ItemDef[]
         {
@@ -133,6 +135,7 @@ namespace DSPMechDawn.Data
             new ItemDef { DocId = 2715, Id = 2715, NameKey = "MechDawn_Item_2715_Name", DescKey = "MechDawn_Item_2715_Desc", Stack = 10, Fluid = false, Icon = "Icons/ItemRecipe/em-rail-ejector", Row = 5, Index = 14, IsEntity = true, ModelId = 0, BuildIndex = 0, SrcModelId = 72, SrcItemId = 2311, PreTech = 1984, ReuseModelId = 72 },
             // 〔#9 流体采集站〕克隆轨道采集器 2105 模型为独立 710，形态 1 海上物流一体，信息矩阵科技 1994 解锁，功耗 30× 抽水站。
             new ItemDef { DocId = 2716, Id = 2716, NameKey = "MechDawn_Item_2716_Name", DescKey = "MechDawn_Item_2716_Desc", Stack = 10, Fluid = false, Icon = "Icons/ItemRecipe/orbital-collector", Row = 6, Index = 10, IsEntity = true, ModelId = 710, BuildIndex = 0, SrcModelId = 0, SrcItemId = 2105, PreTech = 1994 },
+            new ItemDef { DocId = 2717, Id = 2717, NameKey = "MechDawn_Item_2717_Name", DescKey = "MechDawn_Item_2717_Desc", Stack = 20, Fluid = false, Icon = "Icons/ItemRecipe/hadron-collider", Row = 6, Index = 11, IsEntity = true, ModelId = 711, BuildIndex = 0, SrcModelId = 69, SrcItemId = 2310, PreTech = 1999 },
         };
     }
 }

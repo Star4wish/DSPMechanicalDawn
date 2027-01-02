@@ -32,7 +32,7 @@ namespace DSPMechDawn.Features.RecipeTabs
         internal const int PageSize = Cols * Rows;
 
         /// <summary>化工页类型集合（实测枚举：Chemical=2, Refine=3, Particle=5, Fractionate=8）。</summary>
-        internal static readonly byte[] ChemicalTypes = new byte[] { 2, 3, 5, 8 };
+        internal static readonly byte[] ChemicalTypes = new byte[] { 2, 3, 5, 8, 27 };
 
         /// <summary>明确不进任何页签的类型（Exchange=6 / PhotonStore=7 / Research=15）。</summary>
         internal static readonly byte[] ExcludedTypes = new byte[] { 6, 7, 15 };
@@ -69,7 +69,7 @@ namespace DSPMechDawn.Features.RecipeTabs
             new FamilyDef("采集族", 2301, 2316, 2306, 2307, 2714, 2716),
             new FamilyDef("熔炉族", 2302, 2315, 2319, 2713),
             new FamilyDef("制造台族", 2303, 2304, 2305, 2318, 2705),
-            new FamilyDef("化工族", 2308, 2309, 2317, 2314, 2310),
+            new FamilyDef("化工族", 2308, 2309, 2317, 2314, 2310, 2717),
             new FamilyDef("发射族", 2311, 2312),
             new FamilyDef("研究/信标族", 2901, 2902, 2401),
             new FamilyDef("防御族", 3001, 3002, 3003, 3004, 3005, 3006, 3007, 3008, 3009, 3010),
@@ -92,7 +92,7 @@ namespace DSPMechDawn.Features.RecipeTabs
                 6160, 6161, 6162, 6163, 6164, 6165, 6166, 6167, 6168, 6169, 6170, 6171, 6172, 6173, 6174,
                 6175, 6176, 6177, 6178, 6179, 6180, 6183, 6184, 6185, 6186, 6187, 6188, 6189,
                 6194, 6195, 6196, 6197,
-                6201, 6202, 6203, 6204, 6205, 6206, 6207, 6208, 6209, 6210),
+                6201, 6202, 6203, 6204, 6205, 6206, 6207, 6208, 6209, 6210, 6211, 6212),
         };
 
         /// <summary>兜底族起点（显式族之后）。</summary>

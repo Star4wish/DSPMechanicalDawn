@@ -456,7 +456,7 @@
     "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages": {}
   },
   "project": {
-    "version": "0.18.2",
+    "version": "0.19.0",
     "restore": {
       "projectUniqueName": "C:\\XCM\\DSP MOD\\DSPMechanicalDawn\\DSP-MechDawn.csproj",
       "projectName": "DSP-MechDawn",
