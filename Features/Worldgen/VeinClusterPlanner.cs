@@ -103,6 +103,12 @@ namespace DSPMechDawn.Features.Worldgen
         /// <summary>矿组中心重试次数（落水时绕中心另找）。</summary>
         private const int GroupCenterAttempts = 8;
 
+        /// <summary>不同矿种细胞之间的最小球面距离（米）：大于普通采矿机覆盖半径 2×，避免跨矿种重叠导致无法采集。</summary>
+        private const float CrossTypeCellMinDist = 14f;
+
+        /// <summary>矿场中心初筛时的额外角距余量（弧度），补偿 GroupSpreadInField 偏移。</summary>
+        private const float CrossTypeFieldMinSepMargin = 0.04f;
+
         // ================= 对外入口 =================
 
         /// <summary>
@@ -124,10 +130,13 @@ namespace DSPMechDawn.Features.Worldgen
             Vector3 nearA = planet.birthResourcePoint0;
             Vector3 nearB = planet.birthResourcePoint1;
 
-            // AddOnly 模式下原版矿脉还在，落位要避开它们的矿组中心；Replace 模式下它们会被整批丢弃。
+            // AddOnly 模式下原版矿脉还在，落位要避开它们的矿组中心与细胞位置；Replace 模式下它们会被整批丢弃。
             List<Vector3> occupied = replaceMode
                 ? new List<Vector3>(0)
                 : CollectExistingGroupDirs(raw);
+            List<Vector3> occupiedCells = replaceMode
+                ? new List<Vector3>(128)
+                : CollectExistingCellPositions(raw);
 
             List<Vector3> fieldDirs = new List<Vector3>(table.Length);
             int nearCount = 0;
@@ -189,22 +198,32 @@ namespace DSPMechDawn.Features.Worldgen
                     }
 
                     fieldPlans = BuildField(planet, raw, rule, rng, veinType, modelBase, modelCount,
-                        candidates, step, ref groupCursor, fieldDirs, occupied);
+                        candidates, step, ref groupCursor, fieldDirs, occupied, occupiedCells);
                 }
 
                 if (fieldPlans == null || fieldPlans.Count == 0)
                 {
-                    // 兜底：所有候选都被「间距/落海」否掉时，宁可把这片矿场放远一点，也不要整条矿种消失
-                    // （矿种消失 = 死档风险，设计 §4.4）。
-                    List<Vector3> retry = FarFieldCandidates(planet, raw, rng, new List<Vector3>(),
-                        new List<Vector3>(), birthDir, step, isOil);
-                    if (retry.Count == 0)
+                    // 兜底第 1 档：放远到随机陆地，但仍然保留真实 occupied/occupiedCells 防止跨矿种重叠。
+                    List<Vector3> retry = FarFieldCandidates(planet, raw, rng, fieldDirs,
+                        occupied, birthDir, step, isOil);
+                    if (retry.Count > 0)
                     {
-                        retry.Add(RandomUnit(rng));
-                        retry.Add(RandomUnit(rng));
+                        fieldPlans = BuildField(planet, raw, rule, rng, veinType, modelBase, modelCount,
+                            retry, step, ref groupCursor, fieldDirs, occupied, occupiedCells);
                     }
-                    fieldPlans = BuildField(planet, raw, rule, rng, veinType, modelBase, modelCount,
-                        retry, step, ref groupCursor, fieldDirs, occupied);
+                    if (fieldPlans == null || fieldPlans.Count == 0)
+                    {
+                        // 兜底第 2 档：极端兜底（清空碰撞限制），确保绝不因放不下而丢矿种（设计 §4.4）。
+                        retry = FarFieldCandidates(planet, raw, rng, new List<Vector3>(),
+                            new List<Vector3>(), birthDir, step, isOil);
+                        if (retry.Count == 0)
+                        {
+                            retry.Add(RandomUnit(rng));
+                            retry.Add(RandomUnit(rng));
+                        }
+                        fieldPlans = BuildField(planet, raw, rule, rng, veinType, modelBase, modelCount,
+                            retry, step, ref groupCursor, fieldDirs, new List<Vector3>(), new List<Vector3>());
+                    }
                     if (fieldPlans != null && fieldPlans.Count > 0)
                     {
                         Plugin.Log.LogWarning(string.Format(
@@ -224,6 +243,10 @@ namespace DSPMechDawn.Features.Worldgen
                 for (int i = 0; i < fieldPlans.Count; i++)
                 {
                     plans.Add(fieldPlans[i]);
+                    for (int c = 0; c < fieldPlans[i].Cells.Count; c++)
+                    {
+                        occupiedCells.Add(fieldPlans[i].Cells[c]);
+                    }
                 }
 
                 if (detail != null)
@@ -390,7 +413,7 @@ namespace DSPMechDawn.Features.Worldgen
         }
 
         /// <summary>
-        /// 中近出生点矿场候选方向（如分形硅石 1013）：分布在约 44–90 m 圈层，
+        /// 中近出生点矿场候选方向（如分形硅石 1013）：分布在约 52–100 m 圈层，
         /// 从 nearA 基准方位偏移 45° 错开 4 片起始矿场。
         /// </summary>
         private static List<Vector3> MidNearFieldCandidates(Vector3 birthDir, Vector3 nearA, int offsetIndex)
@@ -401,7 +424,7 @@ namespace DSPMechDawn.Features.Worldgen
             BearingBasis(birthDir, out t1, out t2);
             float baseBearing = BearingOf(birthDir, t1, t2, nearA) + 45f + offsetIndex * 90f;
 
-            float[] radii = { 0.22f, 0.26f, 0.30f, 0.35f, 0.40f, 0.45f };
+            float[] radii = { 0.26f, 0.30f, 0.35f, 0.40f, 0.45f, 0.50f };
             float[] deltas =
             {
                 0f, 22.5f, -22.5f, 45f, -45f, 67.5f, -67.5f, 90f, -90f,
@@ -497,7 +520,8 @@ namespace DSPMechDawn.Features.Worldgen
         /// </summary>
         private static List<VeinGroupPlan> BuildField(PlanetData planet, PlanetRawData raw, VeinRule rule,
             System.Random rng, EVeinType veinType, int modelBase, int modelCount, List<Vector3> candidates,
-            float step, ref int groupCursor, List<Vector3> fieldDirs, List<Vector3> occupied)
+            float step, ref int groupCursor, List<Vector3> fieldDirs, List<Vector3> occupied,
+            List<Vector3> occupiedCells)
         {
             if (candidates == null || candidates.Count == 0)
             {
@@ -509,6 +533,7 @@ namespace DSPMechDawn.Features.Worldgen
             int bestCursor = groupCursor;
             Vector3 bestFieldDir = Vector3.zero;
             float groupMinSep = step * GroupMinSepFactor;
+            float fieldMinSep = groupMinSep + CrossTypeFieldMinSepMargin;
 
             for (int c = 0; c < candidates.Count; c++)
             {
@@ -517,11 +542,11 @@ namespace DSPMechDawn.Features.Worldgen
                 {
                     continue;
                 }
-                // 与已占用方向冲突就跳过（远处候选已判过一次，这里兜近处候选/后续矿场）。
+                // 与已占用方向冲突就跳过（留出 GroupSpreadInField 余量，避免偏移后贴近其他矿种）。
                 bool conflict = false;
                 for (int i = 0; i < occupied.Count; i++)
                 {
-                    if (AngularDistance(fieldDir, occupied[i]) < groupMinSep)
+                    if (AngularDistance(fieldDir, occupied[i]) < fieldMinSep)
                     {
                         conflict = true;
                         break;
@@ -541,7 +566,8 @@ namespace DSPMechDawn.Features.Worldgen
                 {
                     Vector3 groupDir = GroupDir(fieldDir, g, rule.Groups, step);
                     Vector3 usedCenter;
-                    List<Vector3> cells = BuildGroupCells(planet, raw, rng, groupDir, rule.CellsPerGroup, step, veinType, out usedCenter);
+                    List<Vector3> cells = BuildGroupCells(planet, raw, rng, groupDir, rule.CellsPerGroup, step, veinType,
+                        occupied, groupMinSep, occupiedCells, CrossTypeCellMinDist, out usedCenter);
                     if (cells.Count == 0)
                     {
                         ok = false;
@@ -781,11 +807,14 @@ namespace DSPMechDawn.Features.Worldgen
         /// 原油（Oil）沿用原版陆地阈值 `height >= radius + 0.5`（有海洋时），避免油井生成在浅滩/水下。
         /// </summary>
         private static List<Vector3> BuildGroupCells(PlanetData planet, PlanetRawData raw, System.Random rng,
-            Vector3 groupDir, int cellCount, float step, EVeinType veinType, out Vector3 usedCenter)
+            Vector3 groupDir, int cellCount, float step, EVeinType veinType,
+            List<Vector3> occupied, float groupMinSep, List<Vector3> occupiedCells, float minCellDist,
+            out Vector3 usedCenter)
         {
             List<Vector3> best = new List<Vector3>(cellCount);
             List<Vector2> layout = BuildClusterLayout(cellCount, rng);
             usedCenter = groupDir;
+            float minCellDistSqr = minCellDist * minCellDist;
 
             for (int attempt = 0; attempt < GroupCenterAttempts; attempt++)
             {
@@ -797,6 +826,24 @@ namespace DSPMechDawn.Features.Worldgen
                     double ang = rng.NextDouble() * Math.PI * 2.0;
                     Vector2 local = new Vector2((float)Math.Cos(ang), (float)Math.Sin(ang)) * (jitter / step);
                     center = TangentToDir(groupDir, local, step);
+                }
+
+                // 防止 GroupSpreadInField 偏移或落水抖动把当前矿组推进其他矿种中心附近。
+                if (occupied != null && occupied.Count > 0 && groupMinSep > 0f)
+                {
+                    bool centerConflict = false;
+                    for (int i = 0; i < occupied.Count; i++)
+                    {
+                        if (AngularDistance(center, occupied[i]) < groupMinSep)
+                        {
+                            centerConflict = true;
+                            break;
+                        }
+                    }
+                    if (centerConflict)
+                    {
+                        continue;
+                    }
                 }
 
                 List<Vector3> cells = new List<Vector3>(cellCount);
@@ -812,7 +859,24 @@ namespace DSPMechDawn.Features.Worldgen
                     {
                         continue;
                     }
-                    cells.Add(dir.normalized * height);
+                    Vector3 pos = dir.normalized * height;
+                    if (occupiedCells != null && occupiedCells.Count > 0 && minCellDistSqr > 0f)
+                    {
+                        bool cellConflict = false;
+                        for (int k = 0; k < occupiedCells.Count; k++)
+                        {
+                            if ((pos - occupiedCells[k]).sqrMagnitude < minCellDistSqr)
+                            {
+                                cellConflict = true;
+                                break;
+                            }
+                        }
+                        if (cellConflict)
+                        {
+                            continue;
+                        }
+                    }
+                    cells.Add(pos);
                 }
 
                 if (cells.Count > best.Count)
@@ -975,6 +1039,27 @@ namespace DSPMechDawn.Features.Worldgen
                 }
             }
             return dirs;
+        }
+
+        /// <summary>原版矿脉细胞世界坐标，仅 AddOnly 模式用于跨矿种细胞净距检查。</summary>
+        private static List<Vector3> CollectExistingCellPositions(PlanetRawData raw)
+        {
+            List<Vector3> positions = new List<Vector3>();
+            if (raw == null || raw.veinPool == null)
+            {
+                return positions;
+            }
+            int cursor = Math.Min(raw.veinCursor, raw.veinPool.Length);
+            for (int i = 1; i < cursor; i++)
+            {
+                VeinData vein = raw.veinPool[i];
+                if (vein.id != i || vein.amount <= 0)
+                {
+                    continue;
+                }
+                positions.Add(vein.pos);
+            }
+            return positions;
         }
 
         private static Vector3 RandomUnit(System.Random rng)

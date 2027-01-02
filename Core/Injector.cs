@@ -1099,11 +1099,11 @@ namespace DSPMechDawn
                 Plugin.Log.LogWarning(Tag + " 找不到开局飞行舱 VegeProto(" + VegeProto.kSpaceCapsuleId + ")，跳过拆除物资修改。");
                 return;
             }
-            // 1 反物质燃料棒、600 传送带、200 分拣器、6 熔炉、4 制造台、3 电力感应塔、10 风力涡轮机、1 太阳能板
-            capsule.MiningItem   = new int[]   { 1803, 2001, 2011, 2302, 2303, 2201, 2203, 2205 };
-            capsule.MiningCount  = new int[]   {    1,  600,  200,    6,    4,    3,   10,    1 };
-            capsule.MiningChance = new float[] {   1f,   1f,   1f,   1f,   1f,   1f,   1f,   1f };
-            Plugin.Log.LogInfo(Tag + " 开局飞行舱(9999)拆除物资已配置：反物质燃料棒×1、传送带×600、分拣器×200、电弧熔炉×6、制造台Mk.I×4、电力感应塔×3、风力涡轮机×10、太阳能板×1。");
+            // 1 反物质燃料棒、600 传送带、200 分拣器、6 采矿机、6 熔炉、4 制造台、3 电力感应塔、10 风力涡轮机、1 太阳能板
+            capsule.MiningItem   = new int[]   { 1803, 2001, 2011, 2301, 2302, 2303, 2201, 2203, 2205 };
+            capsule.MiningCount  = new int[]   {    1,  600,  200,    6,    6,    4,    3,   10,    1 };
+            capsule.MiningChance = new float[] {   1f,   1f,   1f,   1f,   1f,   1f,   1f,   1f,   1f };
+            Plugin.Log.LogInfo(Tag + " 开局飞行舱(9999)拆除物资已配置：反物质燃料棒×1、传送带×600、分拣器×200、采矿机×6、电弧熔炉×6、制造台Mk.I×4、电力感应塔×3、风力涡轮机×10、太阳能板×1。");
         }
 
         private static void EnforceStarterVanillaRecipesPostLoad()
