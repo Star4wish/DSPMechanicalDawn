@@ -29,11 +29,14 @@ namespace DSPMechDawn.Features.Worldgen
         /// <summary>true = 布局在出生点附近（复用原版 birthResourcePoint0/1 与 birthPoint）。</summary>
         public readonly bool NearLanding;
 
+        /// <summary>true = 布局在出生点中近圈（约 44–90 m，避开 4 片起始矿场）。</summary>
+        public readonly bool MidNearLanding;
+
         /// <summary>找不到「产物→矿脉类型」映射时借用的外观类型（0 = 不允许借用）。</summary>
         public readonly int FallbackVeinType;
 
         public VeinRule(string label, int productId, int groups, long amountPerGroup,
-            int cellsPerGroup, bool nearLanding, int fallbackVeinType)
+            int cellsPerGroup, bool nearLanding, int fallbackVeinType, bool midNearLanding = false)
         {
             Label = label;
             ProductId = productId;
@@ -41,6 +44,7 @@ namespace DSPMechDawn.Features.Worldgen
             AmountPerGroup = amountPerGroup;
             CellsPerGroup = cellsPerGroup;
             NearLanding = nearLanding;
+            MidNearLanding = midNearLanding;
             FallbackVeinType = fallbackVeinType;
         }
 
@@ -81,12 +85,12 @@ namespace DSPMechDawn.Features.Worldgen
             new VeinRule("天然铜",   ItemNaturalCopper,   2, 110000L, 8, true,  (int)EVeinType.Copper),
             new VeinRule("单极磁石", ItemUnipolarMagnet,  2,  25000L, 8, true,  0),
             new VeinRule("光栅石",   ItemGratingCrystal,  2,   4400L, 8, true,  0),
-            // 后续珍奇：分布在远处
+            // 后续珍奇：分形硅石放得离出生点近一些（中近圈 ~44–90 m），金伯利分布在远处
             new VeinRule("金伯利",   ItemKimberlite,      3,  44000L, 8, false, 0),
-            new VeinRule("分形硅石", ItemFractalSilicon,  3,  22000L, 8, false, 0),
-            // 原油涌泉：3 组 × 1 细胞 = 3 座油井（75000 × oilSpeedMultiplier 4e-5 = 3.00/s/座，合计 9.00/s）。
-            // NearLanding=false → 分散在远处陆地，不占用出生点周围 4 片起始矿场。
-            new VeinRule("原油涌泉", ItemCrudeOil, 3, 75000L, 1, false, (int)EVeinType.Oil),
+            new VeinRule("分形硅石", ItemFractalSilicon,  3,  22000L, 8, false, 0, midNearLanding: true),
+            // 原油涌泉：3 组 × 1 细胞 = 3 座油井（150000 × oilSpeedMultiplier 4e-5 = 6.00/s/座，合计 18.00/s）。
+            // 分布在出生点周围 100 m 半径内，见 VeinClusterPlanner.BuildOilField。
+            new VeinRule("原油涌泉", ItemCrudeOil, 3, 150000L, 1, false, (int)EVeinType.Oil),
         };
 
         private static readonly VeinRule[] SmallMineTable =

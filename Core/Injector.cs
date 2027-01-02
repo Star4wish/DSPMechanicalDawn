@@ -43,7 +43,7 @@ namespace DSPMechDawn
         internal const int DisabledVanillaRecipeCount = 6;
         private static readonly int[] DisabledVanillaRecipes = new int[] { 32, 29, 35, 69, 100, 112 };
         private static readonly int[] StarterVanillaRecipes = new int[] { 63 };
-        private static readonly int[] RetiredModRecipes = new int[] { 8002, 8035, 8037, 8042 };
+        private static readonly int[] RetiredModRecipes = new int[] { 8002, 8035, 8037, 8042, 8214, 8215 };
         private static readonly int[] CoilIndustryRecipes = new int[] { 7, 8, 10, 12, 48, 56, 64, 105, 125 };
         /// <summary>
         /// 〔v3.0 防永动机铁律〕必须禁止增产额外产出的 10 条 MOD 配方；
@@ -585,6 +585,8 @@ namespace DSPMechDawn
             catch (Exception ex) { Plugin.Log.LogError(Tag + " 原版科技解锁闭环失败：" + ex); }
             try { ConfigureStarterVanillaRecipes(); }
             catch (Exception ex) { Plugin.Log.LogError(Tag + " 开局初始原版配方解绑失败：" + ex); }
+            try { ConfigureLandingCapsuleDrops(); }
+            catch (Exception ex) { Plugin.Log.LogError(Tag + " 开局飞行舱拆除物资配置失败：" + ex); }
             try { VanillaItemCompat.Apply(); }
             catch (Exception ex) { Plugin.Log.LogError(Tag + " 陨铁/原版物品语义补全失败：" + ex); }
             try { RepairModItemMaincraft(false); }
@@ -627,6 +629,8 @@ namespace DSPMechDawn
             catch (Exception ex) { Plugin.Log.LogWarning(Tag + " PostLoad 科技缓存二次重建失败：" + ex.Message); }
             try { EnforceStarterVanillaRecipesPostLoad(); }
             catch (Exception ex) { Plugin.Log.LogWarning(Tag + " PostLoad 开局原版配方复核失败：" + ex.Message); }
+            try { ConfigureLandingCapsuleDrops(); }
+            catch (Exception ex) { Plugin.Log.LogWarning(Tag + " PostLoad 飞行舱拆除物资复核失败：" + ex.Message); }
             try
             {
                 RepairModItemMaincraft(true);
@@ -1085,6 +1089,21 @@ namespace DSPMechDawn
                 }
             }
             Plugin.Log.LogInfo(string.Format("{0} 开局初始原版配方解绑科技完成：{1} 条（从科技移除 {2} 处）", Tag, updated, stripped));
+        }
+
+        private static void ConfigureLandingCapsuleDrops()
+        {
+            VegeProto capsule = LDB.veges != null ? LDB.veges.Select(VegeProto.kSpaceCapsuleId) : null;
+            if (capsule == null)
+            {
+                Plugin.Log.LogWarning(Tag + " 找不到开局飞行舱 VegeProto(" + VegeProto.kSpaceCapsuleId + ")，跳过拆除物资修改。");
+                return;
+            }
+            // 1 反物质燃料棒、600 传送带、200 分拣器、6 熔炉、4 制造台、3 电力感应塔、10 风力涡轮机、1 太阳能板
+            capsule.MiningItem   = new int[]   { 1803, 2001, 2011, 2302, 2303, 2201, 2203, 2205 };
+            capsule.MiningCount  = new int[]   {    1,  600,  200,    6,    4,    3,   10,    1 };
+            capsule.MiningChance = new float[] {   1f,   1f,   1f,   1f,   1f,   1f,   1f,   1f };
+            Plugin.Log.LogInfo(Tag + " 开局飞行舱(9999)拆除物资已配置：反物质燃料棒×1、传送带×600、分拣器×200、电弧熔炉×6、制造台Mk.I×4、电力感应塔×3、风力涡轮机×10、太阳能板×1。");
         }
 
         private static void EnforceStarterVanillaRecipesPostLoad()

@@ -145,6 +145,15 @@ namespace DSPMechDawn.Data
                 DescEn = "A combined fluid-fractionation and solid-liquid separation facility. Besides catalytic cracking and refining of crude oil, it handles selective flocculation and settling of mineral slurries for industrial recovery.",
                 DescCn = "综合流体分馏与固液分离设备。除对原油进行催化裂解与精炼外，还可用于矿浆的选择性絮凝沉降等工业回收工序。",
             },
+            new RenameDef
+            {
+                ItemId = 2205,
+                OldKey = "太阳能板",
+                En = "Solar Panel",
+                Cn = "太阳能板",
+                DescEn = "A high-output photovoltaic array (36 MW) with an integrated long-range power grid node (295 m connection range, 12 m coverage radius).\n<color=#FD965EB8>Placement Restriction: Can only be built at the 4 evenly spaced equatorial anchor points (max 1 per anchor, 4 per planet).</color>",
+                DescCn = "将恒星光能直接转化为电力的高功率光伏阵列（36 MW），内置远程电网连接节点（连接距离 295 m，覆盖半径 12 m）。\n<color=#FD965EB8>建造限制：只能建造在行星赤道的 4 个等分定点上，每个定点限建 1 座，单颗行星最多建造 4 座。</color>",
+            },
             // 〔0.19.0〕对撞机/化工厂 Mk.II/熔炉 Mk.III 描述覆盖（Cn == OldKey → 不改名，仅 ApplyDescriptions 生效）。
             new RenameDef
             {

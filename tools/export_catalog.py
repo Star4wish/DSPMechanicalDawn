@@ -548,6 +548,7 @@ def load_all():
             "y": get_float(blk, "Y"),
             "hidden": get_bool(blk, "Hidden"),
             "lab": get_bool(blk, "LabTech", True),
+            "icon": get_str(blk, "Icon"),
         }
 
     # 构建完整 166 项科技集合（主表）
@@ -579,29 +580,33 @@ def load_all():
             "note": "黑雾隐藏科技" if vt["IsHiddenTech"] else "",
         }
 
-    # 1415 移山填海工程（0.18.1 已隐藏屏蔽）
-    vt1415 = v_techs[1415]
-    techs[1415] = {
-        "id": 1415,
-        "source": "原版（0.18.1 屏蔽）",
-        "cn": vt1415["Name"][1:] if vt1415["Name"].startswith("T") else vt1415["Name"],
-        "en": "Terrain Reform (Obsolete)",
-        "descCn": "0.18.1 起移出主科技树并设为隐藏/废弃（地基配方 112 停用）。",
-        "pre": [],
-        "preImp": [],
-        "items": [],
-        "points": [],
-        "hash": 0,
-        "unlock": [],
-        "x": 0.0,
-        "y": 0.0,
-        "isLab": False,
-        "hidden": True,
-        "obsolete": True,
-        "published": False,
-        "stage": "隐藏",
-        "note": "已屏蔽废弃",
-    }
+    # 1413 钛矿冶炼 / 1415 移山填海工程（已隐藏屏蔽）
+    for obs_id, obs_en, obs_desc in (
+        (1413, "Titanium Smelting (Obsolete)", "已移出主科技树并设为隐藏/废弃；原前置引用改接 1914 钛资源利用。"),
+        (1415, "Terrain Reform (Obsolete)", "0.18.1 起移出主科技树并设为隐藏/废弃（地基配方 112 停用）。"),
+    ):
+        vt_obs = v_techs[obs_id]
+        techs[obs_id] = {
+            "id": obs_id,
+            "source": "原版（已屏蔽）",
+            "cn": vt_obs["Name"][1:] if vt_obs["Name"].startswith("T") else vt_obs["Name"],
+            "en": obs_en,
+            "descCn": obs_desc,
+            "pre": [],
+            "preImp": [],
+            "items": [],
+            "points": [],
+            "hash": 0,
+            "unlock": [],
+            "x": 0.0,
+            "y": 0.0,
+            "isLab": False,
+            "hidden": True,
+            "obsolete": True,
+            "published": False,
+            "stage": "隐藏",
+            "note": "已屏蔽废弃",
+        }
 
     for tid, mt in mod_techs.items():
         is_upg = tid == 3994
@@ -621,6 +626,7 @@ def load_all():
             "y": mt["y"],
             "isLab": mt["lab"],
             "hidden": mt["hidden"],
+            "icon": mt["icon"],
             "obsolete": tid == 1982,
             "published": tid != 1982,
             "stage": "UPG" if is_upg else ("隐藏" if tid == 1982 else stage_of_x(mt["x"])),
@@ -709,6 +715,16 @@ def load_all():
         "stage": "UPG",
         "note": "Level=1..10000, LevelCoef1=14400000 → 8000×level 宇宙矩阵/级；每级 +10% 物质重组炉速度（加法叠加）",
     })
+    # f2) ReplaceStarterTechCoilsWithUnipolarMagnets: 非研究站早期科技 1202 → 1016
+    for tid, t in techs.items():
+        if not t["isLab"] and 1202 in t["items"]:
+            t["items"] = [1016 if i == 1202 else i for i in t["items"]]
+    # f3) RewireReplacedPreTechs: 1413 隐藏后改接 1914
+    for tid, t in techs.items():
+        t["pre"] = [1914 if p == 1413 else p for p in t["pre"]]
+        t["preImp"] = [1914 if p == 1413 else p for p in t["preImp"]]
+    if 1414 in techs and 1914 not in techs[1414]["preImp"]:
+        techs[1414]["preImp"].append(1914)
     # g) NormalizeMatrixRequirements
     for tid, t in techs.items():
         if tid == 1993 or not t["isLab"] or not t["published"] or t["obsolete"]:
@@ -743,7 +759,7 @@ def load_all():
         vt = v_techs[tid]
         if not vt["Published"] or vt["IsObsolete"]:
             continue
-        if (2902 <= tid <= 2999 or 3404 <= tid <= 3499 or (tid >= 2000 and any(f in (17, 27) for f in vt["UnlockFunctions"]))):
+        if (2902 <= tid <= 2906 or 3404 <= tid <= 3499 or (tid >= 2000 and any(f in (17, 27) for f in vt["UnlockFunctions"]))):
             if 6006 not in vt["Items"]:
                 upgrade_notes.append((tid, vt["Name"].lstrip("T"), "UpgradeDriveEngineAndWarperTechs", "升级为六色引力矩阵 {6001,6002,6003,6011,6004,6005}"))
         if tid in lr_vals:
@@ -950,7 +966,7 @@ def verify_all(data) -> list[str]:
     icons_dir = ROOT / "Resources" / "icons"
     disk_icons = set(p.stem for p in icons_dir.glob("*.png"))
     expected_icons = {f"item_{iid}" for iid in data["mod_items"]}
-    expected_icons |= {f"tech_{tid}" for tid, t in data["techs"].items() if t["source"] in ("MOD 新增", "MOD 无限升级")}
+    expected_icons |= {f"tech_{tid}" for tid, t in data["techs"].items() if t["source"] in ("MOD 新增", "MOD 无限升级") and not t.get("icon", "").startswith("Icons/Tech/")}
     expected_icons |= {"item_1002", "item_1011", "vein_1011"}
     miss_icons = sorted(expected_icons - disk_icons)
     extra_icons = sorted(disk_icons - expected_icons)

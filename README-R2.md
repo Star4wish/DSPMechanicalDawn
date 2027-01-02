@@ -2,7 +2,7 @@
 
 > [English Version Below](#english-version)
 
-《戴森球计划》大型工业大修与玩法扩展 MOD。重构了从原矿选矿到现代化工的完整工业体系，新增 **9 座机制独特的建筑、83 种新材料、第 7 色「化工矩阵」、207 条新配方与 61 项新科技**，并对母星系生成、粒子对撞机、增产剂、岩浆冶金、黑雾白科技重构、物流、电力与采矿体验进行了全面升级。支持中英双语、全套重绘图标、独立 3D 建模与中文顾问配音。
+《戴森球计划》大型工业大修与玩法扩展 MOD。重构了从原矿选矿到现代化工的完整工业体系，新增 **9 座机制独特的建筑、83 种新材料、第 7 色「化工矩阵」、206 条新配方与 61 项新科技**，并对母星系生成、粒子对撞机、增产剂、岩浆冶金、黑雾白科技重构、物流、电力与采矿体验进行了全面升级。支持中英双语、全套重绘图标、独立 3D 建模与中文顾问配音。
 
 > **R2 包名变更（2027-01-01）**：本包在 R2 / Thunderstore 上的名称由 `DSP_MechDawn` 改为 **`MechanicalDawn`**，内容与玩法延续，自 0.18.0 起继续在新包名下更新。旧包不再更新，请卸载 `DSP_MechDawn` 后安装 `MechanicalDawn`；前置的光子证券交易所与分子装配枢纽需 0.3.1 及以上。
 >
@@ -42,7 +42,7 @@
   - 原版基础矿物更名并调整性质（磁铁矿、黄铜矿、钛铁矿、石灰岩、烟煤、陨铁等）：常规矿石需先选矿才能入炉；出生点旁额外生成**陨铁、单质铜**供前期直熔过渡。
   - **改造 40 条原版配方**（含黄/紫/绿/白矩阵、土法炼钢开局手搓、位面熔炉与大型采矿机去除珍奇矿依赖，以及 19 条建筑配方石材/钢材再平衡），**停用 6 条原版捷径配方**（如刺笋制碳纳米管、光栅石制光子合并器、原版地基等）。
 - **科技树与推进节奏重排**
-  - 全树 170 项生效科技按 **6 道纵向阶段隔断**重新排布，脉络清晰。
+  - 全树 169 项生效科技按 **6 道纵向阶段隔断**重新排布，脉络清晰。
   - **星际物流塔**后移至六色矩阵阶段，中期跨星球货运改由**质量驱动器**担纲；**驱动引擎 Lv.2+ 与空间翘曲**调整至绿矩阵阶段；**引力弹弓**提前至红矩阵主线；宇宙矩阵（白）科技精简为仅消耗白矩阵本身。
 - **星球资源分布与 4 种新海洋（仅新档生效）**
   - 出生星自带 **6 种珍奇矿脉**；非地中海星球不再刷稀有矿，且母星系部分星球移除了硅/钛/煤矿，强化星球分工。
@@ -50,7 +50,7 @@
 - **物流、采矿与电力大幅强化**
   - **物流塔双层 24 端口 & 运力提升**：行星/星际物流塔新增二层 12 个端口（共 **24 进出口**），仓储扩容至 5000 / 15000，机船数量、初始载量与速度全面上调（同装《星环 OrbitalRing》时自动兼容让出）。
   - **采集自动四堆叠**：原版矿机、大型采矿机、原油萃取站、抽水机随集装科技自动输出最高 **4 层堆叠**。
-  - **电网与风光发电重做**：**卫星配电站**供电与连接距离翻倍；**太阳能板**改为赤道四等分点巨型阵列（全星限 4 座，单座 **36 MW**、造价 ×10，免电线自成环网）；熔岩星光能 **200%**，飓风石林风能 **1000%**（光能 45%）。
+  - **电网与风光发电重做**：**卫星配电站**供电与连接距离翻倍；**风力涡轮机**发电量提升 **50%**（`300 kW → 450 kW`）；**太阳能板**改为赤道四等分点巨型阵列（**水上/陆地均可建造**，全星限 4 座，单座 **36 MW**、造价 ×10，免电线自成环网）；熔岩星光能 **200%**，飓风石林风能 **1000%**（光能 45%）。
 - **界面与操作优化**
   - 机甲建筑交互距离**翻倍**（35m → 70m）；合成器与配方界面整合为「物品 / 建筑 / 熔炼 / 化工」四页签；物品筛选器新增「机械黎明」专页；新建筑自动落位建造快捷栏（支持第二排扩展，不覆盖玩家自定义布局）。
 
@@ -67,7 +67,7 @@
 
 # English Version
 
-**Mechanical Dawn** is a major industrial overhaul and content expansion for *Dyson Sphere Program*. It rebuilds the production chain from raw ore beneficiation to modern chemical engineering, adding **9 mechanically unique buildings, 83 new materials, a 7th research matrix (Chemical Matrix), 207 new recipes, and 61 new technologies**, alongside sweeping upgrades to particle colliders, Proliferator Mk.IV, magma metallurgy, Dark Fog white-science reconstruction, starting system generation, logistics, power, and mining. Fully localized in English and Chinese with custom icons and 3D models.
+**Mechanical Dawn** is a major industrial overhaul and content expansion for *Dyson Sphere Program*. It rebuilds the production chain from raw ore beneficiation to modern chemical engineering, adding **9 mechanically unique buildings, 83 new materials, a 7th research matrix (Chemical Matrix), 206 new recipes, and 61 new technologies**, alongside sweeping upgrades to particle colliders, Proliferator Mk.IV, magma metallurgy, Dark Fog white-science reconstruction, starting system generation, logistics, power, and mining. Fully localized in English and Chinese with custom icons and 3D models.
 
 ---
 
@@ -103,7 +103,7 @@ New games feature a curated 6-body home system: **Lava, Gas Giant, Mediterranean
   - Base ores are renamed and reworked (*Magnetite, Chalcopyrite, Ilmenite, Limestone, Bituminous Coal, Meteoric Iron*, etc.): standard ores require beneficiation before smelting, while **Meteoric Iron** and **Native Copper** spawn near your landing site for direct early-game smelting.
   - **40 vanilla recipes reworked** (Yellow, Purple, Green, and White matrices integrate new materials, Plane Smelter and Advanced Mining Machine drop rare-mineral dependencies, plus Primitive Steel starter handcrafting and 19 building recipe stone/steel rebalances) and **6 vanilla shortcut recipes disabled** (e.g., spiniform carbon nanotubes, grating crystal photon combiners, vanilla foundation).
 - **Reorganized Tech Tree & Progression Pacing**
-  - All 170 active technologies are arranged into **6 clean vertical stage partitions**.
+  - All 169 active technologies are arranged into **6 clean vertical stage partitions**.
   - **Interstellar Logistics Station (ILS)** moves to the 6-matrix tier while **Mass Drivers** handle mid-game interplanetary freight; **Drive Engine Lv.2+ and Space Warpers** move to Green Matrix; **Gravity Slingshot** joins the Red Matrix main line; **Universe Matrix (White)** techs now consume only White Matrices.
 - **Planetary Resources & 4 New Chemical Oceans (New Saves Only)**
   - The Mediterranean birth planet spawns **6 rare vein types**; non-Mediterranean planets no longer spawn rare veins, and selected home-system planets omit Silicon, Titanium, or Coal to encourage interplanetary specialization.
@@ -111,7 +111,7 @@ New games feature a curated 6-body home system: **Lava, Gas Giant, Mediterranean
 - **Supercharged Logistics, Mining & Power**
   - **24-Port Double-Layer Logistics Towers & Rebalance**: PLS and ILS gain 12 upper-layer ports (**24 ports total**), expanded storage (5,000 / 15,000), 30 drones, and boosted vessel/drone capacity and speed (automatically yields if *OrbitalRing* is installed).
   - **Auto 4-Stack Collectors**: Miners, Advanced Miners, Oil Extractors, and Water Pumps automatically output up to **4-stacked cargo** based on your sorter stacking tech.
-  - **Power Grid & Renewables Overhaul**: **Satellite Substations** have doubled connection and coverage range; **Solar Panels** become equatorial 4-point mega-arrays (max 4 per planet, **36 MW** each, 10× cost, self-linking into an equatorial ring); Lava planets get **200% solar**, and Hurricane Stone Forests get **1000% wind** (45% solar).
+  - **Power Grid & Renewables Overhaul**: **Satellite Substations** have doubled connection and coverage range; **Wind Turbines** generate **+50% power** (`300 kW → 450 kW`); **Solar Panels** become equatorial 4-point mega-arrays (**buildable on land and water**, max 4 per planet, **36 MW** each, 10× cost, self-linking into an equatorial ring); Lava planets get **200% solar**, and Hurricane Stone Forests get **1000% wind** (45% solar).
 - **UI & Quality of Life**
   - **2× building interaction reach** (35 m → 70 m); Replicator and recipe pickers use clean *Items / Buildings / Smelting / Chemical* tabs; Item Picker adds a dedicated *Mechanical Dawn* tab; new buildings auto-populate the build bar (using DSPCore's 2nd row when needed without overwriting custom keybinds).
 

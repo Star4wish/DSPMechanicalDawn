@@ -153,21 +153,92 @@ namespace DSPMechDawn.Features.SuperCollider
             {
                 List<PrefabDesc> descs = DistinctPrefabs(itemDesc, modelDesc, indexedDesc);
                 Dictionary<Mesh, Mesh> meshMap = new Dictionary<Mesh, Mesh>();
+                Dictionary<VertaBuffer, VertaBuffer> vertaMap = new Dictionary<VertaBuffer, VertaBuffer>();
                 for (int i = 0; i < descs.Count; i++)
                 {
                     ScaleMeshes(descs[i], scale, meshMap);
+                    ScaleVertas(descs[i], scale, vertaMap);
                     ScaleColliders(descs[i], scale);
-                    ScalePoses(descs[i], scale);
+                    ScalePoses(descs[i], scale); // 必须在 ScaleColliders 之后，以缩放后的 buildCollider 为基准收敛分拣器挂点
                     ScaleScalars(descs[i], scale);
                 }
+                string sampleInfo = "";
+                if (descs.Count > 0)
+                {
+                    PrefabDesc d0 = descs[0];
+                    string s0 = d0.slotPoses != null && d0.slotPoses.Length > 0 ? d0.slotPoses[0].position.ToString("F2") : "none";
+                    string s1 = d0.slotPoses != null && d0.slotPoses.Length > 1 ? d0.slotPoses[1].position.ToString("F2") : "none";
+                    sampleInfo = string.Format(" buildCollider.ext={0} slot0={1} slot1={2}", d0.buildCollider.ext.ToString("F2"), s0, s1);
+                }
                 Plugin.Log.LogInfo(string.Format(
-                    "{0} 模型 {1} 已缩放 {2:0.##}×（PrefabDesc 去重 {3} 份；Mesh 克隆去重 {4} 份）。",
-                    Tag, modelIndex, scale, descs.Count, meshMap.Count));
+                    "{0} 模型 {1} 已缩放 {2:0.##}×（PrefabDesc 去重 {3} 份；Mesh 克隆 {4} 份；VertaBuffer 克隆 {5} 份；{6}）。",
+                    Tag, modelIndex, scale, descs.Count, meshMap.Count, vertaMap.Count, sampleInfo.Trim()));
             }
             catch (Exception e)
             {
                 Plugin.Log.LogError(Tag + " 缩放模型 " + modelIndex + " 失败（已隔离）：" + e);
             }
+        }
+
+        private static void ScaleVertas(PrefabDesc d, float scale, Dictionary<VertaBuffer, VertaBuffer> vertaMap)
+        {
+            if (d.lodVertas != null)
+            {
+                VertaBuffer[] arr = (VertaBuffer[])d.lodVertas.Clone();
+                for (int i = 0; i < arr.Length; i++)
+                {
+                    arr[i] = CloneScaledVerta(arr[i], scale, vertaMap);
+                }
+                d.lodVertas = arr;
+            }
+            if (d.starmapVerta != null)
+            {
+                d.starmapVerta = CloneScaledVerta(d.starmapVerta, scale, vertaMap);
+            }
+        }
+
+        private static VertaBuffer CloneScaledVerta(VertaBuffer src, float scale, Dictionary<VertaBuffer, VertaBuffer> map)
+        {
+            if (src == null || src.dataLength <= 0 || src.vertexSize < 3 || src.vertexCount <= 0 || src.frameCount <= 0)
+            {
+                return src;
+            }
+            VertaBuffer existing;
+            if (map.TryGetValue(src, out existing))
+            {
+                return existing;
+            }
+
+            float[] buf = null;
+            if (src.data != null && src.data.Length == src.dataLength)
+            {
+                buf = (float[])src.data.Clone();
+            }
+            else if (src.cbuffer != null && src.cbuffer.count >= src.dataLength)
+            {
+                buf = new float[src.dataLength];
+                src.cbuffer.GetData(buf, 0, 0, src.dataLength);
+            }
+            if (buf == null)
+            {
+                Plugin.Log.LogWarning(Tag + " VertaBuffer 无可读 CPU/GPU 数据，跳过缩放。");
+                return src;
+            }
+
+            int stride = src.vertexSize; // V=3, VN=6, VNT=9, VNTC=10（仅前 3 个分量是顶点位置）
+            for (int i = 0; i + 2 < buf.Length; i += stride)
+            {
+                buf[i] *= scale;
+                buf[i + 1] *= scale;
+                buf[i + 2] *= scale;
+            }
+
+            VertaBuffer clone = new VertaBuffer();
+            clone.Expand(src.vertexType, src.vertexCount, src.frameCount);
+            Array.Copy(buf, clone.data, buf.Length);
+            clone.SetBufferData();
+            map[src] = clone;
+            return clone;
         }
 
         private static void ScaleMeshes(PrefabDesc d, float scale, Dictionary<Mesh, Mesh> meshMap)
@@ -193,6 +264,7 @@ namespace DSPMechDawn.Features.SuperCollider
             }
             d.physCollider = CloneScaledMesh(d.physCollider, scale, meshMap);
             d.meshCollider = CloneScaledMesh(d.meshCollider, scale, meshMap);
+            d.starmapMesh = CloneScaledMesh(d.starmapMesh, scale, meshMap);
         }
 
         private static Mesh CloneScaledMesh(Mesh src, float scale, Dictionary<Mesh, Mesh> map)
@@ -251,13 +323,39 @@ namespace DSPMechDawn.Features.SuperCollider
 
         private static void ScalePoses(PrefabDesc d, float scale)
         {
+            // 保证分拣器插槽距离缩放后的 buildCollider 外边界内缩 >= 0.90 m，
+            // 使外侧合法传送带与插槽间距 >= 0.90+0.40 = 1.30 m > BuildTool_Inserter 的 0.88 格距阈值（避免「距离太近」）。
+            const float MinSlotInsetFromColliderEdge = 0.90f;
+            float cx = d.buildCollider.pos.x;
+            float cz = d.buildCollider.pos.z;
+            float ex = d.buildCollider.ext.x;
+            float ez = d.buildCollider.ext.z;
+
             if (d.slotPoses != null)
             {
                 Pose[] arr = (Pose[])d.slotPoses.Clone();
                 for (int i = 0; i < arr.Length; i++)
                 {
                     Pose p = arr[i];
-                    p.position *= scale;
+                    // 保留原始 Y 高度以对齐地面/传送带接口
+                    p.position.x *= scale;
+                    p.position.z *= scale;
+
+                    Vector3 fwd = p.rotation * Vector3.forward;
+                    fwd.y = 0f;
+                    if (fwd.sqrMagnitude > 1e-4f)
+                    {
+                        fwd.Normalize();
+                        float faceDist = Mathf.Abs(fwd.x) * ex + Mathf.Abs(fwd.z) * ez;
+                        float curProj = (p.position.x - cx) * fwd.x + (p.position.z - cz) * fwd.z;
+                        float maxProj = Mathf.Max(0.25f, faceDist - MinSlotInsetFromColliderEdge);
+                        if (curProj > maxProj)
+                        {
+                            float pull = curProj - maxProj;
+                            p.position.x -= fwd.x * pull;
+                            p.position.z -= fwd.z * pull;
+                        }
+                    }
                     arr[i] = p;
                 }
                 d.slotPoses = arr;
@@ -268,7 +366,8 @@ namespace DSPMechDawn.Features.SuperCollider
                 for (int i = 0; i < arr.Length; i++)
                 {
                     Pose p = arr[i];
-                    p.position *= scale;
+                    p.position.x *= scale;
+                    p.position.z *= scale;
                     arr[i] = p;
                 }
                 d.portPoses = arr;
@@ -286,6 +385,22 @@ namespace DSPMechDawn.Features.SuperCollider
             d.powerPoint *= scale;
             d.barHeight *= scale;
             d.barWidth *= scale;
+            d.buildingGizmoCenter *= scale;
+            d.buildingGizmoExt *= scale;
+            d.selectCenter *= scale;
+            d.selectSize *= scale;
+            if (d.landPoints != null && d.landPoints.Length > 0)
+            {
+                Vector3[] lp = (Vector3[])d.landPoints.Clone();
+                for (int i = 0; i < lp.Length; i++) lp[i] *= scale;
+                d.landPoints = lp;
+            }
+            if (d.waterPoints != null && d.waterPoints.Length > 0)
+            {
+                Vector3[] wp = (Vector3[])d.waterPoints.Clone();
+                for (int i = 0; i < wp.Length; i++) wp[i] *= scale;
+                d.waterPoints = wp;
+            }
         }
 
         /// <summary>克隆 2717 的 lodMaterials 并染成深紫-青超导色（只做一次；始终克隆、绝不动模型 69 的原材质）。</summary>

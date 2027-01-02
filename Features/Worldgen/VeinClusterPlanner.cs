@@ -82,17 +82,20 @@ namespace DSPMechDawn.Features.Worldgen
         // Issue #3：原油不再用 OilGroupSpreadInField（0.07 弧度≈14 米）把 3 口井挤在同一个 fieldDir 周围，
         // 改为 BuildOilField 的「每口井独立落点 + 干地净空」口径。
 
-        /// <summary>独立油井之间的最小角距（弧度，≈44 米）——3 座原油萃取器需拉开距离避免碰撞。</summary>
-        private const float OilWellMinSep = 0.22f;
+        /// <summary>独立油井之间的最小角距（弧度，≈36 米）——3 座原油萃取器在百米圈内拉开距离避免碰撞。</summary>
+        private const float OilWellMinSep = 0.18f;
 
-        /// <summary>独立油井之间的放宽最小角距（弧度，≈30 米）——水域多的种子兜底。</summary>
-        private const float OilWellMinSepRelaxed = 0.15f;
+        /// <summary>独立油井之间的放宽最小角距（弧度，≈28 米）——水域多的种子兜底。</summary>
+        private const float OilWellMinSepRelaxed = 0.14f;
 
-        /// <summary>油井离出生点的最小角距（弧度，≈50 米）。</summary>
-        private const float OilBirthMinSep = 0.25f;
+        /// <summary>油井离出生点的最小角距（弧度，≈36 米，位于 4 片起始矿场外缘之外）。</summary>
+        private const float OilBirthMinSep = 0.18f;
 
-        /// <summary>油井中心周围要求的干地净空半径（弧度，≈11 米）——整圈采样点都要高于海平面。</summary>
-        private const float OilClearanceRadius = 0.055f;
+        /// <summary>地中海油井最大分布半径（米）：全部落在出生点周围 100 m 半径内。</summary>
+        private const float OilBirthMaxRadiusMeters = 100f;
+
+        /// <summary>油井中心周围要求的干地净空半径（弧度，≈9 米）——整圈采样点都要高于海平面。</summary>
+        private const float OilClearanceRadius = 0.045f;
 
         /// <summary>远处矿场之间、以及远处矿场与出生点之间的最小间距（弧度，≈110 米）。</summary>
         private const float FarFieldMinSep = 0.55f;
@@ -172,6 +175,11 @@ namespace DSPMechDawn.Features.Worldgen
                     if (rule.NearLanding)
                     {
                         candidates = NearFieldCandidates(birthDir, nearA, nearB, nearK, nearCount);
+                        nearK++;
+                    }
+                    else if (rule.MidNearLanding)
+                    {
+                        candidates = MidNearFieldCandidates(birthDir, nearA, nearK);
                         nearK++;
                     }
                     else
@@ -382,6 +390,35 @@ namespace DSPMechDawn.Features.Worldgen
         }
 
         /// <summary>
+        /// 中近出生点矿场候选方向（如分形硅石 1013）：分布在约 44–90 m 圈层，
+        /// 从 nearA 基准方位偏移 45° 错开 4 片起始矿场。
+        /// </summary>
+        private static List<Vector3> MidNearFieldCandidates(Vector3 birthDir, Vector3 nearA, int offsetIndex)
+        {
+            List<Vector3> list = new List<Vector3>(112);
+            Vector3 t1;
+            Vector3 t2;
+            BearingBasis(birthDir, out t1, out t2);
+            float baseBearing = BearingOf(birthDir, t1, t2, nearA) + 45f + offsetIndex * 90f;
+
+            float[] radii = { 0.22f, 0.26f, 0.30f, 0.35f, 0.40f, 0.45f };
+            float[] deltas =
+            {
+                0f, 22.5f, -22.5f, 45f, -45f, 67.5f, -67.5f, 90f, -90f,
+                112.5f, -112.5f, 135f, -135f, 157.5f, -157.5f, 180f
+            };
+
+            for (int r = 0; r < radii.Length; r++)
+            {
+                for (int d = 0; d < deltas.Length; d++)
+                {
+                    list.Add(OrbitAround(birthDir, radii[r], baseBearing + deltas[d]));
+                }
+            }
+            return list;
+        }
+
+        /// <summary>
         /// 远处矿场候选：随机方向，要求是陆地、离出生点够远、离其它矿场/已有矿组够远。
         /// isOil=true 时按原油阈值（有海洋则 height >= radius + 0.5）筛陆地，避免候选全落在浅滩。
         /// </summary>
@@ -571,8 +608,8 @@ namespace DSPMechDawn.Features.Worldgen
         }
 
         /// <summary>
-        /// Issue #3：原油矿场改为「每口油井独立落点」——不再把 3 口井挤在同一个 fieldDir 周围 0.07 弧度（≈14 米）。
-        /// 每口井按「严格 → 中等 → 兜底」3 档逐步放宽间隔与干地净空，保证水域多的种子也不丢井；
+        /// 地中海原油矿场：3 口独立油井全部落在出生点周围 100 m 半径内（R=200 m 时约 0.50 弧度）。
+        /// 按「近距严格 → 近距放宽 → 百米兜底 → 极端陆地兜底」4 档逐步放宽约束，保证不丢井；
         /// 接受后立刻写入 occupied/fieldDirs，后续油井必须与它保持最小间距。
         /// </summary>
         private static List<VeinGroupPlan> BuildOilField(PlanetData planet, PlanetRawData raw, VeinRule rule,
@@ -586,46 +623,81 @@ namespace DSPMechDawn.Features.Worldgen
                 return plans;
             }
 
+            float radius = planet != null && planet.radius > 1f ? planet.radius : 200f;
+            float maxRad = OilBirthMaxRadiusMeters / radius; // 100m / 200m = 0.50 rad
             float fallbackSep = step * GroupMinSepFactor;
+
             for (int g = 0; g < groups; g++)
             {
                 bool placed = false;
-                for (int pass = 0; pass < 3 && !placed; pass++)
+                for (int pass = 0; pass < 4 && !placed; pass++)
                 {
                     float minBirth;
+                    float sampleMaxRad;
                     float minSep;
                     float clearanceRad;
                     int attempts;
                     string passName;
+                    bool allowGlobalFallback = false;
                     if (pass == 0)
                     {
                         minBirth = OilBirthMinSep;
+                        sampleMaxRad = Mathf.Min(maxRad, 0.47f);
                         minSep = OilWellMinSep;
                         clearanceRad = OilClearanceRadius;
-                        attempts = 300;
-                        passName = "严格";
+                        attempts = 400;
+                        passName = "近距严格";
                     }
                     else if (pass == 1)
                     {
-                        minBirth = OilBirthMinSep * 0.8f;
+                        minBirth = 0.14f;
+                        sampleMaxRad = maxRad;
                         minSep = OilWellMinSepRelaxed;
-                        clearanceRad = 0.035f;
+                        clearanceRad = 0.025f;
+                        attempts = 300;
+                        passName = "近距放宽";
+                    }
+                    else if (pass == 2)
+                    {
+                        minBirth = fallbackSep;
+                        sampleMaxRad = maxRad;
+                        minSep = fallbackSep;
+                        clearanceRad = 0f;
                         attempts = 200;
-                        passName = "中等放宽";
+                        passName = "百米兜底";
                     }
                     else
                     {
                         minBirth = fallbackSep;
+                        sampleMaxRad = 0.75f;
                         minSep = fallbackSep;
                         clearanceRad = 0f;
-                        attempts = 150;
-                        passName = "兜底";
+                        attempts = 250;
+                        passName = "极端陆地兜底";
+                        allowGlobalFallback = true;
                     }
 
                     for (int attempt = 0; attempt < attempts; attempt++)
                     {
-                        Vector3 dir = RandomUnit(rng);
-                        if (AngularDistance(dir, birthDir) < minBirth)
+                        Vector3 dir;
+                        if (allowGlobalFallback && attempt >= 100)
+                        {
+                            dir = RandomUnit(rng);
+                        }
+                        else
+                        {
+                            float span = Mathf.Max(0.01f, sampleMaxRad - minBirth);
+                            float r = minBirth + (float)rng.NextDouble() * span;
+                            float deg = (float)(rng.NextDouble() * 360.0);
+                            dir = OrbitAround(birthDir, r, deg);
+                        }
+
+                        float angDist = AngularDistance(dir, birthDir);
+                        if (angDist < minBirth)
+                        {
+                            continue;
+                        }
+                        if (!allowGlobalFallback && Vector3.Angle(dir, birthDir) * Mathf.Deg2Rad > maxRad)
                         {
                             continue;
                         }
@@ -669,8 +741,8 @@ namespace DSPMechDawn.Features.Worldgen
                         if (pass > 0)
                         {
                             Plugin.Log.LogInfo(string.Format(
-                                "[Worldgen] 原油井 {0}/{1} 采用「{2}」约束落地：最小间距 {3:F2} 弧度（≈{4:F0} 米），干地净空 {5:F3} 弧度。",
-                                g + 1, groups, passName, minSep, minSep * planet.radius, clearanceRad));
+                                "[Worldgen] 原油井 {0}/{1} 采用「{2}」约束落地：距出生点 {3:F1} 米，最小间距 {4:F2} 弧度（≈{5:F0} 米），干地净空 {6:F3} 弧度。",
+                                g + 1, groups, passName, Vector3.Angle(unit, birthDir) * Mathf.Deg2Rad * radius, minSep, minSep * radius, clearanceRad));
                         }
                         break;
                     }
@@ -679,7 +751,7 @@ namespace DSPMechDawn.Features.Worldgen
                 if (!placed)
                 {
                     Plugin.Log.LogWarning(string.Format(
-                        "[Worldgen] 原油井 {0}/{1} 在严格/中等/兜底 3 档约束下都找不到落点，本次少放一口井。",
+                        "[Worldgen] 原油井 {0}/{1} 在 4 档约束下都找不到落点，本次少放一口井。",
                         g + 1, groups));
                 }
             }

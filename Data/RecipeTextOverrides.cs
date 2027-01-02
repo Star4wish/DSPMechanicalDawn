@@ -242,6 +242,7 @@ namespace DSPMechDawn.Data
             new RecipeTextDef { RecipeId = 8281, NameKey = "", DescKey = "MechDawn_Recipe_8281_Desc" },
             new RecipeTextDef { RecipeId = 8282, NameKey = "", DescKey = "MechDawn_Recipe_8282_Desc" },
             new RecipeTextDef { RecipeId = 8283, NameKey = "", DescKey = "MechDawn_Recipe_8283_Desc" },
+            new RecipeTextDef { RecipeId = 8284, NameKey = "", DescKey = "MechDawn_Recipe_8284_Desc" },
 
             // 〔v3.0〕原版改造 25/27/55/75/81/83/102 名称/描述
             new RecipeTextDef { RecipeId = 25, NameKey = "MechDawn_Recipe_Edit_25_Name", DescKey = "MechDawn_Recipe_Edit_25_Desc" },

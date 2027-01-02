@@ -30,8 +30,10 @@ namespace DSPMechDawn
         private const int OrangeMatrixId = 6011;
         private const int DriveEngineLv1TechId = 2901;
         private const int BituminousCoalId = 1006; // 原版 1006「煤矿」，本 MOD 改名为「烟煤」
+        private const int MagneticCoilId = 1202;
+        private const int UnipolarMagnetId = 1016;
 
-        private static readonly int[] HiddenObsoleteVanillaTechIds = new int[] { 1415 };
+        private static readonly int[] HiddenObsoleteVanillaTechIds = new int[] { 1413, 1415 };
 
         private struct Row
         {
@@ -112,7 +114,6 @@ namespace DSPMechDawn
             R(1152, 33f, -11f),
             R(1202, 33f, -3f),
             R(1403, 33f, 5f),
-            R(1413, 33f, 13f),
             C(1502, 37f, 1f, 36000L, new int[] { 1984 }, new int[] { 6001, 6002 }, new int[] { 20, 20 }),
             R(1503, 41f, 1f),
             R(1511, 37f, 9f),
@@ -133,7 +134,7 @@ namespace DSPMechDawn
             C(1114, 53f, -31f, 288000L, new int[] { 1113 }, new int[] { 6001, 6002, 6003 }, new int[] { 20, 20, 20 }),
             R(1132, 53f, -19f),
             R(1133, 57f, -15f),
-            R(1414, 53f, 13f),
+            C(1414, 53f, 13f, 144000L, new int[] { 1411 }, new int[] { 6001, 6002, 6003 }, new int[] { 20, 20, 2 }),
             R(1416, 53f, -15f),
             C(1504, 53f, 1f, 108000L, new int[] { 1503 }, new int[] { 6001, 6002, 6003 }, new int[] { 20, 20, 20 }),
             R(1512, 57f, 9f),
@@ -248,6 +249,10 @@ namespace DSPMechDawn
 
             StripDriveEngineLv1CoalCost();
 
+            ReplaceStarterTechCoilsWithUnipolarMagnets();
+
+            RewireReplacedPreTechs();
+
             int hiddenObsolete;
             HideObsoleteVanillaTechs(out hiddenObsolete);
 
@@ -329,7 +334,7 @@ namespace DSPMechDawn
                     continue;
                 }
 
-                bool isDriveEngineLv2Plus = tech.ID >= 2902 && tech.ID <= 2999;
+                bool isDriveEngineLv2Plus = tech.ID >= 2902 && tech.ID <= 2906;
                 bool isWarperUpgrade = false;
                 if (tech.ID >= 2000)
                 {
@@ -401,6 +406,108 @@ namespace DSPMechDawn
         /// 按要求删掉烟煤一项：仅移除 1006 及其 30 点，HashNeeded=18000 与动力引擎 10 点保持不动 → 只剩动力引擎 50。
         /// 幂等：Items 中已无 1006 时直接返回（已改过或原版数据不同，不重复处理）。
         /// </summary>
+        /// <summary>
+        /// 开局非研究站手搓科技（1001 电磁学、1002 电磁矩阵、1401 自动化冶金）消耗的磁线圈（1202）
+        /// 统一替换为单极磁石（1016）。幂等：不含 1202 时跳过。
+        /// </summary>
+        private static void ReplaceStarterTechCoilsWithUnipolarMagnets()
+        {
+            List<int> updated = new List<int>();
+            TechProto[] all = LDB.techs.dataArray;
+            for (int i = 0; i < all.Length; i++)
+            {
+                TechProto tech = all[i];
+                if (tech == null || tech.IsLabTech || !tech.Published || tech.IsObsolete || tech.Items == null || tech.Items.Length == 0)
+                {
+                    continue;
+                }
+                bool changed = false;
+                for (int j = 0; j < tech.Items.Length; j++)
+                {
+                    if (tech.Items[j] == MagneticCoilId)
+                    {
+                        tech.Items[j] = UnipolarMagnetId;
+                        changed = true;
+                    }
+                }
+                if (changed)
+                {
+                    tech.Preload2();
+                    tech.RefreshTranslation();
+                    updated.Add(tech.ID);
+                }
+            }
+            if (updated.Count > 0)
+            {
+                Plugin.Log.LogInfo(string.Format(
+                    "{0} 开局手搓科技消耗已将磁线圈({1})替换为单极磁石({2})：[{3}]。",
+                    Tag, MagneticCoilId, UnipolarMagnetId, string.Join(",", updated.ToArray())));
+            }
+        }
+
+        /// <summary>
+        /// 屏蔽原版空壳科技 1413（钛矿冶炼）前，将其下游隐式前置（1812 钛化弹箱、1814 高爆炮弹组）
+        /// 改接至 1914（钛资源利用），并为 1414（高强度钛合金）补充 1914 作为隐式前置。
+        /// </summary>
+        private static void RewireReplacedPreTechs()
+        {
+            const int ObsoleteTitaniumTechId = 1413;
+            const int ReplacementTitaniumTechId = 1914;
+            int[] replaceImplicitIds = new int[] { 1812, 1814 };
+
+            for (int i = 0; i < replaceImplicitIds.Length; i++)
+            {
+                TechProto tech = LDB.techs.Select(replaceImplicitIds[i]);
+                if (tech == null || tech.PreTechsImplicit == null || tech.PreTechsImplicit.Length == 0)
+                {
+                    continue;
+                }
+                bool changed = false;
+                List<int> next = new List<int>(tech.PreTechsImplicit.Length);
+                for (int j = 0; j < tech.PreTechsImplicit.Length; j++)
+                {
+                    int pid = tech.PreTechsImplicit[j];
+                    if (pid == ObsoleteTitaniumTechId)
+                    {
+                        pid = ReplacementTitaniumTechId;
+                        changed = true;
+                    }
+                    if (!next.Contains(pid))
+                    {
+                        next.Add(pid);
+                    }
+                }
+                if (changed)
+                {
+                    tech.PreTechsImplicit = next.ToArray();
+                    tech.Preload2();
+                    tech.RefreshTranslation();
+                }
+            }
+
+            TechProto t1414 = LDB.techs.Select(1414);
+            if (t1414 != null)
+            {
+                List<int> imp = new List<int>(t1414.PreTechsImplicit ?? new int[0]);
+                bool changed = false;
+                if (imp.Remove(ObsoleteTitaniumTechId))
+                {
+                    changed = true;
+                }
+                if (!imp.Contains(ReplacementTitaniumTechId))
+                {
+                    imp.Add(ReplacementTitaniumTechId);
+                    changed = true;
+                }
+                if (changed)
+                {
+                    t1414.PreTechsImplicit = imp.ToArray();
+                    t1414.Preload2();
+                    t1414.RefreshTranslation();
+                }
+            }
+        }
+
         private static void StripDriveEngineLv1CoalCost()
         {
             TechProto tech = LDB.techs.Select(DriveEngineLv1TechId);

@@ -2,7 +2,7 @@
   "name": "MechanicalDawn",
   "version_number": "0.19.0",
   "website_url": "",
-  "description": "《戴森球计划》工业大修与玩法扩展：9 座新建筑、83 种新材料、207 条新配方、61 项新科技与 6 轨固定开局宇宙，覆盖选矿冶金、现代化工、超导对撞与化工矩阵，含中英双语与中文顾问配音。原 DSP_MechDawn 更名而来，需 DSPCore 0.3.0、光子证券交易所与分子装配枢纽。",
+  "description": "《戴森球计划》工业大修与玩法扩展：9 座新建筑、83 种新材料、206 条新配方、61 项新科技与 6 轨固定开局宇宙，覆盖选矿冶金、现代化工、超导对撞与化工矩阵，含中英双语与中文顾问配音。原 DSP_MechDawn 更名而来，需 DSPCore 0.3.0、光子证券交易所与分子装配枢纽。",
   "dependencies": [
     "xiaoye97-BepInEx-5.4.17",
     "DSPModding-DSPCore-0.3.0",

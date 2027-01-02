@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
+using DSPMechDawn.Features.Worldgen;
 using HarmonyLib;
 using UnityEngine;
 
@@ -21,6 +22,7 @@ namespace DSPMechDawn.Features.PowerPlants
 
         internal const int ItemSolar = 2205;
         internal const int ItemSatellite = 2212;
+        internal const int ItemWindTurbine = 2203;
         internal const int RecipeSolar = 67;
 
         internal const float LightConnectDist = 420f;
@@ -47,6 +49,7 @@ namespace DSPMechDawn.Features.PowerPlants
         private static bool _solarRecipeScaled;
         private static float _satTargetConnect;
         private static float _satTargetCover;
+        private static long _windTargetGenPerTick;
         private static int _solarSnapLogCount;
         private static int _solarSnapWarnCount;
 
@@ -112,6 +115,7 @@ namespace DSPMechDawn.Features.PowerPlants
             _appliedProto = true;
             ApplyDawnlightGlobalGrid();
             ApplySatelliteDoubled();
+            ApplyWindTurbineBoost();
             ApplySolarOverhaul();
         }
 
@@ -179,6 +183,35 @@ namespace DSPMechDawn.Features.PowerPlants
             }
         }
 
+        private static void ApplyWindTurbineBoost()
+        {
+            try
+            {
+                ItemProto wind = LDB.items != null ? LDB.items.Select(ItemWindTurbine) : null;
+                if (wind == null || wind.prefabDesc == null)
+                {
+                    Plugin.Log.LogWarning(Tag + " 找不到 2203 风力涡轮机，跳过发电量 +50% 配置。");
+                    return;
+                }
+                if (_windTargetGenPerTick <= 0L)
+                {
+                    _windTargetGenPerTick = (long)Math.Round(wind.prefabDesc.genEnergyPerTick * 1.5);
+                }
+                long target = _windTargetGenPerTick;
+                ApplyToPrefabAndModel(wind, wind.ModelIndex, d =>
+                {
+                    d.genEnergyPerTick = target;
+                });
+                Plugin.Log.LogInfo(string.Format(
+                    "{0} 2203 风力涡轮机发电量已提升 50%：genEnergyPerTick={1} ({2:0.#} kW)",
+                    Tag, target, target * 60.0 / 1e3));
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError(Tag + " 配置 2203 风力涡轮机失败：" + ex);
+            }
+        }
+
         private static void ApplySolarOverhaul()
         {
             try
@@ -196,6 +229,9 @@ namespace DSPMechDawn.Features.PowerPlants
                     d.isPowerNode = true;
                     d.powerConnectDistance = SolarConnectDist;
                     d.powerCoverRadius = SolarCoverRadius;
+                    d.allowBuildInWater = true;
+                    d.needBuildInWaterTech = false;
+                    d.waterTypes = OceanThemesFeature.MergeWaterTypes(d.waterTypes, OceanThemesFeature.AllOceanWaterTypes);
                     if (d.powerPoint.sqrMagnitude < 0.01f)
                     {
                         d.powerPoint = new Vector3(0f, 2f, 0f);
@@ -215,7 +251,7 @@ namespace DSPMechDawn.Features.PowerPlants
                     }
                 }
                 Plugin.Log.LogInfo(string.Format(
-                    "{0} 2205 太阳能板改造完成：gen={1} (36 MW), isPowerNode=true, conn={2}m, cover={3}m, 赤道 4 等分定点建造",
+                    "{0} 2205 太阳能板改造完成：gen={1} (36 MW), isPowerNode=true, conn={2}m, cover={3}m, allowBuildInWater=true, 赤道 4 等分定点建造",
                     Tag, SolarGenPerTick, SolarConnectDist, SolarCoverRadius));
             }
             catch (Exception ex)
@@ -332,7 +368,7 @@ namespace DSPMechDawn.Features.PowerPlants
                 }
                 PowerSystem ps = factory.powerSystem;
                 int cursor = Math.Min(factory.entityCursor, factory.entityPool.Length);
-                int fixedLight = 0, fixedSat = 0, fixedSolar = 0;
+                int fixedLight = 0, fixedSat = 0, fixedSolar = 0, fixedWind = 0;
                 for (int e = 1; e < cursor; e++)
                 {
                     ref EntityData ent = ref factory.entityPool[e];
@@ -357,6 +393,18 @@ namespace DSPMechDawn.Features.PowerPlants
                             }
                         }
                     }
+                    else if (pid == ItemWindTurbine && _windTargetGenPerTick > 0L)
+                    {
+                        if (ent.powerGenId > 0 && ps.genPool != null && ent.powerGenId < ps.genCursor)
+                        {
+                            ref PowerGeneratorComponent gen = ref ps.genPool[ent.powerGenId];
+                            if (gen.id == ent.powerGenId && gen.genEnergyPerTick != _windTargetGenPerTick)
+                            {
+                                gen.genEnergyPerTick = _windTargetGenPerTick;
+                                fixedWind++;
+                            }
+                        }
+                    }
                     else if (pid == ItemSolar)
                     {
                         bool any = false;
@@ -373,11 +421,11 @@ namespace DSPMechDawn.Features.PowerPlants
                         if (any) fixedSolar++;
                     }
                 }
-                if (fixedLight > 0 || fixedSat > 0 || fixedSolar > 0)
+                if (fixedLight > 0 || fixedSat > 0 || fixedSolar > 0 || fixedWind > 0)
                 {
                     Plugin.Log.LogInfo(string.Format(
-                        "{0} 旧档工厂 {1} 校准完成：2711={2}, 2212={3}, 2205={4}",
-                        Tag, __instance.displayName, fixedLight, fixedSat, fixedSolar));
+                        "{0} 旧档工厂 {1} 校准完成：2711={2}, 2212={3}, 2205={4}, 2203={5}",
+                        Tag, __instance.displayName, fixedLight, fixedSat, fixedSolar, fixedWind));
                 }
             }
             catch (Exception ex)

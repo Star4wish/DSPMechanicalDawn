@@ -97,7 +97,11 @@ namespace DSPMechDawn
                 {
                     continue;
                 }
-                Sprite sprite = LoadSprite(dir, "tech_" + def.Id);
+                bool usesVanillaTechIcon = !string.IsNullOrEmpty(def.Icon)
+                    && def.Icon.StartsWith("Icons/Tech/", StringComparison.Ordinal);
+                Sprite sprite = usesVanillaTechIcon
+                    ? LoadSpriteQuiet(dir, "tech_" + def.Id)
+                    : LoadSprite(dir, "tech_" + def.Id);
                 if (sprite == null)
                 {
                     continue;
