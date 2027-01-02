@@ -161,8 +161,8 @@ namespace DSPMechDawn.Data
                 OldKey = "化工厂 Mk.II",
                 En = "Quantum Chemical Plant",
                 Cn = "化工厂 Mk.II",
-                DescEn = "A quantum-enhanced chemical plant that doubles the output of every productive recipe—an extra +100% product on top. The bonus is automatically disabled on NonProductive closed-loop recipes so waste and energy loops stay balanced.",
-                DescCn = "量子强化化工厂，使每一条增产配方产出翻倍，额外 +100% 产物。该加成会在 NonProductive 闭环配方上自动禁用，使废料与能量循环保持平衡。",
+                DescEn = "A quantum-enhanced chemical plant that doubles the output of every productive recipe—an extra +100% product on top. The bonus is automatically disabled on non-productive closed-loop recipes so waste and energy loops stay balanced.",
+                DescCn = "量子强化化工厂，使每一条可增产配方产出翻倍，额外 +100% 产物。该加成会在不可增产的闭环配方上自动禁用，使废料与能量循环保持平衡。",
             },
             new RenameDef
             {
@@ -170,8 +170,8 @@ namespace DSPMechDawn.Data
                 OldKey = "熔炉 Mk.III",
                 En = "Negentropy Smelter",
                 Cn = "熔炉 Mk.III",
-                DescEn = "A negentropy-driven smelter that doubles the output of every productive recipe—an extra +100% product on top. The bonus is automatically disabled on NonProductive closed-loop recipes so waste and energy loops stay balanced.",
-                DescCn = "负熵驱动熔炉，使每一条增产配方产出翻倍，额外 +100% 产物。该加成会在 NonProductive 闭环配方上自动禁用，使废料与能量循环保持平衡。",
+                DescEn = "A negentropy-driven smelter that doubles the output of every productive recipe—an extra +100% product on top. The bonus is automatically disabled on non-productive closed-loop recipes so waste and energy loops stay balanced.",
+                DescCn = "负熵驱动熔炉，使每一条可增产配方产出翻倍，额外 +100% 产物。该加成会在不可增产的闭环配方上自动禁用，使废料与能量循环保持平衡。",
             },
         };
 
